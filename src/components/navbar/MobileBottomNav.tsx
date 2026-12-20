@@ -8,6 +8,7 @@
  */
 
 import { motion, AnimatePresence } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Search, ShoppingBag, Heart, User, LayoutGrid } from "lucide-react";
@@ -63,7 +64,7 @@ export default function MobileBottomNav() {
         <motion.nav
             initial={{ y: 100 }}
             animate={{ y: isVisible ? 0 : 100 }}
-            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.3, ease: EASE_OUT }}
             className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/90 backdrop-blur-2xl border-t border-slate-100 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] pb-safe"
             role="navigation"
             aria-label={t("mobileNav.navigation") || "Mobile navigation"}
@@ -93,7 +94,7 @@ export default function MobileBottomNav() {
                                 className="relative flex flex-col items-center justify-center flex-1 h-full group"
                             >
                                 <motion.div
-                                    whileTap={{ scale: 0.9 }}
+                                    whileTap={{ scale: 0.95 }}
                                     className={`relative flex flex-col items-center justify-center p-1.5 rounded-2xl transition-all ${isActive ? "bg-primary/10" : ""
                                         }`}
                                 >
@@ -102,9 +103,9 @@ export default function MobileBottomNav() {
                                         {(isActive) && (
                                             <motion.div
                                                 layoutId="glow"
-                                                initial={{ opacity: 0, scale: 0.8 }}
+                                                initial={{ opacity: 0, scale: 0.96 }}
                                                 animate={{ opacity: 1, scale: 1.1 }}
-                                                exit={{ opacity: 0, scale: 0.8 }}
+                                                exit={{ opacity: 0, scale: 0.96 }}
                                                 className="absolute inset-0 bg-primary/20 blur-xl rounded-full z-0"
                                             />
                                         )}
@@ -113,8 +114,8 @@ export default function MobileBottomNav() {
                                     {/* Icon Container with Floating Effect */}
                                     <motion.div
                                         animate={{
-                                            y: isActive ? -6 : 0,
-                                            scale: isActive ? 1.15 : 1
+                                            y: isActive ? -2 : 0,
+                                            scale: isActive ? 1.05 : 1
                                         }}
                                         transition={{
                                             type: "spring",
@@ -133,7 +134,7 @@ export default function MobileBottomNav() {
                                             <motion.span
                                                 initial={{ scale: 0 }}
                                                 animate={{ scale: 1 }}
-                                                className="absolute -top-2 -right-2 min-w-[18px] h-[18px] bg-primary text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 border-2 border-white shadow-lg"
+                                                className="absolute -top-2 -right-2 min-w-[18px] h-[18px] bg-primary text-white text-[9px] font-extrabold rounded-full flex items-center justify-center px-1 border-2 border-white shadow-lg"
                                             >
                                                 {totalItems > 99 ? "99+" : totalItems}
                                             </motion.span>
@@ -143,7 +144,7 @@ export default function MobileBottomNav() {
                                             <motion.span
                                                 initial={{ scale: 0 }}
                                                 animate={{ scale: 1 }}
-                                                className="absolute -top-2 -right-2 min-w-[18px] h-[18px] bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 border-2 border-white shadow-lg"
+                                                className="absolute -top-2 -right-2 min-w-[18px] h-[18px] bg-rose-500 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center px-1 border-2 border-white shadow-lg"
                                             >
                                                 {wishlistCount > 99 ? "99+" : wishlistCount}
                                             </motion.span>

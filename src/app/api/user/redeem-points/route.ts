@@ -8,7 +8,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
+import { getRequestLanguage, getServerLanguage, tr } from "@/lib/i18n/server";
 
 // Point milestones and their corresponding voucher rewards
 const POINT_MILESTONES = [
@@ -53,9 +54,10 @@ function generateRedeemCode(milestone: number): string {
 
 // GET - Get current points + available milestones
 export async function GET() {
+    const lang = await getServerLanguage();
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -65,7 +67,7 @@ export async function GET() {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng", "User not found") }, { status: 404 });
         }
 
         // Get user's redemption history to show which milestones have been used recently
@@ -96,15 +98,16 @@ export async function GET() {
         });
     } catch (error) {
         logger.error("Failed to get redemption info", error as Error);
-        return NextResponse.json({ error: "Internal error" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi hệ thống", "Internal error") }, { status: 500 });
     }
 }
 
 // POST - Redeem points for a voucher
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -115,7 +118,7 @@ export async function POST(req: NextRequest) {
         const milestone = POINT_MILESTONES.find((m) => m.points === milestonePoints);
         if (!milestone) {
             return NextResponse.json(
-                { error: "Mốc điểm không hợp lệ" },
+                { error: tr(lang, "Mốc điểm không hợp lệ", "Invalid points milestone") },
                 { status: 400 }
             );
         }
@@ -127,12 +130,12 @@ export async function POST(req: NextRequest) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng", "User not found") }, { status: 404 });
         }
 
         if (user.points < milestone.points) {
             return NextResponse.json(
-                { error: "Không đủ điểm để quy đổi" },
+                { error: tr(lang, "Không đủ điểm để quy đổi", "Not enough points to redeem") },
                 { status: 400 }
             );
         }
@@ -191,7 +194,7 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({
             success: true,
-            message: "Quy đổi thành công!",
+            message: tr(lang, "Quy đổi thành công!", "Redeemed successfully!"),
             voucher: {
                 code: result.coupon.code,
                 discountType: result.coupon.discountType,
@@ -204,7 +207,7 @@ export async function POST(req: NextRequest) {
     } catch (error) {
         logger.error("Points redemption error", error as Error, { userId: String(Number(session.user.id))});
         return NextResponse.json(
-            { error: "Lỗi hệ thống khi quy đổi điểm" },
+            { error: tr(lang, "Lỗi hệ thống khi quy đổi điểm", "System error while redeeming points") },
             { status: 500 }
         );
     }

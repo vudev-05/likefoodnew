@@ -7,6 +7,9 @@
 
 export const en = {
     common: {
+        prev: "Previous",
+        showMore: "Show more",
+        showLess: "Show less",
         search: "Search",
         searchPlaceholder: "Search for food...",
         searchProducts: "Search dried fish, specialties...",
@@ -106,7 +109,7 @@ export const en = {
         teaSweets: "Tea & Sweets",
         vietnameseSpices: "Vietnamese Spices",
         dashboard: "Dashboard",
-        announcement1: "FREE USA SHIPPING FROM $200",
+        announcement1: "FREE USA SHIPPING FROM $500",
         announcement2: "100% AUTHENTIC VIETNAMESE QUALITY",
         announcement3: "24H EXPRESS DELIVERY",
     },
@@ -147,6 +150,10 @@ export const en = {
         "sa-te-chay-da-nang": "Da Nang Vegetarian Satay"
     },
     shop: {
+        available: "available",
+        originalProduct: "Authentic Product",
+        reviewsDescription: "Real reviews from verified buyers",
+        added: "Added",
         addToCart: "Add to Cart",
         buyNow: "Buy Now",
         quantity: "Quantity",
@@ -274,6 +281,11 @@ export const en = {
         multiplePayments: "Multiple Methods",
     },
     cart: {
+        shippingTitle: "Shipping",
+        couponAppliedSuccess: "Coupon applied",
+        errorApplyingCoupon: "Could not apply the coupon",
+        couponRemoved: "Coupon removed",
+        remove: "Remove",
         yourCart: "Your Cart",
         emptyCart: "Your cart is empty",
         emptyCartDesc: "You haven't added any products to your cart",
@@ -672,6 +684,7 @@ export const en = {
         community: "Community",
     },
     mobileNav: {
+        navigation: "Mobile navigation",
         home: "Home",
         products: "Products",
         cart: "Cart",

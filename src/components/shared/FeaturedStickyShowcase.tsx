@@ -10,6 +10,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useCartActions } from "@/contexts/CartContext";
+import { useLanguage } from "@/lib/i18n/context";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 // Sub-components
@@ -26,6 +27,7 @@ export default function FeaturedStickyShowcase({ products: initialProducts }: Fe
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isMobile, setIsMobile] = useState(false);
     const { addItem } = useCartActions();
+    const { language } = useLanguage();
     const [direction, setDirection] = useState(0);
     const [, setCursorDirection] = useState<'left' | 'right' | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -35,6 +37,7 @@ export default function FeaturedStickyShowcase({ products: initialProducts }: Fe
         addItem({
             productId: product.id,
             name: product.name,
+            nameEn: product.nameEn || null,
             price: product.price,
             originalPrice: hasDiscount ? product.basePrice : undefined,
             salePrice: hasDiscount ? product.price : undefined,
@@ -199,13 +202,9 @@ export default function FeaturedStickyShowcase({ products: initialProducts }: Fe
             {/* Gradient Orbs */}
             <motion.div
                 className="absolute top-10 left-10 w-48 h-48 bg-emerald-400/8 rounded-full blur-3xl pointer-events-none z-0"
-                animate={{ scale: [1, 1.08, 1], opacity: [0.4, 0.6, 0.4] }}
-                transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
             />
             <motion.div
                 className="absolute bottom-10 right-10 w-56 h-56 bg-amber-400/8 rounded-full blur-3xl pointer-events-none z-0"
-                animate={{ scale: [1, 1.06, 1], opacity: [0.3, 0.5, 0.3] }}
-                transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay: 1 }}
             />
 
             <div className="relative z-10 w-full mx-auto flex flex-col h-full" style={{
@@ -222,8 +221,8 @@ export default function FeaturedStickyShowcase({ products: initialProducts }: Fe
                     <button
                         type="button"
                         onClick={prevStep}
-                        aria-label="Previous featured product"
-                        className="lg:hidden absolute left-2 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full bg-white/90 border border-slate-200 shadow-md text-slate-700 active:scale-95 transition"
+                        aria-label={language === "en" ? "Previous featured product" : "Sản phẩm nổi bật trước"}
+                        className="lg:hidden absolute left-2 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full bg-white/90 border border-slate-200 shadow-md text-slate-700 active:scale-[0.98] transition"
                     >
                         <ChevronLeft className="w-5 h-5 mx-auto" />
                     </button>
@@ -231,8 +230,8 @@ export default function FeaturedStickyShowcase({ products: initialProducts }: Fe
                     <button
                         type="button"
                         onClick={nextStep}
-                        aria-label="Next featured product"
-                        className="lg:hidden absolute right-2 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full bg-white/90 border border-slate-200 shadow-md text-slate-700 active:scale-95 transition"
+                        aria-label={language === "en" ? "Next featured product" : "Sản phẩm nổi bật tiếp theo"}
+                        className="lg:hidden absolute right-2 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full bg-white/90 border border-slate-200 shadow-md text-slate-700 active:scale-[0.98] transition"
                     >
                         <ChevronRight className="w-5 h-5 mx-auto" />
                     </button>

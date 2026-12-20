@@ -7,12 +7,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { classifyIntent, getIntentDisplayName, type Intent as _Intent } from "@/lib/ai/intent-classifier";
-import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { applyRateLimit, aiMiscRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
 
 export async function POST(req: NextRequest) {
   // Rate limit: 60 per minute per IP
   const identifier = getRateLimitIdentifier(req);
-  const rl = await applyRateLimit(identifier, apiRateLimit, { windowMs: 60 * 1000, maxRequests: 60 });
+  const rl = await applyRateLimit(`intent:${identifier}`, aiMiscRateLimit, { windowMs: 60 * 1000, maxRequests: 60 });
   if (!rl.success) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }

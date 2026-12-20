@@ -185,13 +185,10 @@ export default function AdminOrderDetailPage() {
       const response = await fetch(`/api/admin/orders/${orderId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          status: "CONFIRMED", 
-          paymentStatus: "PAID",
-          notes: "Payment confirmed manually by Admin." 
-        }),
+        body: JSON.stringify({ paymentStatus: "PAID" }),
       });
-      if (!response.ok) throw new Error("Không thể cập nhật thanh toán.");
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || "Không thể cập nhật thanh toán.");
       toast.success("Xác nhận thanh toán thành công.");
       await fetchOrder();
     } catch (err) {
@@ -372,7 +369,7 @@ export default function AdminOrderDetailPage() {
                     const OptionIcon = option.icon;
                     const active = option.value === status;
                     return (
-                      <button key={option.value} type="button" onClick={() => setStatus(option.value)} className={`rounded-[1.35rem] border p-4 text-left transition ${active ? option.tone : "border-slate-200/50 bg-slate-50/50 text-slate-500 hover:border-slate-300"}`}>
+                      <button key={option.value} type="button" onClick={() => setStatus(option.value)} className={`rounded-xl border p-4 text-left transition ${active ? option.tone : "border-slate-200/50 bg-slate-50/50 text-slate-500 hover:border-slate-300"}`}>
                         <div className="flex items-center gap-3">
                           <div className={`flex h-10 w-10 items-center justify-center rounded-full ${active ? "bg-slate-100/70" : "bg-white"}`}>
                             <OptionIcon className="h-4 w-4" />

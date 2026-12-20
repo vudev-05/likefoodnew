@@ -10,15 +10,17 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import prisma from '../../../../lib/prisma';
 import { logger } from '@/lib/logger';
-import { Prisma } from '../../../../generated/client';
+import { Prisma } from '../../../../generated/client';
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // GET /api/user/notifications - Get user's notifications
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
     try {
         if (!session?.user?.id) {
             return NextResponse.json(
-                { error: 'Unauthorized' },
+                { error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") },
                 { status: 401 }
             );
         }
@@ -69,7 +71,7 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         logger.error('Get notifications error', error as Error, { context: 'user-notifications-api-get', userId: String(Number(session?.user?.id))});
         return NextResponse.json(
-            { error: 'Có lỗi xảy ra khi lấy thông báo' },
+            { error: tr(lang, "Có lỗi xảy ra khi lấy thông báo", "Something went wrong while loading notifications") },
             { status: 500 }
         );
     }
@@ -77,11 +79,12 @@ export async function GET(request: NextRequest) {
 
 // PATCH /api/user/notifications - Mark notifications as read
 export async function PATCH(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
     try {
         if (!session?.user?.id) {
             return NextResponse.json(
-                { error: 'Unauthorized' },
+                { error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") },
                 { status: 401 }
             );
         }
@@ -94,7 +97,7 @@ export async function PATCH(request: NextRequest) {
                 where: { userId: Number(session.user.id), isRead: false },
                 data: { isRead: true }
             });
-            return NextResponse.json({ success: true, message: 'Đã đánh dấu tất cả là đã đọc' });
+            return NextResponse.json({ success: true, message: tr(lang, "Đã đánh dấu tất cả là đã đọc", "All marked as read") });
         }
 
         if (notificationId) {
@@ -106,18 +109,18 @@ export async function PATCH(request: NextRequest) {
                 },
                 data: { isRead: true }
             });
-            return NextResponse.json({ success: true, message: 'Đã đánh dấu là đã đọc' });
+            return NextResponse.json({ success: true, message: tr(lang, "Đã đánh dấu là đã đọc", "Marked as read") });
         }
 
         return NextResponse.json(
-            { error: 'Thiếu notificationId hoặc markAll' },
+            { error: tr(lang, "Thiếu notificationId hoặc markAll", "Missing notificationId or markAll") },
             { status: 400 }
         );
 
     } catch (error) {
         logger.error('Mark notification error', error as Error, { context: 'user-notifications-api-patch', userId: String(Number(session?.user?.id))});
         return NextResponse.json(
-            { error: 'Có lỗi xảy ra' },
+            { error: tr(lang, "Có lỗi xảy ra", "Something went wrong") },
             { status: 500 }
         );
     }
@@ -125,11 +128,12 @@ export async function PATCH(request: NextRequest) {
 
 // DELETE /api/user/notifications - Delete notification
 export async function DELETE(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
     try {
         if (!session?.user?.id) {
             return NextResponse.json(
-                { error: 'Unauthorized' },
+                { error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") },
                 { status: 401 }
             );
         }
@@ -138,7 +142,7 @@ export async function DELETE(request: NextRequest) {
 
         if (!notificationId) {
             return NextResponse.json(
-                { error: 'Thiếu notificationId' },
+                { error: tr(lang, "Thiếu notificationId", "Missing notificationId") },
                 { status: 400 }
             );
         }
@@ -150,12 +154,12 @@ export async function DELETE(request: NextRequest) {
             }
         });
 
-        return NextResponse.json({ success: true, message: 'Đã xóa thông báo' });
+        return NextResponse.json({ success: true, message: tr(lang, "Đã xóa thông báo", "Notification deleted") });
 
     } catch (error) {
         logger.error('Delete notification error', error as Error, { context: 'user-notifications-api-delete', userId: String(Number(session?.user?.id))});
         return NextResponse.json(
-            { error: 'Có lỗi xảy ra' },
+            { error: tr(lang, "Có lỗi xảy ra", "Something went wrong") },
             { status: 500 }
         );
     }

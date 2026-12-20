@@ -51,14 +51,14 @@ function ProductCardInfoComponent({
             <Link
                 href={`/products?category=${encodeURIComponent(category)}`}
                 onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center text-[9px] font-bold text-teal-600 bg-teal-50 uppercase tracking-widest px-1.5 py-0.5 rounded transition-colors leading-none"
+                className="inline-flex items-center text-[9px] font-bold text-emerald-600 bg-emerald-50 uppercase tracking-widest px-1.5 py-0.5 rounded-xl transition-colors leading-none"
             >
                 {category}
             </Link>
 
             {/* Product Name */}
             <div className="w-full text-left">
-                <h3 className="font-bold text-[15px] sm:text-[16px] leading-tight text-slate-800 group-hover:text-teal-600 transition-colors duration-300 line-clamp-2">
+                <h3 className="font-bold text-sm sm:text-[15px] leading-snug text-slate-800 group-hover:text-emerald-600 transition-colors duration-300 line-clamp-2">
                     {name}
                 </h3>
             </div>
@@ -66,11 +66,11 @@ function ProductCardInfoComponent({
             {/* Combined Meta: Weight | Stats */}
             <div className="flex items-center justify-between w-full text-[11px] sm:text-[12px] whitespace-nowrap pt-1">
                 {/* Left side: Weight */}
-                <span className="font-bold text-slate-400 uppercase">{weight || "\u00A0"}</span>
+                <span className="font-bold text-slate-500 uppercase">{weight || "\u00A0"}</span>
 
                 {/* Right side: Rating & Sold clustered tightly */}
                 <div className="flex items-center gap-1.5 bg-slate-50 px-1.5 py-0.5 rounded-md">
-                    <div className="flex items-center gap-0.5" aria-label={`Rating: ${computedRatingValue.toFixed(1)} out of 5`}>
+                    <div className="flex items-center gap-0.5" aria-label={language === "en" ? `Rating: ${computedRatingValue.toFixed(1)} out of 5` : `Đánh giá: ${computedRatingValue.toFixed(1)} trên 5`}>
                         <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                         <span className="font-bold text-slate-700">{computedRatingValue.toFixed(1)}</span>
                     </div>

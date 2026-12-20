@@ -11,8 +11,10 @@ import { logger } from "@/lib/logger";
 import { newsletterSchema } from "@/lib/validations/contact";
 import prisma from "@/lib/prisma";
 import { sendNewsletterWelcomeEmail } from "@/lib/mail";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const identifier = getRateLimitIdentifier(req);
         const rateLimit = await applyRateLimit(identifier, apiRateLimit);
@@ -26,7 +28,7 @@ export async function POST(req: Request) {
         const validation = newsletterSchema.safeParse(body);
         if (!validation.success) {
             const errors = validation.error.issues.map(e => e.message).join(", ");
-            return NextResponse.json({ error: errors || "Email không hợp lệ." }, { status: 400 });
+            return NextResponse.json({ error: errors || tr(lang, "Email không hợp lệ.", "Invalid email address.") }, { status: 400 });
         }
 
         const { email } = validation.data;
@@ -38,7 +40,7 @@ export async function POST(req: Request) {
         });
 
         if (existing) {
-            return NextResponse.json({ ok: true, message: "Email đã được đăng ký trước đó." });
+            return NextResponse.json({ ok: true, message: tr(lang, "Email đã được đăng ký trước đó.", "This email is already subscribed.") });
         }
 
         await prisma.newslettersubscriber.create({
@@ -52,10 +54,10 @@ export async function POST(req: Request) {
             logger.error("[NEWSLETTER] Welcome email failed", err as Error, { email: normalized })
         );
 
-        return NextResponse.json({ ok: true, message: "Đăng ký thành công." });
+        return NextResponse.json({ ok: true, message: tr(lang, "Đăng ký thành công.", "Subscribed successfully.") });
     } catch (error) {
         logger.error("[NEWSLETTER] Subscribe failed", error as Error, { context: "newsletter" });
-        return NextResponse.json({ error: "Có lỗi xảy ra, vui lòng thử lại." }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Có lỗi xảy ra, vui lòng thử lại.", "Something went wrong, please try again.") }, { status: 500 });
     }
 }
 

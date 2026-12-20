@@ -27,11 +27,6 @@ export async function generateMetadata(): Promise<Metadata> {
  ],
  alternates: {
  canonical: "/vouchers",
- languages: {
- 'vi': '/vouchers?lang=vi',
- 'en': '/vouchers?lang=en',
- 'x-default': '/vouchers',
- },
  },
  openGraph: {
  title,
@@ -40,9 +35,10 @@ export async function generateMetadata(): Promise<Metadata> {
  locale: isEn ? "en_US" : "vi_VN",
  alternateLocale: isEn ? "vi_VN" : "en_US",
  url: `${BASE_URL}/vouchers`,
+ images: [{ url: `${BASE_URL}/og-image.png`, width: 1200, height: 630, alt: "LIKEFOOD" }],
  },
  twitter: {
- card: "summary",
+ card: "summary_large_image",
  title,
  description,
  },

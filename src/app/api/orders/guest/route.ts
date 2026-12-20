@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { ORDER_CREATION_NOTES } from "@/lib/orders/order-status";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
@@ -13,9 +14,11 @@ import { createOrderNotification } from "@/lib/notifications";
 import { getShippingFeeUsd, normalizeOrderStatus } from "@/lib/commerce";
 import { applyRateLimit, checkoutRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
 import { encrypt } from "@/lib/encryption";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // POST /api/orders/guest - Create order for guest users (no login required)
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     // No session required for guest checkout
     const rl = await applyRateLimit(getRateLimitIdentifier(req), checkoutRateLimit, { windowMs: 60 * 60 * 1000, maxRequests: 10 });
     if (!rl.success) return rl.error as unknown as NextResponse;
@@ -53,7 +56,7 @@ export async function POST(req: NextRequest) {
         // Validate guest email
         if (!guestEmail || !guestEmail.includes("@")) {
             return NextResponse.json(
-                { error: "Vui lòng nhập email hợp lệ" },
+                { error: tr(lang, "Vui lòng nhập email hợp lệ", "Please enter a valid email address") },
                 { status: 400 }
             );
         }
@@ -125,7 +128,7 @@ export async function POST(req: NextRequest) {
                 items.map(async (item) => {
                     const product = productMap.get(Number(item.productId));
                     if (!product) {
-                        throw new Error(`Sản phẩm ${item.productId} không tồn tại`);
+                        throw new Error(tr(lang, `Sản phẩm ${item.productId} không tồn tại`, `Product ${item.productId} does not exist`));
                     }
                     productIdForLog = item.productId;
 
@@ -145,11 +148,11 @@ export async function POST(req: NextRequest) {
                     if (variant) {
                         if (variant.stock < item.quantity) {
                             const variantName = [variant.weight, variant.flavor].filter(Boolean).join(" - ");
-                            throw new Error(`Chỉ còn ${variant.stock} sản phẩm cho loại ${variantName}`);
+                            throw new Error(tr(lang, `Chỉ còn ${variant.stock} sản phẩm cho loại ${variantName}`, `Only ${variant.stock} left for option ${variantName}`));
                         }
                     } else {
                         if (product.inventory < item.quantity) {
-                            throw new Error(`Chỉ còn ${product.inventory} sản phẩm cho ${product.name}`);
+                            throw new Error(tr(lang, `Chỉ còn ${product.inventory} sản phẩm cho ${product.name}`, `Only ${product.inventory} left for ${product.name}`));
                         }
                     }
 
@@ -225,7 +228,7 @@ export async function POST(req: NextRequest) {
                 data: {
                     orderId: newOrder.id,
                     status: newOrder.status,
-                    note: "Guest order created",
+                    note: ORDER_CREATION_NOTES.GUEST, // marks "stock deducted at creation"
                 },
             });
 
@@ -307,7 +310,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
             success: true,
             orderId: order.id,
-            message: "Đơn hàng đã được tạo thành công",
+            message: tr(lang, "Đơn hàng đã được tạo thành công", "Your order has been placed successfully"),
             order: {
                 id: order.id,
                 total: order.total,
@@ -321,7 +324,7 @@ export async function POST(req: NextRequest) {
             productId: productIdForLog
         });
         return NextResponse.json(
-            { error: error instanceof Error ? error.message : "Có lỗi xảy ra khi tạo đơn hàng" },
+            { error: error instanceof Error ? error.message : tr(lang, "Có lỗi xảy ra khi tạo đơn hàng", "Something went wrong while placing your order") },
             { status: 500 }
         );
     }

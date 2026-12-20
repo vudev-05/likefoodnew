@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    if (String(session.user.id) !== String(userId) && session.user.role !== "ADMIN") {
+    if (String(session.user.id) !== String(userId) && !isAdminRole(session.user.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -124,7 +125,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (session.user.id !== userId && session.user.role !== "ADMIN") {
+    if (session.user.id !== userId && !isAdminRole(session.user.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

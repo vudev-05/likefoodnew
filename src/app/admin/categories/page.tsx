@@ -157,7 +157,7 @@ export default function AdminCategoriesPage() {
                 </div>
                 <Button
                     onClick={() => setShowAdd(!showAdd)}
-                    className="bg-emerald-500 hover:bg-teal-400 text-white px-5 py-2.5 rounded-lg font-semibold text-sm flex gap-2 shadow-lg shadow-teal-500/25"
+                    className="bg-emerald-500 hover:bg-teal-400 text-white px-5 py-2.5 rounded-xl font-semibold text-sm flex gap-2 shadow-lg shadow-teal-500/25"
                 >
                     <Plus className="w-4 h-4" />
                     Thêm danh mục
@@ -180,14 +180,14 @@ export default function AdminCategoriesPage() {
                             <Button
                                 onClick={handleAdd}
                                 disabled={saving || !newCategory.trim()}
-                                className="bg-emerald-600 hover:bg-teal-700 text-white rounded-lg px-4 py-2.5"
+                                className="bg-emerald-600 hover:bg-teal-700 text-white rounded-xl px-4 py-2.5"
                             >
                                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                             </Button>
                             <Button
                                 variant="ghost"
                                 onClick={() => { setShowAdd(false); setNewCategory(""); setNewCategoryEn(""); }}
-                                className="rounded-lg text-slate-400 hover:text-slate-600"
+                                className="rounded-xl text-slate-400 hover:text-slate-600"
                             >
                                 <X className="w-4 h-4" />
                             </Button>
@@ -253,7 +253,7 @@ export default function AdminCategoriesPage() {
                                                     size="sm"
                                                     onClick={() => handleRename(cat)}
                                                     disabled={saving}
-                                                    className="bg-emerald-600 hover:bg-teal-700 text-white rounded-lg"
+                                                    className="bg-emerald-600 hover:bg-teal-700 text-white rounded-xl"
                                                 >
                                                     {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                                                 </Button>
@@ -261,7 +261,7 @@ export default function AdminCategoriesPage() {
                                                     size="sm"
                                                     variant="ghost"
                                                     onClick={() => setEditingId(null)}
-                                                    className="rounded-lg text-slate-400 hover:text-slate-600"
+                                                    className="rounded-xl text-slate-400 hover:text-slate-600"
                                                 >
                                                     <X className="w-4 h-4" />
                                                 </Button>
@@ -297,14 +297,14 @@ export default function AdminCategoriesPage() {
                                                     setEditName(cat.name || "");
                                                     setEditNameEn(cat.nameEn || "");
                                                 }}
-                                                className="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors"
+                                                className="p-2 rounded-xl text-slate-500 hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors"
                                             >
                                                 <Pencil className="w-4 h-4" />
                                             </button>
                                             <button
                                                 onClick={() => handleDelete(cat)}
                                                 disabled={deletingId === cat.id}
-                                                className="p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-40"
+                                                className="p-2 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-40"
                                             >
                                                 {deletingId === cat.id
                                                     ? <Loader2 className="w-4 h-4 animate-spin" />

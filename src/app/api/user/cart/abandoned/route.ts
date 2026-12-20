@@ -9,7 +9,8 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 interface AbandonedCartItem {
     id: number;
@@ -27,19 +28,20 @@ interface AbandonedCartBody {
 
 // POST - Save abandoned cart for logged-in user
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const session = await getServerSession(authOptions);
 
         if (!session?.user?.id) {
             // Guest user - just return success, localStorage handles this
-            return NextResponse.json({ message: "Guest cart not saved to server" }, { status: 200 });
+            return NextResponse.json({ message: tr(lang, "Giỏ hàng của khách không được lưu trên máy chủ", "Guest cart not saved to server") }, { status: 200 });
         }
 
         const body: AbandonedCartBody = await req.json();
         const { cartItems, abandonedAt } = body;
 
         if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
-            return NextResponse.json({ error: "Invalid cart items" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Sản phẩm trong giỏ hàng không hợp lệ", "Invalid cart items") }, { status: 400 });
         }
 
         // Save or update abandoned cart for user
@@ -50,7 +52,7 @@ export async function POST(req: Request) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng", "User not found") }, { status: 404 });
         }
 
         const totalValue = cartItems.reduce(
@@ -78,23 +80,24 @@ export async function POST(req: Request) {
 
         return NextResponse.json({
             success: true,
-            message: "Abandoned cart recorded",
+            message: tr(lang, "Đã lưu giỏ hàng", "Abandoned cart recorded"),
             itemCount: cartItems.length,
         });
 
     } catch (error) {
         logger.error("Abandoned cart API error", error as Error, { context: "abandoned-cart-api" });
-        return NextResponse.json({ error: "Failed to record abandoned cart" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể lưu giỏ hàng", "Failed to record abandoned cart") }, { status: 500 });
     }
 }
 
 // GET - Retrieve user's active abandoned cart (for recovery on login)
 export async function GET(_req: Request) {
+    const lang = getRequestLanguage(_req);
     try {
         const session = await getServerSession(authOptions);
 
         if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
         }
 
         const settingKey = `abandoned_cart_${session.user.id}`;
@@ -105,6 +108,6 @@ export async function GET(_req: Request) {
 
     } catch (error) {
         logger.error("Get abandoned cart error", error as Error, { context: "abandoned-cart-get" });
-        return NextResponse.json({ error: "Failed to get abandoned cart" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải giỏ hàng", "Failed to get abandoned cart") }, { status: 500 });
     }
 }

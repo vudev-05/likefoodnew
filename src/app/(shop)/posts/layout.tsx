@@ -28,11 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
  ],
  alternates: {
  canonical: "/posts",
- languages: {
- 'vi': '/posts?lang=vi',
- 'en': '/posts?lang=en',
- 'x-default': '/posts',
- },
  },
  openGraph: {
  title,

@@ -15,8 +15,9 @@ import { AdminCard, AdminPageContainer, AdminTableContainer } from "@/components
 import { AdminFilterBar } from "@/components/admin/AdminSearch";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { useDebounce } from "@/hooks/useDebounce";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 
-type Role = "USER" | "ADMIN";
+type Role = "USER" | "ADMIN" | "SUPER_ADMIN";
 
 interface AdminUser {
   id: number;
@@ -37,6 +38,7 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(true);
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [pendingRole, setPendingRole] = useState<{ user: AdminUser; role: Role } | null>(null);
   const debouncedSearch = useDebounce(search, 300);
 
   const loadUsers = useCallback(async () => {
@@ -94,8 +96,19 @@ export default function AdminUsersPage() {
     }
   };
 
+  const requestRoleChange = (user: AdminUser, role: Role) => {
+    if (user.role === role) return;
+    setPendingRole({ user, role });
+  };
+
+  const confirmRoleChange = async () => {
+    if (!pendingRole) return;
+    await handleRoleChange(pendingRole.user.id, pendingRole.role);
+    setPendingRole(null);
+  };
+
   const stats = useMemo(() => ({
-    admins: users.filter((user) => user.role === "ADMIN").length,
+    admins: users.filter((user) => user.role === "ADMIN" || user.role === "SUPER_ADMIN").length,
     members: users.filter((user) => user.role === "USER").length,
   }), [users]);
 
@@ -172,7 +185,7 @@ export default function AdminUsersPage() {
                 <td className="px-6 py-5">
                   <div className="flex flex-wrap gap-2">
                     {ROLE_OPTIONS.map((role) => (
-                      <Button key={role} size="sm" variant={user.role === role ? 'default' : 'outline'} onClick={() => handleRoleChange(user.id, role)} disabled={savingId === user.id}>
+                      <Button key={role} size="sm" variant={user.role === role ? 'default' : 'outline'} onClick={() => requestRoleChange(user, role)} disabled={savingId === user.id || user.role === role}>
                         {savingId === user.id && user.role !== role ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
                         {role}
                       </Button>
@@ -185,6 +198,31 @@ export default function AdminUsersPage() {
         </table>
         <AdminPagination page={page} setPage={setPage} pageSize={PAGE_SIZE} total={total} itemLabel="người dùng" />
       </AdminTableContainer>
+
+      <ConfirmDialog
+        open={pendingRole !== null}
+        tone={pendingRole?.role === "ADMIN" ? "danger" : "primary"}
+        title={pendingRole?.role === "ADMIN" ? "Cấp quyền quản trị (ADMIN)?" : "Gỡ quyền quản trị?"}
+        description={
+          pendingRole ? (
+            pendingRole.role === "ADMIN" ? (
+              <>
+                Tài khoản <strong className="text-slate-700">{pendingRole.user.email}</strong> sẽ có toàn quyền truy cập trang quản trị:
+                đơn hàng, khách hàng, cài đặt hệ thống và phân quyền người khác.
+              </>
+            ) : (
+              <>
+                Tài khoản <strong className="text-slate-700">{pendingRole.user.email}</strong> sẽ bị gỡ quyền ADMIN và trở thành người dùng thường
+                (USER), không còn truy cập được trang quản trị.
+              </>
+            )
+          ) : null
+        }
+        confirmLabel={pendingRole?.role === "ADMIN" ? "Cấp quyền ADMIN" : "Gỡ quyền ADMIN"}
+        loading={pendingRole !== null && savingId === pendingRole.user.id}
+        onConfirm={() => void confirmRoleChange()}
+        onCancel={() => setPendingRole(null)}
+      />
     </AdminPageContainer>
   );
 }
@@ -197,6 +235,7 @@ function RoleBadge({ role }: { role: Role }) {
   const styles: Record<Role, string> = {
     USER: 'bg-slate-100/50 text-slate-600',
     ADMIN: 'bg-sky-900/50 text-sky-400',
+    SUPER_ADMIN: 'bg-amber-100 text-amber-700',
   };
   return <span className={`rounded-full px-3 py-2 text-xs font-black uppercase tracking-[0.16em] ${styles[role]}`}>{role}</span>;
 }

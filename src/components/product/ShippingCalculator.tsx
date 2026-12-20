@@ -45,7 +45,7 @@ export default function ShippingCalculator({
             data-product-id={productId}
             data-product-slug={productSlug}
         >
-            <h3 className="text-xl font-black text-slate-800 mb-4 flex items-center gap-2">
+            <h3 className="text-xl font-extrabold text-slate-800 mb-4 flex items-center gap-2">
                 <Truck className="w-6 h-6 text-sky-600" />
                 {t("shippingCalc.title")}
             </h3>
@@ -63,9 +63,9 @@ export default function ShippingCalculator({
                     </div>
                     <div className="text-right">
                         {isFreeShip ? (
-                            <span className="text-lg font-black text-green-600">{t("shippingCalc.freeShip")}</span>
+                            <span className="text-lg font-extrabold text-emerald-600">{t("shippingCalc.freeShip")}</span>
                         ) : (
-                            <span className="text-lg font-black text-slate-800">{formatPrice(shippingFee)}</span>
+                            <span className="text-lg font-extrabold text-slate-800">{formatPrice(shippingFee)}</span>
                         )}
                     </div>
                 </div>
@@ -77,7 +77,7 @@ export default function ShippingCalculator({
                         </p>
                         <div className="w-full bg-amber-200 rounded-full h-2 overflow-hidden">
                             <div
-                                className="bg-gradient-to-r from-amber-500 to-orange-500 h-2 transition-all duration-500"
+                                className="bg-gradient-to-r from-amber-500 to-orange-500 h-2 transition-all duration-300"
                                 style={{ width: `${Math.min((orderTotal / freeShipThreshold) * 100, 100)}%` }}
                             />
                         </div>
@@ -105,8 +105,8 @@ export default function ShippingCalculator({
                         </span>
                     </div>
                     <div className="flex items-center justify-between pt-3 border-t border-sky-200">
-                        <span className="text-base font-black text-slate-800">{t("shippingCalc.total")}</span>
-                        <span className="text-xl font-black bg-gradient-to-r from-sky-600 to-blue-600 bg-clip-text text-transparent">
+                        <span className="text-base font-extrabold text-slate-800">{t("shippingCalc.total")}</span>
+                        <span className="text-xl font-extrabold bg-gradient-to-r from-sky-600 to-blue-600 bg-clip-text text-transparent">
                             {formatPrice(orderTotal + shippingFee)}
                         </span>
                     </div>

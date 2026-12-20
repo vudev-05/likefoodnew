@@ -1,9 +1,10 @@
-"use server";
-
 /**
  * LIKEFOOD - Live Chat Service
  * Real-time chat giữa KH và Admin, lưu DB
  * Copyright (c) 2026 LIKEFOOD Team
+ *
+ * Server-only helpers (imported by API route handlers). This is NOT a
+ * "use server" module: nothing here may be callable as a server action.
  */
 
 import prisma from "@/lib/prisma";
@@ -13,6 +14,17 @@ import { notifyOwnerLiveChatStarted, notifyOwnerNewMessage } from "./owner-notif
 
 export type ChatStatus = "OPEN" | "ASSIGNED" | "CLOSED";
 export type SenderType = "USER" | "ADMIN" | "AI";
+
+export const ADMIN_ROLES = ["ADMIN", "SUPER_ADMIN"] as const;
+
+/** Chats with no activity for this long are closed automatically. */
+export const LIVE_CHAT_IDLE_MS = 24 * 60 * 60 * 1000;
+
+/** Machine-readable error codes returned by the live-chat API. */
+export const LIVE_CHAT_ERROR = {
+  CLOSED: "CHAT_CLOSED",
+  NOT_OPEN: "CHAT_NOT_OPEN",
+} as const;
 
 export interface LiveChatSummary {
   id: number;
@@ -25,6 +37,7 @@ export interface LiveChatSummary {
   subject: string | null;
   lastMessage: string;
   lastMessageAt: string;
+  lastSenderType?: string;
   unreadCount: number;
   createdAt: string;
 }
@@ -38,6 +51,18 @@ export interface LiveChatMessageData {
   content: string;
   isRead: boolean;
   createdAt: string;
+}
+
+// ─── Roles ───────────────────────────────────────────────────
+
+export function isAdminRole(role: string | null | undefined): boolean {
+  return !!role && (ADMIN_ROLES as readonly string[]).includes(role);
+}
+
+/** Role from the DB (not the possibly stale session token). */
+export async function getUserRole(userId: number): Promise<string | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  return user?.role ?? null;
 }
 
 // ─── Create Chat ─────────────────────────────────────────────
@@ -221,32 +246,75 @@ export async function markMessagesAsRead(chatId: number, readerType: "USER" | "A
 
 // ─── Assign Admin ────────────────────────────────────────────
 
-export async function assignAdmin(chatId: number, adminId: number): Promise<void> {
-  await prisma.livechat.update({
-    where: { id: chatId },
+/**
+ * Assign an admin to a chat that is still waiting (OPEN).
+ * Never reopens a CLOSED chat. Returns false when nothing was assigned.
+ */
+export async function assignAdmin(chatId: number, adminId: number): Promise<boolean> {
+  const result = await prisma.livechat.updateMany({
+    where: { id: chatId, status: "OPEN" },
     data: { adminId, status: "ASSIGNED" },
   });
+  return result.count > 0;
 }
 
 // ─── Close Chat ──────────────────────────────────────────────
 
-export async function closeChat(chatId: number): Promise<void> {
-  await prisma.livechat.update({
-    where: { id: chatId },
-    data: { status: "CLOSED", closedAt: new Date() },
+const CLOSE_MESSAGES = {
+  staff: "Phiên chat đã được đóng bởi nhân viên. Cảm ơn bạn đã liên hệ LIKEFOOD! 🙏",
+  customer: "Bạn đã kết thúc phiên chat. Cảm ơn bạn đã liên hệ LIKEFOOD! Nếu cần thêm hỗ trợ, hãy mở chat mới nhé! 😊",
+  idle: "Phiên chat đã tự động đóng do không có hoạt động trong 24 giờ. Nếu cần thêm hỗ trợ, hãy mở chat mới nhé! 🙏",
+} as const;
+
+export type ChatClosedBy = keyof typeof CLOSE_MESSAGES;
+
+/**
+ * Close a chat (once) and add the system message. Returns false when the chat
+ * was already closed (or does not exist), so concurrent closes add one message only.
+ */
+export async function closeChat(chatId: number, closedBy: ChatClosedBy = "staff"): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.livechat.updateMany({
+      where: { id: chatId, status: { not: "CLOSED" } },
+      data: { status: "CLOSED", closedAt: new Date() },
+    });
+    if (result.count === 0) return false;
+    await tx.livechatmessage.create({
+      data: { chatId, senderType: "AI", senderId: null, content: CLOSE_MESSAGES[closedBy] },
+    });
+    return true;
   });
+}
+
+/** Close OPEN/ASSIGNED chats with no activity for LIVE_CHAT_IDLE_MS. Optionally only one user's. */
+export async function closeIdleChats(userId?: number): Promise<number> {
+  const cutoff = new Date(Date.now() - LIVE_CHAT_IDLE_MS);
+  const stale = await prisma.livechat.findMany({
+    where: {
+      status: { in: ["OPEN", "ASSIGNED"] },
+      updatedAt: { lt: cutoff },
+      ...(userId ? { userId } : {}),
+    },
+    select: { id: true },
+    take: 100,
+  });
+  let closed = 0;
+  for (const chat of stale) {
+    if (await closeChat(chat.id, "idle")) closed++;
+  }
+  return closed;
 }
 
 // ─── Get User's Active Chat ──────────────────────────────────
 
-export async function getUserActiveChat(userId: number): Promise<{ chatId: number } | null> {
+export async function getUserActiveChat(userId: number): Promise<{ chatId: number; status: ChatStatus } | null> {
   const chat = await prisma.livechat.findFirst({
     where: { userId, status: { in: ["OPEN", "ASSIGNED"] } },
     orderBy: { updatedAt: "desc" },
-    select: { id: true },
+    select: { id: true, status: true },
   });
 
-  return chat ? { chatId: chat.id } : null;
+  return chat ? { chatId: chat.id, status: chat.status as ChatStatus } : null;
 }
 
 // ─── Get Unread Count for Admin ──────────────────────────────

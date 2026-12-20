@@ -10,7 +10,8 @@ import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { applyRateLimit } from "@/lib/ratelimit";
+import { applyRateLimit } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 const CHECKIN_MILESTONES = [
     { points: 200, code: "CHECKIN-200", discountType: "FIXED", discountValue: 3, maxDiscount: 3, minOrderValue: 0, category: "shipping", description: "Miễn phí ship $3", descriptionEn: "Free shipping $3" },
@@ -23,13 +24,14 @@ const CHECKIN_MILESTONES = [
 const DAILY_POINTS = [10, 10, 10, 10, 10, 20, 50]; // index 0=Mon...6=Sun
 
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
     const sessionUserId = Number(session.user.id);
     if (!Number.isInteger(sessionUserId) || sessionUserId <= 0) {
-        return NextResponse.json({ error: "Invalid session user id" }, { status: 400 });
+        return NextResponse.json({ error: tr(lang, "Phiên đăng nhập không hợp lệ", "Invalid session user id") }, { status: 400 });
     }
     // Rate limit: per-user, 20 requests/minute (tránh "Quá nhiều yêu cầu" khi điểm danh)
     const identifier = `checkin:${sessionUserId}`;
@@ -37,7 +39,7 @@ export async function POST(req: NextRequest) {
     if (!rl.success) return rl.error as unknown as NextResponse;
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -48,7 +50,7 @@ export async function POST(req: NextRequest) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng", "User not found") }, { status: 404 });
         }
 
         const now = new Date();
@@ -61,7 +63,7 @@ export async function POST(req: NextRequest) {
             const lastVN = new Date(lastCheckIn.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
             if (todayVN === lastVN) {
                 return NextResponse.json({
-                    error: "Bạn đã điểm danh hôm nay rồi!",
+                    error: tr(lang, "Bạn đã điểm danh hôm nay rồi!", "You have already checked in today!"),
                     alreadyCheckedIn: true,
                 }, { status: 400 });
             }
@@ -141,7 +143,7 @@ export async function POST(req: NextRequest) {
         });
 
         return NextResponse.json({
-            message: "Điểm danh thành công!",
+            message: tr(lang, "Điểm danh thành công!", "Checked in successfully!"),
             earned: pointsToEarn,
             totalPoints: currentPoints,
             lastCheckIn: updatedUser.lastCheckIn,
@@ -150,19 +152,20 @@ export async function POST(req: NextRequest) {
 
     } catch (_error) {
         logger.error("Check-in error", _error as Error, { userId: String(sessionUserId) });
-        return NextResponse.json({ error: "Lỗi hệ thống khi điểm danh" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi hệ thống khi điểm danh", "System error during check-in") }, { status: 500 });
     }
 }
 
 export async function GET(_req: Request) {
+    const lang = getRequestLanguage(_req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
     const sessionUserId = Number(session.user.id);
     if (!Number.isInteger(sessionUserId) || sessionUserId <= 0) {
-        return NextResponse.json({ error: "Invalid session user id" }, { status: 400 });
+        return NextResponse.json({ error: tr(lang, "Phiên đăng nhập không hợp lệ", "Invalid session user id") }, { status: 400 });
     }
 
     try {
@@ -171,7 +174,7 @@ export async function GET(_req: Request) {
             select: { lastCheckIn: true, points: true }
         });
 
-        if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+        if (!user) return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng", "User not found") }, { status: 404 });
 
         let canCheckIn = true;
         if (user.lastCheckIn) {
@@ -267,6 +270,6 @@ export async function GET(_req: Request) {
             milestones,
         });
     } catch (_error) {
-        return NextResponse.json({ error: "Failed to fetch check-in status" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải trạng thái điểm danh", "Failed to fetch check-in status") }, { status: 500 });
     }
 }

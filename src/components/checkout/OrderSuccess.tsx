@@ -7,6 +7,7 @@
 
 import { CheckCircle2, CreditCard, ExternalLink, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import Link from "next/link";
 import type { PaymentMethod } from "@/hooks/useCheckout";
 import PriceDisplay from "@/components/ui/price-display";
@@ -82,27 +83,27 @@ export default function OrderSuccess({
     return (
         <motion.div
             key="step3"
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="bg-white rounded-[3rem] p-10 lg:p-16 shadow-2xl shadow-slate-200/50 border border-slate-100 relative overflow-hidden"
+            className="bg-white rounded-2xl p-5 md:p-8 shadow-sm border border-slate-100 relative overflow-hidden"
         >
             {/* Celebratory background accent */}
-            <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-emerald-400 via-primary to-blue-500" />
+            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-400 to-primary" />
             
-            <div className="text-center mb-10 relative z-10">
+            <div className="text-center mb-6 relative z-10">
                 <motion.div 
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    transition={{ type: "spring", stiffness: 260, damping: 20, delay: 0.2 }}
-                    className="w-28 h-28 bg-gradient-to-br from-emerald-500 to-primary text-white rounded-[2rem] flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-primary/30 rotate-12"
+                    transition={{ duration: 0.4, delay: 0.1, ease: EASE_OUT }}
+                    className="w-16 h-16 bg-gradient-to-br from-emerald-500 to-primary text-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm"
                 >
-                    <CheckCircle2 className="w-14 h-14" />
+                    <CheckCircle2 className="w-8 h-8" />
                 </motion.div>
                 
-                <h2 className="text-4xl lg:text-5xl font-black uppercase tracking-tighter mb-4 bg-gradient-to-r from-slate-900 to-slate-700 bg-clip-text text-transparent">
+                <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-1 text-slate-900">
                     {vi ? "Tuyệt vời!" : "Amazing!"}
                 </h2>
-                <h3 className="text-2xl font-bold text-slate-900 mb-6">
+                <h3 className="text-base font-semibold text-slate-700 mb-4">
                     {vi ? "Đơn hàng đã được ghi nhận." : "Your order is confirmed."}
                 </h3>
 
@@ -110,27 +111,27 @@ export default function OrderSuccess({
                     <motion.div 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        transition={{ delay: 0.5 }}
-                        className="inline-flex items-center gap-3 bg-slate-50 px-6 py-3 rounded-2xl border border-slate-100 mb-8"
+                        transition={{ delay: 0.2 }}
+                        className="inline-flex items-center gap-3 bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-100 mb-4"
                     >
-                        <span className="text-sm font-bold uppercase tracking-widest text-slate-400">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                             {vi ? "Mã đơn hàng" : "Order ID"}
                         </span>
-                        <span className="font-black text-primary text-lg">#{String(orderId).slice(-8).toUpperCase()}</span>
+                        <span className="font-extrabold text-emerald-700 text-base">#{String(orderId).slice(-8).toUpperCase()}</span>
                     </motion.div>
                 )}
                 
-                <p className="text-lg text-slate-500 mb-8 max-w-lg mx-auto leading-relaxed font-medium">
+                <p className="text-sm text-slate-500 max-w-lg mx-auto leading-relaxed">
                     {vi ? (
                         <>
                             Cảm ơn bạn đã tin tưởng chọn{" "}
-                            <span className="text-slate-900 font-black uppercase">LIKEFOOD</span>. 
+                            <span className="text-slate-900 font-extrabold uppercase">LIKEFOOD</span>. 
                             Vui lòng thanh toán để hoàn tất đơn hàng.
                         </>
                     ) : (
                         <>
                             Thank you for choosing{" "}
-                            <span className="text-slate-900 font-black uppercase">LIKEFOOD</span>. 
+                            <span className="text-slate-900 font-extrabold uppercase">LIKEFOOD</span>. 
                             Please complete payment to finalize your order.
                         </>
                     )}
@@ -138,9 +139,9 @@ export default function OrderSuccess({
             </div>
 
             {/* ── Stripe Payment Section ── */}
-            <div className="bg-gradient-to-br from-[#635BFF]/5 to-[#635BFF]/10 rounded-3xl p-6 lg:p-8 mb-8 border border-[#635BFF]/20">
-                <h3 className="text-xl font-black uppercase tracking-tight mb-6 flex items-center gap-3 text-slate-900">
-                    <CreditCard className="w-6 h-6 text-[#635BFF]" />
+            <div className="bg-gradient-to-br from-[#635BFF]/5 to-[#635BFF]/10 rounded-2xl p-4 md:p-5 mb-6 border border-[#635BFF]/20">
+                <h3 className="text-base font-extrabold mb-4 flex items-center gap-2 text-slate-900">
+                    <CreditCard className="w-5 h-5 text-[#635BFF]" />
                     {vi ? "Thanh toán đơn hàng" : "Complete Payment"}
                 </h3>
 
@@ -160,7 +161,7 @@ export default function OrderSuccess({
                     disabled={isRedirecting || !orderId}
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    className="w-full flex items-center justify-center gap-3 px-8 py-5 bg-[#635BFF] hover:bg-[#5347FE] text-white rounded-2xl font-bold text-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-lg shadow-[#635BFF]/30"
+                    className="w-full flex items-center justify-center gap-2 h-11 px-5 bg-[#635BFF] hover:bg-[#5347FE] text-white rounded-xl font-semibold text-base transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-sm"
                 >
                     {isRedirecting ? (
                         <>
@@ -186,15 +187,15 @@ export default function OrderSuccess({
             </div>
 
             {/* Navigation buttons */}
-            <div className="flex flex-col sm:flex-row gap-6 justify-center">
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <Link href="/products" prefetch={true}>
-                    <button className="px-10 py-5 bg-black text-white rounded-full font-black uppercase tracking-widest hover:bg-slate-900 transition-all">
+                    <button className="w-full sm:w-auto h-10 px-4 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary/90 transition-all">
                         {t("shop.continueShopping")}
                     </button>
                 </Link>
                 {orderId && (
                     <Link href={`/profile/orders/${orderId}`}>
-                        <button className="px-10 py-5 bg-white border-2 border-slate-100 text-black rounded-full font-black uppercase tracking-widest hover:border-slate-200 transition-all">
+                        <button className="w-full sm:w-auto h-10 px-4 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-all">
                             {vi ? "Xem lại đơn hàng" : "View Order"}
                         </button>
                     </Link>

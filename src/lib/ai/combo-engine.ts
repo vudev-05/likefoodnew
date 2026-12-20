@@ -1,604 +1,441 @@
-"use server";
-
 /**
- * LIKEFOOD — AI Combo Recommendation Engine
- * Tự động gợi ý combo sản phẩm dựa trên dữ liệu thật.
- * Copyright (c) 2026 LIKEFOOD Team
+ * LIKEFOOD - Combo engine
+ * ─────────────────────────────────────────────────────────────
+ * Builds 2-4 product combos from real data (order co-occurrence, behavior, tags, sales).
+ * There is NO combo pricing in cart/checkout, so a combo's price is the real sum of
+ * effective prices. "Savings" may only be derived from real sale / flash prices vs list price
+ * (RecProduct.price - RecProduct.effectivePrice), never invented.
  */
 
-import { callGPTJSON } from "@/lib/ai/ai-provider";
-import { logRecommendation } from "@/lib/ai/ai-logger";
 import prisma from "@/lib/prisma";
-import type { ComboType, ComboResult, ComboProduct, ComboRequest } from "./ai-types";
-
-// ─── Constants ───────────────────────────────────────────────
-
-const COMBO_CONFIGS: Record<ComboType, {
-  minItems: number;
-  maxItems: number;
-  defaultDiscount: number;
-  label: string;
-  labelEn: string;
-}> = {
-  snack: { minItems: 3, maxItems: 5, defaultDiscount: 10, label: "Combo Ăn Vặt", labelEn: "Snack Combo" },
-  cooking: { minItems: 3, maxItems: 6, defaultDiscount: 8, label: "Combo Nấu Ăn", labelEn: "Cooking Combo" },
-  gift: { minItems: 3, maxItems: 5, defaultDiscount: 12, label: "Combo Quà Biếu", labelEn: "Gift Combo" },
-  savings: { minItems: 4, maxItems: 6, defaultDiscount: 15, label: "Combo Tiết Kiệm", labelEn: "Savings Combo" },
-  bestseller: { minItems: 3, maxItems: 5, defaultDiscount: 10, label: "Combo Bán Chạy", labelEn: "Bestseller Combo" },
-  behavioral: { minItems: 3, maxItems: 4, defaultDiscount: 8, label: "Combo Dành Cho Bạn", labelEn: "Combo For You" },
-  flashsale: { minItems: 2, maxItems: 4, defaultDiscount: 20, label: "Combo Flash Sale", labelEn: "Flash Sale Combo" },
-  frequently_bought: { minItems: 2, maxItems: 4, defaultDiscount: 5, label: "Thường Mua Cùng", labelEn: "Frequently Bought Together" },
-};
-
-// ─── Product Loader ──────────────────────────────────────────
-
-interface ProductForCombo {
-  id: number;
-  name: string;
-  slug: string | null;
-  price: number;
-  salePrice: number | null;
-  isOnSale: boolean;
-  image: string | null;
-  category: string;
-  inventory: number;
-  soldCount: number;
-  ratingAvg: number;
-  tagSlugs: string[];
-}
-
-async function getAvailableProducts(category?: string, limit = 50): Promise<ProductForCombo[]> {
-  const products = await prisma.product.findMany({
-    where: {
-      isDeleted: false,
-      inventory: { gt: 0 },
-      ...(category ? { category: { contains: category } } : {}),
-    },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      price: true,
-      salePrice: true,
-      isOnSale: true,
-      image: true,
-      category: true,
-      inventory: true,
-      soldCount: true,
-      ratingAvg: true,
-      productTags: { select: { tag: { select: { slug: true } } } },
-    },
-    orderBy: [{ soldCount: "desc" }, { ratingAvg: "desc" }],
-    take: limit * 2, // Fetch more for daily rotation
-  });
-
-  // Map to ProductForCombo with tagSlugs
-  const mapped: ProductForCombo[] = products.map(p => ({
-    id: p.id,
-    name: p.name,
-    slug: p.slug,
-    price: p.price,
-    salePrice: p.salePrice,
-    isOnSale: p.isOnSale,
-    image: p.image,
-    category: p.category,
-    inventory: p.inventory,
-    soldCount: p.soldCount,
-    ratingAvg: p.ratingAvg,
-    tagSlugs: p.productTags.map(pt => pt.tag.slug),
-  }));
-
-  // ★ Daily rotation: shuffle product order using date-based seed
-  const today = new Date();
-  const daySeed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
-
-  function seededRandom(seed: number): () => number {
-    let s = seed;
-    return () => {
-      s = (s * 1103515245 + 12345) & 0x7fffffff;
-      return s / 0x7fffffff;
-    };
-  }
-
-  const rng = seededRandom(daySeed);
-
-  // Shuffle within popularity tiers to maintain quality while adding variety
-  const tierSize = Math.ceil(mapped.length / 3);
-  const shuffled: ProductForCombo[] = [];
-  for (let tier = 0; tier < 3; tier++) {
-    const tierProducts = mapped.slice(tier * tierSize, (tier + 1) * tierSize);
-    for (let i = tierProducts.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [tierProducts[i], tierProducts[j]] = [tierProducts[j], tierProducts[i]];
-    }
-    shuffled.push(...tierProducts);
-  }
-
-  return shuffled.slice(0, limit);
-}
-
-/** Filter sản phẩm theo tag slugs hoặc category names */
-function filterByTagsOrCategories(
-  products: ProductForCombo[],
-  tagSlugs: string[],
-  categoryKeywords: string[]
-): ProductForCombo[] {
-  return products.filter(p =>
-    tagSlugs.some(slug => p.tagSlugs.includes(slug)) ||
-    categoryKeywords.some(c => p.category.toLowerCase().includes(c.toLowerCase()))
-  );
-}
-
-function toComboProduct(p: ProductForCombo, qty = 1): ComboProduct {
-  const effectivePrice = p.isOnSale && p.salePrice ? p.salePrice : p.price;
-  return {
-    id: p.id,
-    name: p.name,
-    slug: p.slug ?? String(p.id),
-    price: effectivePrice,
-    salePrice: p.salePrice,
-    image: p.image,
-    category: p.category,
-    quantity: qty,
-  };
-}
-
-function calculateCombo(
-  products: ComboProduct[],
-  discountPct: number
-): { totalPrice: number; finalPrice: number; savings: number } {
-  const totalPrice = products.reduce((s, p) => s + p.price * p.quantity, 0);
-  const finalPrice = Math.round(totalPrice * (1 - discountPct / 100) * 100) / 100;
-  return { totalPrice: Math.round(totalPrice * 100) / 100, finalPrice, savings: Math.round((totalPrice - finalPrice) * 100) / 100 };
-}
-
-// ─── Combo Generators ────────────────────────────────────────
-
-async function generateSnackCombo(limit = 3): Promise<ComboResult[]> {
-  const products = await getAvailableProducts(undefined, 60);
-  const snacks = filterByTagsOrCategories(products, ["an-vat"], ["Trà", "Bánh", "Trái cây sấy", "mứt", "Kẹo"]);
-
-  if (snacks.length < 3) return [];
-
-  const combos: ComboResult[] = [];
-  const config = COMBO_CONFIGS.snack;
-
-  // Create combos by selecting diverse categories
-  for (let i = 0; i < limit && snacks.length >= config.minItems; i++) {
-    const usedCategories = new Set<string>();
-    const selected: ComboProduct[] = [];
-
-    for (const s of snacks) {
-      if (selected.length >= config.maxItems) break;
-      if (usedCategories.has(s.category) && selected.length < 3) continue;
-      if (combos.some(c => c.products.some(cp => cp.id === s.id) && selected.some(sp => sp.id === s.id))) continue;
-      selected.push(toComboProduct(s));
-      usedCategories.add(s.category);
-    }
-
-    if (selected.length >= config.minItems) {
-      const { totalPrice, finalPrice, savings } = calculateCombo(selected, config.defaultDiscount);
-      combos.push({
-        name: `${config.label} #${i + 1}`,
-        nameEn: `${config.labelEn} #${i + 1}`,
-        type: "snack",
-        description: `Combo ăn vặt đa dạng với ${selected.length} loại đặc sản Việt Nam, phù hợp để nhâm nhi và chia sẻ.`,
-        products: selected,
-        totalPrice,
-        discountPct: config.defaultDiscount,
-        finalPrice,
-        reason: "Được chọn từ các sản phẩm bán chạy nhất trong danh mục ăn vặt",
-        savings,
-      });
-    }
-
-    // Shift snacks for variety in next combo
-    snacks.push(snacks.shift()!);
-  }
-
-  return combos;
-}
-
-async function generateGiftCombo(limit = 3): Promise<ComboResult[]> {
-  const products = await getAvailableProducts(undefined, 50);
-  // Ưu tiên SP có tag "quà tặng" + SP cao cấp
-  const giftTagged = filterByTagsOrCategories(products, ["qua-tang", "bo-duong"], []);
-  const premiumProducts = (giftTagged.length >= 6 ? giftTagged : products)
-    .filter(p => p.price >= 10)
-    .sort((a, b) => b.price - a.price || b.soldCount - a.soldCount);
-
-  if (premiumProducts.length < 3) return [];
-
-  const config = COMBO_CONFIGS.gift;
-  const combos: ComboResult[] = [];
-
-  for (let i = 0; i < limit && i * config.maxItems < premiumProducts.length; i++) {
-    const slice = premiumProducts.slice(i * config.minItems, i * config.minItems + config.maxItems);
-    if (slice.length < config.minItems) break;
-
-    const selected = slice.map(p => toComboProduct(p));
-    const { totalPrice, finalPrice, savings } = calculateCombo(selected, config.defaultDiscount);
-
-    combos.push({
-      name: `${config.label} ${i === 0 ? "Sang Trọng" : i === 1 ? "Tinh Tế" : "Đặc Sắc"}`,
-      nameEn: `${config.labelEn} ${i === 0 ? "Premium" : i === 1 ? "Elegant" : "Special"}`,
-      type: "gift",
-      description: `Set quà biếu cao cấp gồm ${selected.length} đặc sản được đánh giá cao, lý tưởng cho dịp tặng quà.`,
-      products: selected,
-      totalPrice,
-      discountPct: config.defaultDiscount,
-      finalPrice,
-      reason: "Sản phẩm đánh giá cao nhất, phù hợp làm quà",
-      savings,
-    });
-  }
-
-  return combos;
-}
-
-async function generateBestsellerCombo(limit = 3): Promise<ComboResult[]> {
-  const products = await getAvailableProducts(undefined, 30);
-  const top = products.sort((a, b) => b.soldCount - a.soldCount).slice(0, 15);
-  
-  if (top.length < 3) return [];
-
-  const config = COMBO_CONFIGS.bestseller;
-  const combos: ComboResult[] = [];
-
-  for (let i = 0; i < limit; i++) {
-    const slice = top.slice(i * config.minItems, i * config.minItems + config.maxItems);
-    if (slice.length < config.minItems) break;
-
-    const selected = slice.map(p => toComboProduct(p));
-    const { totalPrice, finalPrice, savings } = calculateCombo(selected, config.defaultDiscount);
-
-    combos.push({
-      name: `${config.label} #${i + 1}`,
-      nameEn: `${config.labelEn} #${i + 1}`,
-      type: "bestseller",
-      description: `Combo các sản phẩm bán chạy nhất cửa hàng, được hàng trăm khách hàng tin tưởng.`,
-      products: selected,
-      totalPrice,
-      discountPct: config.defaultDiscount,
-      finalPrice,
-      reason: `Top ${selected.length} sản phẩm bán chạy nhất`,
-      savings,
-    });
-  }
-
-  return combos;
-}
-
-async function generateSavingsCombo(limit = 3): Promise<ComboResult[]> {
-  const products = await getAvailableProducts(undefined, 50);
-  const affordable = products
-    .filter(p => p.price <= 25)
-    .sort((a, b) => a.price - b.price || b.soldCount - a.soldCount);
-
-  if (affordable.length < 4) return [];
-
-  const config = COMBO_CONFIGS.savings;
-  const combos: ComboResult[] = [];
-
-  for (let i = 0; i < limit; i++) {
-    const slice = affordable.slice(i * config.minItems, i * config.minItems + config.maxItems);
-    if (slice.length < config.minItems) break;
-
-    const selected = slice.map(p => toComboProduct(p));
-    const { totalPrice, finalPrice, savings } = calculateCombo(selected, config.defaultDiscount);
-
-    combos.push({
-      name: `${config.label} #${i + 1}`,
-      nameEn: `${config.labelEn} #${i + 1}`,
-      type: "savings",
-      description: `Combo tiết kiệm với giảm ${config.defaultDiscount}%, phù hợp cho gia đình.`,
-      products: selected,
-      totalPrice,
-      discountPct: config.defaultDiscount,
-      finalPrice,
-      reason: "Sản phẩm giá tốt nhất kết hợp giảm giá combo",
-      savings,
-    });
-  }
-
-  return combos;
-}
-
-async function generateCookingCombo(limit = 3): Promise<ComboResult[]> {
-  const products = await getAvailableProducts(undefined, 60);
-  const cookingItems = filterByTagsOrCategories(products, ["nau-an", "truyen-thong"], ["Cá khô", "Tôm", "Mực khô", "Gia vị", "Nước mắm"]);
-
-  if (cookingItems.length < 3) return [];
-
-  const config = COMBO_CONFIGS.cooking;
-  const combos: ComboResult[] = [];
-
-  for (let i = 0; i < limit; i++) {
-    const usedCategories = new Set<string>();
-    const selected: ComboProduct[] = [];
-
-    for (const item of cookingItems) {
-      if (selected.length >= config.maxItems) break;
-      if (usedCategories.has(item.category) && selected.length < 2) continue;
-      selected.push(toComboProduct(item));
-      usedCategories.add(item.category);
-    }
-
-    if (selected.length < config.minItems) break;
-
-    const { totalPrice, finalPrice, savings } = calculateCombo(selected, config.defaultDiscount);
-
-    combos.push({
-      name: `${config.label} ${i === 0 ? "Bếp Việt" : i === 1 ? "Hải Sản" : "Gia Vị"}`,
-      nameEn: `${config.labelEn} ${i === 0 ? "Vietnamese Kitchen" : i === 1 ? "Seafood" : "Seasoning"}`,
-      type: "cooking",
-      description: `Combo nguyên liệu nấu ăn đặc sản Việt, mang hương vị quê nhà vào bếp Mỹ.`,
-      products: selected,
-      totalPrice,
-      discountPct: config.defaultDiscount,
-      finalPrice,
-      reason: "Nguyên liệu nấu ăn phổ biến trong ẩm thực Việt Nam",
-      savings,
-    });
-
-    cookingItems.push(cookingItems.shift()!);
-  }
-
-  return combos;
-}
-
-async function generateFrequentlyBoughtCombo(productId: number, limit = 3): Promise<ComboResult[]> {
-  // Find products frequently bought together
-  const orderItems = await prisma.orderitem.findMany({
-    where: { productId },
-    select: { orderId: true },
-    take: 100,
-  });
-
-  if (orderItems.length === 0) return [];
-
-  const orderIds = orderItems.map(i => i.orderId);
-  const relatedItems = await prisma.orderitem.findMany({
-    where: {
-      orderId: { in: orderIds },
-      productId: { not: productId },
-    },
-    select: { productId: true },
-  });
-
-  const counts = relatedItems.reduce<Map<number, number>>((acc, item) => {
-    acc.set(item.productId, (acc.get(item.productId) ?? 0) + 1);
-    return acc;
-  }, new Map());
-
-  const topRelated = Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6)
-    .map(([id]) => id);
-
-  if (topRelated.length === 0) return [];
-
-  const sourceProduct = await prisma.product.findUnique({
-    where: { id: productId },
-    select: { id: true, name: true, slug: true, price: true, salePrice: true, isOnSale: true, image: true, category: true, inventory: true, soldCount: true, ratingAvg: true },
-  });
-
-  if (!sourceProduct || sourceProduct.inventory <= 0) return [];
-
-  const relatedProducts = await prisma.product.findMany({
-    where: { id: { in: topRelated }, isDeleted: false, inventory: { gt: 0 } },
-    select: { id: true, name: true, slug: true, price: true, salePrice: true, isOnSale: true, image: true, category: true, inventory: true, soldCount: true, ratingAvg: true },
-  });
-
-  if (relatedProducts.length === 0) return [];
-
-  const config = COMBO_CONFIGS.frequently_bought;
-  const combos: ComboResult[] = [];
-
-  for (let i = 0; i < limit && i * 2 < relatedProducts.length; i++) {
-    const companions = relatedProducts.slice(i * 2, i * 2 + config.maxItems - 1);
-    if (companions.length === 0) break;
-
-    const selected = [toComboProduct(sourceProduct as ProductForCombo), ...companions.map(p => toComboProduct({ ...p, tagSlugs: [] } as ProductForCombo))];
-    const { totalPrice, finalPrice, savings } = calculateCombo(selected, config.defaultDiscount);
-
-    combos.push({
-      name: `${config.label}`,
-      nameEn: config.labelEn,
-      type: "frequently_bought",
-      description: `Combo dựa trên lịch sử đơn hàng: khách mua ${sourceProduct.name} thường mua kèm các sản phẩm này.`,
-      products: selected,
-      totalPrice,
-      discountPct: config.defaultDiscount,
-      finalPrice,
-      reason: `${orderItems.length} đơn hàng đã mua cùng nhau`,
-      savings,
-    });
-  }
-
-  return combos;
-}
-
-async function generateFlashsaleCombo(limit = 3): Promise<ComboResult[]> {
-  const saleProducts = await prisma.product.findMany({
-    where: {
-      isDeleted: false,
-      isOnSale: true,
-      salePrice: { not: null },
-      inventory: { gt: 0 },
-    },
-    select: { id: true, name: true, slug: true, price: true, salePrice: true, isOnSale: true, image: true, category: true, inventory: true, soldCount: true, ratingAvg: true },
-    orderBy: { soldCount: "desc" },
-    take: 12,
-  });
-
-  if (saleProducts.length < 2) return [];
-
-  const config = COMBO_CONFIGS.flashsale;
-  const combos: ComboResult[] = [];
-
-  for (let i = 0; i < limit; i++) {
-    const slice = saleProducts.slice(i * config.minItems, i * config.minItems + config.maxItems);
-    if (slice.length < config.minItems) break;
-
-    const selected = slice.map(p => toComboProduct({ ...p, tagSlugs: [] } as ProductForCombo));
-    const { totalPrice, finalPrice, savings } = calculateCombo(selected, config.defaultDiscount);
-
-    combos.push({
-      name: `${config.label} #${i + 1}`,
-      nameEn: `${config.labelEn} #${i + 1}`,
-      type: "flashsale",
-      description: `Combo siêu giảm giá gồm ${selected.length} sản phẩm đang sale + giảm thêm ${config.defaultDiscount}%!`,
-      products: selected,
-      totalPrice,
-      discountPct: config.defaultDiscount,
-      finalPrice,
-      reason: "Sản phẩm đang flash sale kết hợp giảm giá combo",
-      savings,
-    });
-  }
-
-  return combos;
-}
-
-// ─── Smart Combo from Query (AI-powered) ─────────────────────
-
-async function generateSmartCombo(query: string, userId?: number): Promise<ComboResult[]> {
-  const products = await getAvailableProducts(undefined, 40);
-  if (products.length < 3) return [];
-
-  const productList = products
-    .map(p => `[${p.id}] ${p.name} — $${p.price} — ${p.category} — ${p.soldCount} sold`)
-    .join("\n");
-
-  const prompt = `Bạn là chuyên gia tư vấn combo cho LIKEFOOD — cửa hàng đặc sản Việt Nam tại Mỹ.
-
-Yêu cầu khách hàng: "${query}"
-
-Danh sách sản phẩm hiện có:
-${productList}
-
-Hãy tạo 1-2 combo phù hợp nhất với yêu cầu. Trả về JSON array:
-[{
-  "name": "tên combo tiếng Việt",
-  "nameEn": "combo name in English",
-  "type": "snack/cooking/gift/savings/bestseller",
-  "description": "mô tả ngắn combo",
-  "productIds": [id1, id2, id3],
-  "discountPct": 10,
-  "reason": "lý do gợi ý combo này"
-}]
-
-QUY TẮC:
-- CHỈ dùng product IDs có trong danh sách trên
-- Mỗi combo 3-5 sản phẩm
-- discount 5-20%
-- Chọn sản phẩm bổ trợ nhau, không trùng lặp
-- Ưu tiên sản phẩm bán chạy và đánh giá cao`;
-
-  const aiResult = await callGPTJSON<Array<{
+import { callGPTJSON } from "@/lib/ai/ai-provider";
+import {
+    type RecProduct,
+    type CatalogItem,
+    getCatalogSnapshot,
+    toRecProduct,
+    getFrequentlyBoughtTogether,
+    getPersonalizedRecommendations,
+    getCoBoughtCategories,
+    getTrendingProducts,
+    matchProductsByQuery,
+    normalizeText,
+} from "@/lib/ai/recommendation-engine";
+
+// ─── Public contract ─────────────────────────────────────────
+
+export interface Combo {
+    id: string;
+    type: "bought_together" | "category_set" | "personal" | "gift" | "budget" | "smart";
     name: string;
-    nameEn?: string;
-    type: string;
-    description: string;
-    productIds: number[];
-    discountPct: number;
+    nameEn: string;
     reason: string;
-  }>>(prompt, { task: "combo", temperature: 0.6, maxTokens: 800 });
-
-  if (!aiResult || !Array.isArray(aiResult)) return [];
-
-  const productMap = new Map(products.map(p => [p.id, p]));
-  const combos: ComboResult[] = [];
-
-  for (const item of aiResult.slice(0, 3)) {
-    const validProducts = (item.productIds || [])
-      .filter(id => productMap.has(id))
-      .map(id => toComboProduct(productMap.get(id)!));
-
-    if (validProducts.length < 2) continue;
-
-    const discount = Math.min(Math.max(item.discountPct || 10, 5), 20);
-    const { totalPrice, finalPrice, savings } = calculateCombo(validProducts, discount);
-
-    combos.push({
-      name: item.name || "Combo Gợi Ý",
-      nameEn: item.nameEn,
-      type: (item.type as ComboType) || "savings",
-      description: item.description || "Combo được AI gợi ý dựa trên yêu cầu của bạn",
-      products: validProducts,
-      totalPrice,
-      discountPct: discount,
-      finalPrice,
-      reason: item.reason || "AI gợi ý dựa trên yêu cầu",
-      savings,
-    });
-  }
-
-  return combos;
+    reasonEn: string;
+    products: RecProduct[];
+    totalPrice: number;
 }
 
-// ─── Save combo to DB ────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────
 
-async function saveComboToDB(_combo: ComboResult): Promise<number> {
-  // aiCombo model not in Prisma schema — skip DB persistence
-  // To enable: add model aiCombo to prisma/schema.prisma and run prisma migrate
-  return 0;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const MAX_ITEMS = 4;
+
+function makeCombo(
+    type: Combo["type"],
+    products: RecProduct[],
+    text: { name: string; nameEn: string; reason: string; reasonEn: string },
+): Combo | null {
+    const seen = new Set<number>();
+    const unique = products.filter((p) => p.inventory > 0 && !seen.has(p.id) && seen.add(p.id)).slice(0, MAX_ITEMS);
+    if (unique.length < 2) return null;
+    return {
+        id: `${type}-${unique.map((p) => p.id).sort((a, b) => a - b).join("-")}`,
+        type,
+        ...text,
+        products: unique,
+        totalPrice: round2(unique.reduce((s, p) => s + p.effectivePrice, 0)),
+    };
 }
 
-// ─── Public API ──────────────────────────────────────────────
+/** Real savings vs list price (sale / flash only). */
+function realSavings(products: RecProduct[]): number {
+    return round2(products.reduce((s, p) => s + Math.max(0, p.price - p.effectivePrice), 0));
+}
 
-export async function getComboSuggestions(request: ComboRequest): Promise<ComboResult[]> {
-  const limit = request.limit ?? 3;
+function isNearDuplicate(a: Combo, b: Combo): boolean {
+    const A = new Set(a.products.map((p) => p.id));
+    const B = new Set(b.products.map((p) => p.id));
+    let inter = 0;
+    for (const id of A) if (B.has(id)) inter++;
+    const union = A.size + B.size - inter;
+    return union > 0 && inter / union >= 0.5;
+}
 
-  let combos: ComboResult[] = [];
+function pushUnique(list: Combo[], combo: Combo | null) {
+    if (!combo) return;
+    if (list.some((c) => c.id === combo.id || isNearDuplicate(c, combo))) return;
+    list.push(combo);
+}
 
-  // If query provided, use smart combo
-  if (request.query) {
-    combos = await generateSmartCombo(request.query, request.userId);
-  }
-  // If specific product, get frequently bought together
-  else if (request.productIds?.length === 1) {
-    combos = await generateFrequentlyBoughtCombo(request.productIds[0], limit);
-  }
-  // If type specified, generate that type
-  else if (request.type) {
-    switch (request.type) {
-      case "snack": combos = await generateSnackCombo(limit); break;
-      case "gift": combos = await generateGiftCombo(limit); break;
-      case "bestseller": combos = await generateBestsellerCombo(limit); break;
-      case "savings": combos = await generateSavingsCombo(limit); break;
-      case "cooking": combos = await generateCookingCombo(limit); break;
-      case "flashsale": combos = await generateFlashsaleCombo(limit); break;
-      default: combos = await generateBestsellerCombo(limit); break;
+let categoryNameCache: { at: number; map: Map<string, string> } | null = null;
+
+/** Vietnamese category name → English name (falls back to the original). */
+async function categoryEn(): Promise<(name: string) => string> {
+    if (!categoryNameCache || Date.now() - categoryNameCache.at > 15 * 60_000) {
+        let rows: Array<{ name: string; nameEn: string | null }> = [];
+        try {
+            rows = await prisma.category.findMany({ select: { name: true, nameEn: true } });
+        } catch {
+            rows = [];
+        }
+        categoryNameCache = { at: Date.now(), map: new Map(rows.map((r): [string, string] => [r.name, r.nameEn || r.name])) };
     }
-  }
-  // Default: bestseller
-  else {
-    combos = await generateBestsellerCombo(limit);
-  }
-
-  // Save to DB and log (non-blocking)
-  for (const combo of combos) {
-    saveComboToDB(combo).then(id => {
-      combo.id = id;
-    }).catch(() => {});
-  }
-
-  // Log recommendation
-  const allProductIds = combos.flatMap(c => c.products.map(p => p.id));
-  logRecommendation(
-    `combo_${request.type ?? "smart"}`,
-    request.query,
-    allProductIds,
-    request.userId
-  ).catch(() => {});
-
-  return combos;
+    const map = categoryNameCache.map;
+    return (name: string) => map.get(name) ?? name;
 }
 
-export async function getActiveCombo(_type?: string): Promise<ComboResult[]> {
-  // aiCombo model not in Prisma schema — return empty (fallback to generated combos)
-  // To enable: add model aiCombo to prisma/schema.prisma and run prisma migrate
-  return [];
+function popularity(p: CatalogItem): number {
+    return Math.log1p(p.soldCount) + (p.ratingCount > 0 ? p.ratingAvg * 0.5 : 0);
+}
+
+/** Pick products from distinct categories (best first), skipping excluded ids. */
+function pickDistinctCategories(items: CatalogItem[], count: number, exclude: Set<number>, excludeCats = new Set<string>()): CatalogItem[] {
+    const out: CatalogItem[] = [];
+    const cats = new Set(excludeCats);
+    for (const p of items) {
+        if (out.length >= count) break;
+        if (exclude.has(p.id) || cats.has(p.category)) continue;
+        out.push(p);
+        cats.add(p.category);
+    }
+    return out;
+}
+
+const GIFT_CATEGORY_HINTS = ["dac san", "tra", "banh mut", "trai cay say"];
+
+function isGiftish(p: CatalogItem): boolean {
+    return p.tags.includes("gift") || p.tags.includes("qua tang") || p.tags.includes("qua bieu");
+}
+
+// ─── Combos for a product page ───────────────────────────────
+
+export async function getCombosForProduct(productId: number, limit = 3): Promise<Combo[]> {
+    const max = Math.min(Math.max(Math.floor(limit) || 3, 1), 6);
+    const snap = await getCatalogSnapshot();
+    const baseItem = snap.byId.get(productId);
+    if (!baseItem) return []; // out of stock / hidden → nothing to combine with
+    const base = toRecProduct(baseItem, snap.flash, "current");
+    const catEn = await categoryEn();
+    const combos: Combo[] = [];
+    const baseNameVi = base.name;
+    const baseNameEn = base.nameEn || base.name;
+
+    // 1. Bought together (real order co-occurrence only)
+    const fbt = await getFrequentlyBoughtTogether(productId, 6);
+    const realCo = fbt.filter((p) => p.reason === "bought_together");
+    if (realCo.length > 0) {
+        pushUnique(combos, makeCombo("bought_together", [base, ...realCo.slice(0, 3)], {
+            name: "Thường được mua cùng",
+            nameEn: "Frequently bought together",
+            reason: `Khách mua ${baseNameVi} thường mua kèm những món này trong cùng đơn hàng.`,
+            reasonEn: `Shoppers who buy ${baseNameEn} often add these items to the same order.`,
+        }));
+    }
+
+    // 2. Category set: best sellers from categories customers buy together with this category
+    const used = new Set<number>([productId, ...combos.flatMap((c) => c.products.map((p) => p.id))]);
+    let coCats = (await getCoBoughtCategories(baseItem.category)).filter((c) => c !== baseItem.category);
+    if (coCats.length < 2) {
+        const extra = [...new Set(snap.items.map((p) => p.category))].filter((c) => c !== baseItem.category && !coCats.includes(c));
+        coCats = [...coCats, ...extra];
+    }
+    const setPicks: CatalogItem[] = [];
+    for (const cat of coCats) {
+        if (setPicks.length >= 2) break;
+        const best = snap.items
+            .filter((p) => p.category === cat && !used.has(p.id))
+            .sort((a, b) => popularity(b) - popularity(a))[0];
+        if (best) setPicks.push(best);
+    }
+    if (setPicks.length > 0) {
+        const cats = setPicks.map((p) => p.category);
+        pushUnique(combos, makeCombo("category_set", [base, ...setPicks.map((p) => toRecProduct(p, snap.flash, "category_pair"))], {
+            name: "Combo kết hợp đa vị",
+            nameEn: "Mix & match set",
+            reason: `Kết hợp với ${cats.join(", ")} — nhóm hàng khách hay mua cùng ${baseItem.category}.`,
+            reasonEn: `Pairs with ${cats.map(catEn).join(", ")} — categories often bought with ${catEn(baseItem.category)}.`,
+        }));
+        setPicks.forEach((p) => used.add(p.id));
+    }
+
+    // 3. Gift set (when the product is gift-worthy) or on-sale add-ons
+    if (isGiftish(baseItem) || GIFT_CATEGORY_HINTS.some((h) => normalizeText(baseItem.category).includes(h))) {
+        const gifts = snap.items
+            .filter((p) => isGiftish(p) && p.id !== productId)
+            .sort((a, b) => popularity(b) - popularity(a));
+        const picks = pickDistinctCategories(gifts, 2, used, new Set([baseItem.category]));
+        pushUnique(combos, makeCombo("gift", [base, ...picks.map((p) => toRecProduct(p, snap.flash, "gift"))], {
+            name: "Set quà biếu đặc sản",
+            nameEn: "Specialty gift set",
+            reason: "Các món được gắn nhãn quà tặng và đánh giá tốt, hợp để biếu người thân.",
+            reasonEn: "Well-rated items tagged as gifts — a thoughtful set for family and friends.",
+        }));
+    } else {
+        const onSale = snap.items
+            .map((p) => toRecProduct(p, snap.flash, "on_sale"))
+            .filter((p) => p.id !== productId && !used.has(p.id) && p.effectivePrice < p.price)
+            .sort((a, b) => (b.price - b.effectivePrice) / b.price - (a.price - a.effectivePrice) / a.price);
+        const picks: RecProduct[] = [];
+        const cats = new Set<string>([baseItem.category]);
+        for (const p of onSale) {
+            if (picks.length >= 2) break;
+            if (cats.has(p.category)) continue;
+            picks.push(p);
+            cats.add(p.category);
+        }
+        const combo = makeCombo("budget", [base, ...picks], { name: "", nameEn: "", reason: "", reasonEn: "" });
+        if (combo) {
+            const save = realSavings(combo.products);
+            combo.name = "Combo món đang giảm giá";
+            combo.nameEn = "On-sale add-ons";
+            combo.reason = save > 0 ? `Các món đang giảm giá thật — tiết kiệm $${save.toFixed(2)} so với giá niêm yết.` : "Các món đang có giá tốt.";
+            combo.reasonEn = save > 0 ? `Items currently on sale — save $${save.toFixed(2)} vs list price.` : "Items currently at a good price.";
+            pushUnique(combos, combo);
+        }
+    }
+
+    return combos.slice(0, max);
+}
+
+// ─── Combos for a shopper ────────────────────────────────────
+
+export async function getCombosForUser(opts: { userId?: number | null; anonymousId?: string | null; limit?: number }): Promise<Combo[]> {
+    const max = Math.min(Math.max(Math.floor(opts.limit ?? 3) || 3, 1), 6);
+    const snap = await getCatalogSnapshot();
+    const combos: Combo[] = [];
+
+    // 1. Personal combo from behavior / orders
+    const recs = await getPersonalizedRecommendations({ userId: opts.userId ?? null, anonymousId: opts.anonymousId ?? null, limit: 12 });
+    const personal = recs.filter((r) => r.reason !== "trending");
+    if (personal.length >= 2) {
+        const picks: RecProduct[] = [];
+        const cats = new Set<string>();
+        for (const r of personal) {
+            if (picks.length >= 3) break;
+            if (cats.has(r.category)) continue;
+            picks.push(r);
+            cats.add(r.category);
+        }
+        for (const r of personal) if (picks.length < 2 && !picks.includes(r)) picks.push(r);
+        pushUnique(combos, makeCombo("personal", picks, {
+            name: "Combo dành riêng cho bạn",
+            nameEn: "Picked for you",
+            reason: "Dựa trên sản phẩm bạn đã xem, tìm kiếm và mua gần đây.",
+            reasonEn: "Based on what you recently viewed, searched for and bought.",
+        }));
+    }
+
+    // 2. Bought together around the shopper's top interest (or the top trending item)
+    const anchor = personal[0] ?? (await getTrendingProducts(1))[0];
+    if (anchor) {
+        const co = (await getFrequentlyBoughtTogether(anchor.id, 4)).filter((p) => p.reason === "bought_together");
+        if (co.length > 0) {
+            const anchorItem = snap.byId.get(anchor.id);
+            if (anchorItem) {
+                pushUnique(combos, makeCombo("bought_together", [toRecProduct(anchorItem, snap.flash, "anchor"), ...co.slice(0, 2)], {
+                    name: "Thường được mua cùng",
+                    nameEn: "Frequently bought together",
+                    reason: `Khách mua ${anchorItem.name} thường mua kèm những món này.`,
+                    reasonEn: `Shoppers who buy ${anchorItem.nameEn || anchorItem.name} often add these.`,
+                }));
+            }
+        }
+    }
+
+    // 3. Budget combo under $30 (best sellers from different categories)
+    const BUDGET = 30;
+    const trending = await getTrendingProducts(40);
+    {
+        const picks: RecProduct[] = [];
+        const cats = new Set<string>();
+        let total = 0;
+        for (const p of [...trending].sort((a, b) => a.effectivePrice - b.effectivePrice || b.soldCount - a.soldCount)) {
+            if (picks.length >= 3) break;
+            if (cats.has(p.category) || total + p.effectivePrice > BUDGET) continue;
+            if (p.ratingCount > 0 && p.ratingAvg < 3.5) continue;
+            picks.push(p);
+            cats.add(p.category);
+            total += p.effectivePrice;
+        }
+        pushUnique(combos, makeCombo("budget", picks, {
+            name: `Combo dưới $${BUDGET}`,
+            nameEn: `Under $${BUDGET} combo`,
+            reason: `Các món bán chạy ở nhiều nhóm hàng, tổng dưới $${BUDGET}.`,
+            reasonEn: `Popular picks from different categories, under $${BUDGET} in total.`,
+        }));
+    }
+
+    // 4. Gift set
+    {
+        const gifts = snap.items.filter(isGiftish).sort((a, b) => popularity(b) - popularity(a));
+        const picks = pickDistinctCategories(gifts, 3, new Set());
+        pushUnique(combos, makeCombo("gift", picks.map((p) => toRecProduct(p, snap.flash, "gift")), {
+            name: "Set quà biếu đặc sản",
+            nameEn: "Specialty gift set",
+            reason: "Các món được gắn nhãn quà tặng và đánh giá tốt, hợp để biếu người thân.",
+            reasonEn: "Well-rated items tagged as gifts — a thoughtful set for family and friends.",
+        }));
+    }
+
+    // 5. Best-seller trio fallback
+    if (combos.length < max) {
+        const picks: RecProduct[] = [];
+        const cats = new Set<string>();
+        for (const p of trending) {
+            if (picks.length >= 3) break;
+            if (cats.has(p.category)) continue;
+            picks.push(p);
+            cats.add(p.category);
+        }
+        pushUnique(combos, makeCombo("category_set", picks, {
+            name: "Combo bán chạy",
+            nameEn: "Best-seller trio",
+            reason: "Ba món bán chạy nhất ở ba nhóm hàng khác nhau.",
+            reasonEn: "Top sellers from three different categories.",
+        }));
+    }
+
+    return combos.slice(0, max);
+}
+
+// ─── Combo from a free-text request (chatbot / search) ───────
+
+const QUERY_NOISE = new Set([
+    "combo", "goi", "y", "cho", "toi", "minh", "em", "anh", "chi", "muon", "can", "mua", "tim", "giup", "nao", "gi",
+    "suggest", "want", "need", "please", "me", "some", "buy", "find", "set", "bo", "duoi", "under", "below", "khoang",
+    "around", "usd", "do", "la", "dollar", "dollars",
+]);
+
+const INTENTS: Array<{ key: string; words: string[]; categoryHints: string[] }> = [
+    { key: "gift", words: ["qua", "bieu", "tang", "gift", "tet", "present"], categoryHints: ["dac san", "tra", "banh mut", "trai cay say"] },
+    { key: "snack", words: ["an vat", "snack", "nhau", "nham nhi", "an choi", "movie"], categoryHints: ["an vat", "trai cay say", "banh mut", "muc kho"] },
+    { key: "cooking", words: ["nau", "gia vi", "cook", "cooking", "spice", "bep", "kitchen"], categoryHints: ["gia vi", "gao", "nong san", "ca kho", "tom"] },
+    { key: "drink", words: ["tra", "uong", "drink", "tea", "coffee", "ca phe"], categoryHints: ["do uong", "tra"] },
+];
+
+function parseBudget(query: string): number | undefined {
+    const raw = query.toLowerCase();
+    const m =
+        raw.match(/\$\s*(\d{1,4}(?:[.,]\d{1,2})?)/) ||
+        raw.match(/(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:\$|usd|đô|đo|dollars?|bucks)/) ||
+        normalizeText(query).match(/(?:duoi|under|below|toi da|max|khong qua)\s*(\d{1,4})/);
+    if (!m) return undefined;
+    const n = parseFloat(m[1].replace(",", "."));
+    return Number.isFinite(n) && n >= 5 && n <= 2000 ? n : undefined;
+}
+
+function fitBudget(products: RecProduct[], budget?: number): RecProduct[] {
+    if (!budget) return products;
+    const out = [...products];
+    while (out.length > 2 && out.reduce((s, p) => s + p.effectivePrice, 0) > budget) {
+        let idx = 0;
+        out.forEach((p, i) => { if (p.effectivePrice > out[idx].effectivePrice) idx = i; });
+        out.splice(idx, 1);
+    }
+    return out.reduce((s, p) => s + p.effectivePrice, 0) <= budget ? out : [];
+}
+
+export async function buildComboFromQuery(query: string, opts?: { budget?: number; lang?: "vi" | "en" }): Promise<Combo | null> {
+    const q = (query ?? "").trim().slice(0, 300);
+    if (!q) return null;
+    const budget = opts?.budget && opts.budget > 0 ? opts.budget : parseBudget(q);
+    const snap = await getCatalogSnapshot();
+    if (snap.items.length < 2) return null;
+    const nq = normalizeText(q);
+    const intents = INTENTS.filter((i) => i.words.some((w) => new RegExp(`(^|\\s)${w}(\\s|$)`).test(nq)));
+
+    // Candidate scoring: keyword match + intent categories/tags + popularity
+    const cleaned = nq.split(" ").filter((t) => t.length >= 2 && !QUERY_NOISE.has(t) && !/^\d+$/.test(t)).join(" ");
+    const keywordHits = new Map<number, number>();
+    matchProductsByQuery(snap.items, cleaned, 12).forEach((p, i) => keywordHits.set(p.id, 12 - i));
+    const scored = snap.items.map((p) => {
+        let s = (keywordHits.get(p.id) ?? 0) * 1.5;
+        const cat = normalizeText(p.category);
+        for (const intent of intents) {
+            if (intent.categoryHints.some((h) => cat.includes(h))) s += 4;
+            if (intent.key === "gift" && isGiftish(p)) s += 5;
+        }
+        s += popularity(p) * 0.6;
+        return { p, s };
+    });
+    scored.sort((a, b) => b.s - a.s);
+    const pool = scored
+        .filter((x) => !budget || toRecProduct(x.p, snap.flash, "").effectivePrice <= budget)
+        .slice(0, 30)
+        .map((x) => x.p);
+    if (pool.length < 2) return null;
+
+    const type: Combo["type"] = intents.some((i) => i.key === "gift") ? "gift" : budget && intents.length === 0 && keywordHits.size === 0 ? "budget" : "smart";
+    const defaultText = {
+        name: type === "gift" ? "Combo quà biếu" : budget ? `Combo dưới $${budget}` : "Combo theo yêu cầu của bạn",
+        nameEn: type === "gift" ? "Gift combo" : budget ? `Combo under $${budget}` : "Combo for your request",
+        reason: `Chọn theo yêu cầu "${q.slice(0, 80)}"${budget ? `, tổng không quá $${budget}` : ""}.`,
+        reasonEn: `Picked for "${q.slice(0, 80)}"${budget ? `, total within $${budget}` : ""}.`,
+    };
+
+    // Optional AI pass: pick a coherent 2-4 item set from the candidate pool.
+    try {
+        const list = pool
+            .map((p) => `[${p.id}] ${p.name}${p.nameEn ? ` / ${p.nameEn}` : ""} — $${toRecProduct(p, snap.flash, "").effectivePrice.toFixed(2)} — ${p.category}`)
+            .join("\n");
+        const prompt = `You build product combos for LIKEFOOD, a Vietnamese specialty food shop in the USA (prices in USD).
+Customer request: "${q}"${budget ? `\nBudget: total must be <= $${budget}` : ""}
+Available products (ONLY use these ids):
+${list}
+
+Pick 2 to 4 DISTINCT products that go well together for this request. Do not invent discounts.
+Return JSON: {"productIds":[id,...],"name":"Vietnamese combo name","nameEn":"English combo name","reason":"one short Vietnamese sentence","reasonEn":"one short English sentence"}`;
+        const ai = await Promise.race([
+            callGPTJSON<{ productIds?: unknown; name?: string; nameEn?: string; reason?: string; reasonEn?: string }>(prompt, {
+                task: "combo",
+                temperature: 0.4,
+                maxTokens: 300,
+            }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 12_000)),
+        ]);
+        const poolIds = new Set(pool.map((p) => p.id));
+        const ids = Array.isArray(ai?.productIds)
+            ? [...new Set(ai!.productIds.map(Number).filter((id) => poolIds.has(id)))].slice(0, MAX_ITEMS)
+            : [];
+        if (ids.length >= 2) {
+            const products = fitBudget(ids.map((id) => toRecProduct(snap.byId.get(id)!, snap.flash, "ai_pick")), budget);
+            const str = (v: unknown, max = 120) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+            const combo = makeCombo(type, products, {
+                name: str(ai?.name, 80) ?? defaultText.name,
+                nameEn: str(ai?.nameEn, 80) ?? defaultText.nameEn,
+                reason: str(ai?.reason) ?? defaultText.reason,
+                reasonEn: str(ai?.reasonEn) ?? defaultText.reasonEn,
+            });
+            if (combo) return combo;
+        }
+    } catch {
+        /* AI is optional — fall through to the rule-based combo */
+    }
+
+    // Rule-based fallback: best candidates, different categories first, within budget.
+    const picks: RecProduct[] = [];
+    const cats = new Set<string>();
+    let total = 0;
+    const tryAdd = (p: CatalogItem, distinct: boolean) => {
+        if (picks.length >= 3 || picks.some((x) => x.id === p.id)) return;
+        if (distinct && cats.has(p.category)) return;
+        const rec = toRecProduct(p, snap.flash, keywordHits.has(p.id) ? "search_match" : "smart");
+        if (budget && total + rec.effectivePrice > budget) return;
+        picks.push(rec);
+        cats.add(p.category);
+        total += rec.effectivePrice;
+    };
+    pool.forEach((p) => tryAdd(p, true));
+    pool.forEach((p) => tryAdd(p, false));
+    return makeCombo(type, picks, defaultText);
 }

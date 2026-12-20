@@ -5,7 +5,7 @@
  * Phase 3: Lifecycle, Segments, Detail Panel
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { 
   Download, 
   Loader2, 
@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatPrice } from "@/lib/currency";
+import Link from "next/link";
+import CustomerAIInsightCard from "@/components/admin/CustomerAIInsightCard";
 
 interface Customer {
   id: number;
@@ -106,25 +108,42 @@ export default function CustomersPage() {
     loadSegments();
   }, []);
 
-  const loadCustomerOrders = async (customerId: string) => {
+  // Tracks which customer the drawer is showing, so a slow response for a previously
+  // opened customer can never overwrite the current one.
+  const activeCustomerIdRef = useRef<number | null>(null);
+
+  const loadCustomerOrders = async (customerId: number) => {
     setOrdersLoading(true);
+    setCustomerOrders([]);
     try {
-      const res = await fetch(`/api/orders?userId=${customerId}&limit=10`);
-      if (res.ok) {
-        const data = await res.json();
-        setCustomerOrders(data.orders || []);
+      // /api/admin/customers/[id] returns this customer's own orders (latest 20)
+      const res = await fetch(`/api/admin/customers/${customerId}`);
+      const data = await res.json().catch(() => ({}));
+      if (activeCustomerIdRef.current !== customerId) return;
+      if (!res.ok) throw new Error(data?.error || 'Không thể tải đơn hàng của khách');
+      const rawOrders: Array<{ id: number; total: number; status: string; createdAt: string; items?: Array<{ quantity?: number }>; orderItems?: Array<{ quantity?: number }> }> =
+        Array.isArray(data.orders) ? data.orders : [];
+      setCustomerOrders(rawOrders.map((o) => ({
+        id: o.id,
+        total: Number(o.total) || 0,
+        status: o.status,
+        createdAt: o.createdAt,
+        itemCount: (o.items || o.orderItems || []).length,
+      })));
+    } catch (error) {
+      if (activeCustomerIdRef.current === customerId) {
+        toast.error(error instanceof Error ? error.message : 'Không thể tải đơn hàng của khách');
       }
-    } catch (_error) {
-      console.error('Failed to load orders:', _error);
     } finally {
-      setOrdersLoading(false);
+      if (activeCustomerIdRef.current === customerId) setOrdersLoading(false);
     }
   };
 
   const openDrawer = async (customer: Customer) => {
+    activeCustomerIdRef.current = customer.id;
     setSelectedCustomer(customer);
     setDrawerOpen(true);
-    await loadCustomerOrders(String(customer.id));
+    await loadCustomerOrders(customer.id);
   };
 
   const filteredCustomers = useMemo(() => {
@@ -180,14 +199,14 @@ export default function CustomersPage() {
           <button 
             onClick={() => void loadCustomers()}
             disabled={isLoading}
-            className="px-3.5 py-2 rounded-md border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
           >
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           <button
             onClick={() => { window.open('/api/admin/export?type=customers', '_blank'); toast.success('Đang xuất dữ liệu khách hàng...'); }}
-            className="px-3.5 py-2 rounded-md border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
           >
             <Download className="h-4 w-4" />
             Xuất dữ liệu
@@ -327,7 +346,7 @@ export default function CustomersPage() {
                     <td className="px-4 py-4">
                       <button 
                         onClick={() => openDrawer(customer)}
-                        className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
+                        className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
                       >
                         <ArrowUpRight className="h-4 w-4" />
                       </button>
@@ -362,7 +381,7 @@ export default function CustomersPage() {
                 <button
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 disabled:opacity-40"
+                  className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 disabled:opacity-40"
                 >
                   ←
                 </button>
@@ -373,7 +392,7 @@ export default function CustomersPage() {
                     <button
                       key={p}
                       onClick={() => setPage(p)}
-                      className={`h-8 w-8 rounded-md text-xs font-medium ${
+                      className={`h-8 w-8 rounded-xl text-xs font-medium ${
                         page === p
                           ? 'bg-emerald-500 text-white'
                           : 'border border-slate-200 bg-slate-50 text-slate-500'
@@ -386,7 +405,7 @@ export default function CustomersPage() {
                 <button
                   onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
-                  className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 disabled:opacity-40"
+                  className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 disabled:opacity-40"
                 >
                   →
                 </button>
@@ -440,7 +459,7 @@ function CustomerDrawer({
             <h2 className="text-lg font-semibold text-slate-800">Customer Details</h2>
             <p className="text-xs text-slate-400 mt-0.5">{customer?.email}</p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white">
+          <button onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -487,26 +506,26 @@ function CustomerDrawer({
 
             {/* Activity */}
             <div className="rounded-lg border border-slate-200/50 bg-white p-4 space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Recent Orders</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Đơn hàng gần đây</h3>
               {loading ? (
                 <div className="flex items-center justify-center py-4">
                   <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
                 </div>
               ) : orders.length === 0 ? (
-                <p className="text-xs text-slate-400">No orders yet</p>
+                <p className="text-xs text-slate-400">Khách chưa có đơn hàng nào</p>
               ) : (
                 <div className="space-y-2">
                   {orders.slice(0, 5).map((order) => (
-                    <div key={order.id} className="flex items-center justify-between p-2 rounded bg-slate-50/50">
+                    <Link key={order.id} href={`/admin/orders/${order.id}`} className="flex items-center justify-between p-2 rounded bg-slate-50/50 hover:bg-slate-100">
                       <div>
                         <p className="text-xs font-mono text-slate-600">#{order.id}</p>
-                        <p className="text-[10px] text-slate-400">{new Date(order.createdAt).toLocaleDateString()}</p>
+                        <p className="text-[10px] text-slate-400">{new Date(order.createdAt).toLocaleDateString('vi-VN')} · {order.itemCount} sản phẩm</p>
                       </div>
                       <div className="text-right">
                         <p className="text-sm font-semibold text-slate-700">{formatPrice(order.total)}</p>
                         <p className="text-[10px] text-slate-400">{order.status}</p>
                       </div>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               )}
@@ -514,16 +533,18 @@ function CustomerDrawer({
 
             {/* Quick Actions */}
             <div className="rounded-lg border border-slate-200/50 bg-white p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Quick Actions</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Thao tác nhanh</h3>
               <div className="grid grid-cols-2 gap-2">
-                <button disabled className="px-3 py-2 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-400 cursor-not-allowed opacity-50" title="Tính năng đang phát triển">
-                  Send Email
-                </button>
-                <button disabled className="px-3 py-2 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-400 cursor-not-allowed opacity-50" title="Tính năng đang phát triển">
-                  Add to Segment
-                </button>
+                <Link href={`/admin/customers/${customer.id}`} className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-center text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                  Hồ sơ đầy đủ
+                </Link>
+                <Link href="/admin/ai" className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-center text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                  Phân khúc &amp; chiến dịch
+                </Link>
               </div>
             </div>
+
+            <CustomerAIInsightCard userId={customer.id} autoAI={false} />
           </div>
         )}
       </div>

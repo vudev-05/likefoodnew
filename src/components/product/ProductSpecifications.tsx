@@ -13,7 +13,9 @@ import { useLanguage } from "@/lib/i18n/context";
 interface Specification {
     id: number;
     key: string;
+    keyEn?: string | null;
     value: string;
+    valueEn?: string | null;
     order: number;
 }
 
@@ -22,7 +24,7 @@ interface ProductSpecificationsProps {
 }
 
 export default function ProductSpecifications({ slug }: ProductSpecificationsProps) {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const [specifications, setSpecifications] = useState<Specification[]>([]);
 
     useEffect(() => {
@@ -39,7 +41,7 @@ export default function ProductSpecifications({ slug }: ProductSpecificationsPro
 
     return (
         <div className="bg-white rounded-2xl border-2 border-slate-100 p-6 shadow-lg">
-            <h3 className="text-xl font-black text-slate-800 mb-4 flex items-center gap-2">
+            <h3 className="text-xl font-extrabold text-slate-800 mb-4 flex items-center gap-2">
                 <span className="text-2xl">📋</span>
                 {t("productSpecs.title")}
             </h3>
@@ -52,12 +54,12 @@ export default function ProductSpecifications({ slug }: ProductSpecificationsPro
                     >
                         <div className="w-1/3 flex-shrink-0">
                             <span className="text-sm font-bold text-slate-600">
-                                {spec.key}
+                                {language === "en" && spec.keyEn ? spec.keyEn : spec.key}
                             </span>
                         </div>
                         <div className="w-2/3">
                             <span className="text-sm text-slate-800 font-medium">
-                                {spec.value}
+                                {language === "en" && spec.valueEn ? spec.valueEn : spec.value}
                             </span>
                         </div>
                     </div>

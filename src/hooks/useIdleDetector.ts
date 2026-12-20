@@ -10,6 +10,22 @@
 import { useEffect, useRef, useCallback } from "react";
 import { signOut } from "next-auth/react";
 
+/** Read the UI language the same way LanguageProvider persists it (localStorage, then cookie). */
+function getStoredLanguage(): "vi" | "en" {
+    if (typeof window === "undefined") return "vi";
+    try {
+        const stored = localStorage.getItem("language");
+        if (stored === "vi" || stored === "en") return stored;
+        const cookie = document.cookie.split(";").find(c => c.trim().startsWith("language="));
+        const lang = cookie?.split("=")[1]?.trim();
+        if (lang === "en") return "en";
+        if (lang === "vi") return "vi";
+        return navigator.language?.startsWith("en") ? "en" : "vi";
+    } catch {
+        return "vi";
+    }
+}
+
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 phút
 const WARNING_BEFORE_MS = 5 * 60 * 1000; // Cảnh báo trước 5 phút
 
@@ -47,7 +63,10 @@ export function useIdleDetector({
             // Set logout timer after warning
             logoutTimerRef.current = setTimeout(() => {
                 onLogout();
-                signOut({ callbackUrl: "/login?message=Phiên đăng nhập đã hết hạn do không hoạt động" });
+                const expiredMsg = getStoredLanguage() === "en"
+                    ? "Your session expired due to inactivity"
+                    : "Phiên đăng nhập đã hết hạn do không hoạt động";
+                signOut({ callbackUrl: `/login?message=${encodeURIComponent(expiredMsg)}` });
             }, warningBeforeMs);
         }, idleTimeoutMs - warningBeforeMs);
     }, [clearTimers, onWarning, onLogout, idleTimeoutMs, warningBeforeMs]);

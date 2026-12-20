@@ -14,9 +14,11 @@ import { hasMXRecord } from "@/lib/validation-server";
 import { registerRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
 import { logger } from "@/lib/logger";
 import { verifyTurnstileToken } from "@/lib/captcha";
-import { notifyNewRegistration } from "@/lib/telegram";
+import { notifyNewRegistration } from "@/lib/telegram";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const identifier = getRateLimitIdentifier(req);
         const rateResult = await applyRateLimit(identifier, registerRateLimit);
@@ -30,7 +32,7 @@ export async function POST(req: Request) {
         } catch (e) {
             logger.error("Request body parse error", e as Error, { context: "auth-register" });
             return NextResponse.json(
-                { error: "Dữ liệu yêu cầu không hợp lệ." },
+                { error: tr(lang, "Dữ liệu yêu cầu không hợp lệ.", "Invalid request data.") },
                 { status: 400 }
             );
         }
@@ -39,7 +41,7 @@ export async function POST(req: Request) {
 
         if (!email || !password || !name || !phone) {
             return NextResponse.json(
-                { error: "Vui lòng nhập đầy đủ thông tin." },
+                { error: tr(lang, "Vui lòng nhập đầy đủ thông tin.", "Please fill in all required fields.") },
                 { status: 400 }
             );
         }
@@ -52,14 +54,14 @@ export async function POST(req: Request) {
         // --- NEW VALIDATION ---
         if (!isValidEmailFormat(email)) {
             return NextResponse.json(
-                { error: "Định dạng email không hợp lệ." },
+                { error: tr(lang, "Định dạng email không hợp lệ.", "Invalid email format.") },
                 { status: 400 }
             );
         }
 
         if (isDisposableEmail(email)) {
             return NextResponse.json(
-                { error: "Chúng tôi không chấp nhận dịch vụ email rác. Vui lòng dùng email thật." },
+                { error: tr(lang, "Chúng tôi không chấp nhận dịch vụ email rác. Vui lòng dùng email thật.", "Disposable email addresses are not accepted. Please use a real email.") },
                 { status: 400 }
             );
         }
@@ -67,13 +69,13 @@ export async function POST(req: Request) {
         const mxExists = await hasMXRecord(email);
         if (!mxExists) {
             return NextResponse.json(
-                { error: "Email này không tồn tại hoặc không thể nhận thư. Vui lòng kiểm tra lại." },
+                { error: tr(lang, "Email này không tồn tại hoặc không thể nhận thư. Vui lòng kiểm tra lại.", "This email does not exist or cannot receive mail. Please check it and try again.") },
                 { status: 400 }
             );
         }
         if (!isStrongPassword(password)) {
             return NextResponse.json(
-                { error: "Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt." },
+                { error: tr(lang, "Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.", "Password must be at least 8 characters and include uppercase, lowercase, a number and a special character.") },
                 { status: 400 }
             );
         }
@@ -83,7 +85,7 @@ export async function POST(req: Request) {
         // Ràng buộc độ dài số điện thoại cơ bản ở Backend
         if (phone.length < 9 || phone.length > 13) {
             return NextResponse.json(
-                { error: "Số điện thoại không hợp lệ." },
+                { error: tr(lang, "Số điện thoại không hợp lệ.", "Invalid phone number.") },
                 { status: 400 }
             );
         }
@@ -103,7 +105,7 @@ export async function POST(req: Request) {
         // Never reveal whether it's email or phone that exists
         if (existingUser) {
             return NextResponse.json(
-                { error: "Tài khoản đã tồn tại. Vui lòng đăng nhập hoặc khôi phục mật khẩu." },
+                { error: tr(lang, "Tài khoản đã tồn tại. Vui lòng đăng nhập hoặc khôi phục mật khẩu.", "An account already exists. Please sign in or reset your password.") },
                 { status: 200 } // Return 200 to not reveal that account exists
             );
         }
@@ -175,14 +177,14 @@ export async function POST(req: Request) {
             {
                 ok: true,
                 status: "SUCCESS",
-                message: "Đăng ký thành công."
+                message: tr(lang, "Đăng ký thành công.", "Registration successful.")
             },
             { status: 201 }
         );
     } catch (error) {
         logger.error("Registration error", error as Error, { context: "auth-register" });
         return NextResponse.json(
-            { error: "Đã có lỗi xảy ra trong quá trình đăng ký." },
+            { error: tr(lang, "Đã có lỗi xảy ra trong quá trình đăng ký.", "Something went wrong during registration.") },
             { status: 500 }
         );
     }

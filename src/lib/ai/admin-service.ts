@@ -9,6 +9,7 @@
 
 import { callGPT } from "@/lib/ai/ai-provider";
 import prisma from "@/lib/prisma";
+import { NON_PURCHASE_ORDER_STATUSES, regularEffectivePrice } from "@/lib/ai/catalog";
 // ─── Prospect Customer Analysis ──────────────────────────────
 
 import type { ChurnRiskCustomer, CampaignAnalysis, ShoppingTrend, RevenueBreakdown, ProspectCustomer, ActiveVisitor, SmartCustomerProfile, HotLead, AISalesRecommendation } from "./ai-types";
@@ -105,14 +106,14 @@ export async function getProspectCustomers(days = 7): Promise<ProspectCustomer[]
   // Get user info
   const userIds = activeUsers.map((u) => u.userId);
   const users = await prisma.user.findMany({
-    where: { id: { in: userIds } },
+    where: { id: { in: userIds }, role: "USER" },
     select: { id: true, name: true, email: true, phone: true, points: true },
   });
   const userMap = new Map(users.map((u) => [u.id, u]));
 
   // Check which users already have recent orders (to exclude already-converted)
   const recentOrders = await prisma.order.findMany({
-    where: { userId: { in: userIds }, createdAt: { gte: since }, status: { not: "CANCELLED" } },
+    where: { userId: { in: userIds }, createdAt: { gte: since }, status: { notIn: NON_PURCHASE_ORDER_STATUSES } },
     select: { userId: true },
   });
   const recentBuyerIds = new Set(recentOrders.map((o) => o.userId));
@@ -120,7 +121,7 @@ export async function getProspectCustomers(days = 7): Promise<ProspectCustomer[]
   // Get top products for cross-reference
   const topProducts = await prisma.product.findMany({
     where: { isDeleted: false, isVisible: true, inventory: { gt: 0 } },
-    select: { id: true, name: true, price: true, category: true, soldCount: true, salePrice: true },
+    select: { id: true, name: true, price: true, category: true, soldCount: true, salePrice: true, isOnSale: true, saleStartAt: true, saleEndAt: true },
     orderBy: { soldCount: "desc" },
     take: 30,
   });
@@ -187,7 +188,7 @@ export async function getProspectCustomers(days = 7): Promise<ProspectCustomer[]
       .map((p, i) => ({
         id: p.id,
         name: p.name,
-        price: p.salePrice ?? p.price,
+        price: regularEffectivePrice(p),
         reason: `Cùng danh mục "${p.category}" — ${p.soldCount} đã bán`,
         confidence: Math.max(0.5, 0.9 - i * 0.15),
       }));
@@ -200,7 +201,7 @@ export async function getProspectCustomers(days = 7): Promise<ProspectCustomer[]
         .map((p, i) => ({
           id: p.id,
           name: p.name,
-          price: p.salePrice ?? p.price,
+          price: regularEffectivePrice(p),
           reason: `Bán chạy nhất — ${p.soldCount} đã bán`,
           confidence: Math.max(0.4, 0.7 - i * 0.1),
         }));
@@ -220,7 +221,8 @@ export async function getProspectCustomers(days = 7): Promise<ProspectCustomer[]
 
     // Generate suggested message
     const topViewedName = productsViewed[0]?.name || "sản phẩm LIKEFOOD";
-    const suggestedMessage = `Chào ${user.name || "anh/chị"}, em thấy ${user.name ? "" : "quý khách "}đang quan tâm đến ${topViewedName}. Bên em đang có ưu đãi đặc biệt, ${user.name ? "" : "quý khách "}có cần em tư vấn thêm không ạ?`;
+    // No invented promotions: only mention what the customer actually looked at.
+    const suggestedMessage = `Chào ${user.name ? `anh/chị ${user.name}` : "anh/chị"}, LIKEFOOD thấy anh/chị đang quan tâm đến ${topViewedName}. Anh/chị có cần em tư vấn thêm về sản phẩm, cách dùng hay phí giao hàng không ạ?`;
 
     prospects.push({
       id: user.id,
@@ -332,8 +334,11 @@ function getTopicFallback(topic: string): string {
 }
 
 async function askAI(prompt: string, fallback: string): Promise<string> {
+  // Admin screens wait on this: hard 22 s cap, no retry, deterministic fallback.
   const result = await callGPT(prompt, {
     task: "admin-insight",
+    timeoutMs: 22_000,
+    noRetry: true,
     temperature: 0.5,
     maxTokens: 2000,
     topP: 0.9,
@@ -347,8 +352,8 @@ export async function getAIAnalyticsInsights(salesData: SalesData[]): Promise<AI
   if (!salesData.length) {
     return [{
       type: "info",
-      title: "No analytics window yet",
-      description: "The selected date range does not have enough finished orders to produce meaningful AI signals.",
+      title: "Chưa đủ dữ liệu",
+      description: "30 ngày qua chưa có đơn đã giao/hoàn tất để phân tích xu hướng doanh thu.",
     }];
   }
 
@@ -356,43 +361,49 @@ export async function getAIAnalyticsInsights(salesData: SalesData[]): Promise<AI
   const totalOrders = salesData.reduce((sum, day) => sum + day.orders, 0);
   const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
-  const recent = salesData.slice(-7);
-  const previous = salesData.slice(-14, -7);
-  const recentAverage = recent.reduce((sum, day) => sum + day.revenue, 0) / Math.max(recent.length, 1);
-  const previousAverage = previous.reduce((sum, day) => sum + day.revenue, 0) / Math.max(previous.length, 1);
-  const trend = previousAverage > 0 ? ((recentAverage - previousAverage) / previousAverage) * 100 : 0;
+  // Calendar windows (days without orders count as $0), not "the last 7 rows".
+  const dayKey = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().split("T")[0];
+  const recentStart = dayKey(6);
+  const previousStart = dayKey(13);
+  const recentRevenue = salesData.filter((d) => d.date >= recentStart).reduce((s, d) => s + d.revenue, 0);
+  const previousRevenue = salesData.filter((d) => d.date >= previousStart && d.date < recentStart).reduce((s, d) => s + d.revenue, 0);
+  const trend = previousRevenue > 0 ? ((recentRevenue - previousRevenue) / previousRevenue) * 100 : null;
   const peakDay = salesData.reduce((winner, day) => (day.revenue > winner.revenue ? day : winner), salesData[0]);
 
   const insights: AIInsight[] = [
-    {
-      type: trend >= 0 ? "success" : "warning",
-      title: trend >= 0 ? "Revenue trend is positive" : "Revenue trend is under pressure",
-      description:
-        trend >= 0
-          ? `Revenue over the last 7 days is up ${trend.toFixed(1)}% versus the prior 7-day window.`
-          : `Revenue over the last 7 days is down ${Math.abs(trend).toFixed(1)}% versus the prior 7-day window.`,
-      metric: `${trend >= 0 ? "+" : ""}${trend.toFixed(1)}%`,
-    },
+    trend === null
+      ? {
+        type: "info",
+        title: "Doanh thu 7 ngày gần nhất",
+        description: `7 ngày gần nhất đạt ${formatCurrency(recentRevenue)}; 7 ngày trước đó chưa có đơn đã giao/hoàn tất để so sánh.`,
+        metric: formatCurrency(recentRevenue),
+      }
+      : {
+        type: trend >= 0 ? "success" : "warning",
+        title: trend >= 0 ? "Doanh thu đang tăng" : "Doanh thu đang giảm",
+        description: `7 ngày gần nhất ${formatCurrency(recentRevenue)} so với ${formatCurrency(previousRevenue)} của 7 ngày trước đó (${trend >= 0 ? "+" : ""}${trend.toFixed(1)}%).`,
+        metric: `${trend >= 0 ? "+" : ""}${trend.toFixed(1)}%`,
+      },
     {
       type: "info",
-      title: "Average order value",
-      description: `The current average order value sits at ${formatCurrency(averageOrderValue)}.`,
+      title: "Giá trị đơn trung bình (30 ngày)",
+      description: `${totalOrders} đơn đã giao/hoàn tất, tổng ${formatCurrency(totalRevenue)} — trung bình ${formatCurrency(averageOrderValue)}/đơn.`,
       metric: formatCurrency(averageOrderValue),
     },
     {
       type: "trend",
-      title: "Strongest sales day",
-      description: `${peakDay.date} produced the highest revenue in the selected range.`,
+      title: "Ngày doanh thu cao nhất",
+      description: `Ngày ${peakDay.date} đạt doanh thu cao nhất trong 30 ngày (${peakDay.orders} đơn).`,
       metric: formatCurrency(peakDay.revenue),
     },
   ];
 
-  if (recentAverage < previousAverage && averageOrderValue < 75) {
+  if (trend !== null && trend < 0 && averageOrderValue < 75) {
     insights.push({
       type: "warning",
-      title: "Basket size needs attention",
-      description: "Revenue is softening while average order value remains modest. Consider bundles or threshold-based incentives.",
-      action: "Review merchandising and cart incentives",
+      title: "Giá trị giỏ hàng còn thấp",
+      description: "Doanh thu giảm trong khi giá trị đơn trung bình dưới $75. Cân nhắc combo sản phẩm hoặc ưu đãi theo ngưỡng giá trị đơn.",
+      action: "Xem lại combo và ưu đãi giỏ hàng",
     });
   }
 
@@ -416,9 +427,10 @@ export async function getAIInventoryForecast(
         ? Math.min(Math.max(Math.floor(product.inventory / dailySalesRate), 0), 365)
         : -1;
 
+      // 45 days of cover minus current stock; no sales data → no restock suggestion.
       const recommendedRestock = dailySalesRate > 0
-        ? Math.ceil(dailySalesRate * 45)
-        : Math.max(Math.min(product.inventory, 50), 10);
+        ? Math.max(0, Math.ceil(dailySalesRate * 45) - product.inventory)
+        : 0;
 
       return {
         productId: product.id,
@@ -440,15 +452,18 @@ export async function getAIInventoryForecast(
 
 export async function getAICustomerInsights(customers: CustomerData[]): Promise<CustomerSegment[]> {
   const segments = new Map<string, CustomerSegment>();
+  const orderCounts = new Map<string, number>();
 
   for (const customer of customers) {
     const segment = customer.totalSpent >= 500
-      ? "VIP"
+      ? "VIP (≥ $500)"
       : customer.totalSpent >= 200
-        ? "Premium"
+        ? "Premium ($200–499)"
         : customer.totalSpent >= 100
-          ? "Regular"
-          : "New";
+          ? "Thường xuyên ($100–199)"
+          : customer.orderCount > 0
+            ? "Đã mua (< $100)"
+            : "Chưa mua";
 
     const current = segments.get(segment) ?? {
       segment,
@@ -459,7 +474,10 @@ export async function getAICustomerInsights(customers: CustomerData[]): Promise<
 
     current.count += 1;
     current.totalRevenue += customer.totalSpent;
-    current.avgOrderValue = current.count > 0 ? current.totalRevenue / current.count : 0;
+    orderCounts.set(segment, (orderCounts.get(segment) ?? 0) + customer.orderCount);
+    // Average ORDER value = revenue / number of (non-cancelled) orders in the segment.
+    const segOrders = orderCounts.get(segment) ?? 0;
+    current.avgOrderValue = segOrders > 0 ? current.totalRevenue / segOrders : 0;
     segments.set(segment, current);
   }
 
@@ -578,9 +596,9 @@ export async function getAISummary(data: {
   period?: string;
 }): Promise<string> {
   const fallback = [
-    `- Revenue snapshot: ${formatCurrency(data.revenue || 0)}`,
-    `- Order volume: ${data.orders || 0}`,
-    `- Customer count: ${data.customers || 0}`,
+    `- Doanh thu (${data.period || "tổng thể"}): ${formatCurrency(data.revenue || 0)}`,
+    `- Số đơn: ${data.orders || 0}`,
+    `- Số khách hàng: ${data.customers || 0}`,
   ].join("\n");
 
   const prompt = [
@@ -591,10 +609,12 @@ export async function getAISummary(data: {
     `Đơn hàng: ${data.orders || 0}`,
     `Khách hàng: ${data.customers || 0}`,
     "Trả về đúng 3 bullet points (bắt đầu bằng -) với takeaways thực tế.",
-    "Mỗi bullet phải có số liệu cụ thể và đề xuất hành động.",
+    "Mỗi bullet phải có số liệu cụ thể và đề xuất hành động. Tiền tệ là USD, viết dạng $1,234.56. Chỉ dùng số liệu ở trên, không bịa thêm.",
   ].join("\n");
 
-  return askAI(prompt, fallback);
+  // Fast tier (minimal reasoning) + hard 24 s cap: the overview card must not wait on a slow premium call.
+  const result = await callGPT(prompt, { task: "summarize", temperature: 0.4, maxTokens: 700, timeoutMs: 24_000, noRetry: true });
+  return result?.text?.trim() || fallback;
 }
 
 export async function getAIChatResponse(
@@ -1111,15 +1131,15 @@ export async function getHotLeads(): Promise<HotLead[]> {
   const sessionMap = new Map<string, {
     userId?: number;
     productViews: Map<number, { name: string; price: number; count: number }>;
-    addToCartCount: number; searchCount: number; pageViews: number; lastSeen: Date;
+    addToCartCount: number; addToCartValue: number; searchCount: number; pageViews: number; lastSeen: Date;
   }>();
 
   for (const event of events) {
     const session = sessionMap.get(event.sessionId) ?? {
       userId: event.userId ?? undefined,
-      productViews: new Map(), addToCartCount: 0, searchCount: 0, pageViews: 0, lastSeen: event.createdAt,
+      productViews: new Map(), addToCartCount: 0, addToCartValue: 0, searchCount: 0, pageViews: 0, lastSeen: event.createdAt,
     };
-    session.pageViews += 1;
+    if (event.eventType === "page_view" || event.eventType === "product_view") session.pageViews += 1;
     if (event.createdAt > session.lastSeen) session.lastSeen = event.createdAt;
 
     if (event.eventData) {
@@ -1130,7 +1150,10 @@ export async function getHotLeads(): Promise<HotLead[]> {
           if (existing) existing.count += 1;
           else session.productViews.set(data.productId, { name: data.productName || `#${data.productId}`, price: data.price || 0, count: 1 });
         }
-        if (event.eventType === "add_to_cart") session.addToCartCount += 1;
+        if (event.eventType === "add_to_cart") {
+          session.addToCartCount += 1;
+          session.addToCartValue += (Number(data.price) || 0) * (Number(data.quantity) || 1);
+        }
         if (event.eventType === "search_query") session.searchCount += 1;
       } catch { /* ignore */ }
     }
@@ -1139,12 +1162,14 @@ export async function getHotLeads(): Promise<HotLead[]> {
 
   const userIds = [...new Set([...sessionMap.values()].map(s => s.userId).filter(Boolean))] as number[];
   const users = userIds.length > 0
-    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } })
+    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true, role: true } })
     : [];
   const userMap = new Map(users.map(u => [u.id, u]));
 
   const leads: HotLead[] = [];
   for (const [sessionId, session] of sessionMap.entries()) {
+    // Staff browsing the shop are not leads.
+    if (session.userId && userMap.get(session.userId)?.role !== "USER") continue;
     let score = 0;
     const signals: string[] = [];
     if (session.addToCartCount > 0) { score += 35; signals.push(`Thêm ${session.addToCartCount} SP vào giỏ`); }
@@ -1162,7 +1187,8 @@ export async function getHotLeads(): Promise<HotLead[]> {
     const productsInterested = [...session.productViews.entries()]
       .sort((a, b) => b[1].count - a[1].count).slice(0, 5)
       .map(([id, p]) => ({ id, name: p.name, price: p.price }));
-    const cartValue = productsInterested.reduce((s, p) => s + p.price, 0);
+    // Value of items actually added to cart in this session (not the sum of viewed products).
+    const cartValue = Math.round(session.addToCartValue * 100) / 100;
 
     let suggestedAction = "Theo dõi";
     if (score >= 70) suggestedAction = "🔥 Liên hệ ngay";

@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -12,6 +13,7 @@ import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
 import { ORDER_STATUS, normalizeOrderStatus } from "@/lib/commerce";
 import { applyRateLimit, analyticsRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 interface OrderGroupBy {
   productId: number;
@@ -26,11 +28,12 @@ const REVENUE_STATUSES = new Set<string>([
 ]);
 
 export async function GET(req: NextRequest) {
+  const lang = getRequestLanguage(req);
   const rl = await applyRateLimit(getRateLimitIdentifier(req), analyticsRateLimit, { windowMs: 60000, maxRequests: 20 });
   if (!rl.success) return rl.error!;
   const session = await getServerSession(authOptions);
 
-  if (!session || (session.user.role !== "ADMIN")) {
+  if (!session || (!isAdminRole(session.user.role))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -48,7 +51,7 @@ export async function GET(req: NextRequest) {
 
     if (end.getTime() - start.getTime() > 366 * 24 * 60 * 60 * 1000) {
       return NextResponse.json(
-        { error: "Khoang thoi gian khong the vuot qua 1 nam" },
+        { error: tr(lang, "Khoang thoi gian khong the vuot qua 1 nam", "Date range cannot exceed 1 year") },
         { status: 400 }
       );
     }

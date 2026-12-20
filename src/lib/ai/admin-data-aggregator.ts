@@ -57,7 +57,7 @@ async function getBusinessIntelligence(): Promise<string> {
     prevMonthOrders, totalOrders, totalCustomers,
     newCustomers7d, pendingOrders, cancelledOrders,
   ] = await Promise.all([
-    prisma.order.findMany({ where: { createdAt: { gte: todayStart }, status: { in: ["COMPLETED","DELIVERED","CONFIRMED","PENDING","SHIPPED"] } }, select: { total: true } }),
+    prisma.order.findMany({ where: { createdAt: { gte: todayStart }, status: { notIn: ["CANCELLED", "REFUNDED", "FAILED", "PAYMENT_FAILED"] } }, select: { total: true } }),
     prisma.order.findMany({ where: { createdAt: { gte: sevenDaysAgo }, status: { in: ["COMPLETED","DELIVERED"] } }, select: { total: true } }),
     prisma.order.findMany({ where: { createdAt: { gte: thirtyDaysAgo }, status: { in: ["COMPLETED","DELIVERED"] } }, select: { total: true } }),
     prisma.order.findMany({ where: { createdAt: { gte: sixtyDaysAgo, lt: thirtyDaysAgo }, status: { in: ["COMPLETED","DELIVERED"] } }, select: { total: true } }),
@@ -78,8 +78,8 @@ async function getBusinessIntelligence(): Promise<string> {
 
   return `
 📊 DOANH THU & KINH DOANH (DỮ LIỆU THẬT TỪ DATABASE):
-• Hôm nay: ${fmt(todayRev)} (${todayOrders.length} đơn)
-• 7 ngày: ${fmt(weekRev)} (${weekOrders.length} đơn) — AOV: ${fmt(weekAOV)}
+• Hôm nay (mọi đơn chưa huỷ): ${fmt(todayRev)} (${todayOrders.length} đơn)
+• 7 ngày (đơn đã giao/hoàn tất): ${fmt(weekRev)} (${weekOrders.length} đơn) — AOV: ${fmt(weekAOV)}
 • 30 ngày: ${fmt(monthRev)} (${monthOrders.length} đơn) — AOV: ${fmt(monthAOV)}
 • 30 ngày trước đó: ${fmt(prevMonthRev)} (${prevMonthOrders.length} đơn)
 • Tăng trưởng MoM: ${monthGrowth}%
@@ -399,7 +399,7 @@ async function getRecentOrdersDetail(): Promise<string> {
   if (orders.length === 0) return "\n📋 ĐƠN HÀNG: Chưa có đơn hàng nào.";
 
   const statusVi: Record<string, string> = {
-    PENDING: "⏳Chờ", CONFIRMED: "✅Xác nhận", SHIPPED: "🚚Giao", DELIVERED: "📦Đã giao", COMPLETED: "✔️Xong", CANCELLED: "❌Hủy",
+    PENDING: "⏳Chờ", CONFIRMED: "✅Xác nhận", PROCESSING: "📦Đóng gói", SHIPPING: "🚚Đang giao", SHIPPED: "🚚Đang giao", DELIVERED: "📦Đã giao", COMPLETED: "✔️Xong", CANCELLED: "❌Hủy", REFUNDED: "↩️Hoàn tiền",
   };
 
   const lines = [`\n📋 10 ĐƠN HÀNG GẦN NHẤT:`];

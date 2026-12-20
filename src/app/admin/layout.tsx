@@ -10,6 +10,7 @@ import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import AdminLayoutClient from "./AdminLayoutClient";
 import type { Metadata } from "next";
+import { isAdminRole } from "@/lib/roles";
 
 export const metadata: Metadata = {
     robots: {
@@ -38,7 +39,7 @@ export default async function AdminLayout({
     }
 
     // Logged in but not ADMIN → back to home
-    if (session.user?.role !== "ADMIN") {
+    if (!isAdminRole(session.user?.role)) {
         redirect("/");
     }
 

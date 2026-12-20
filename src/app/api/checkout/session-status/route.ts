@@ -5,16 +5,18 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getStripe } from "@/lib/stripe";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 
 export async function GET(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         const sessionId = req.nextUrl.searchParams.get("session_id");
 
         if (!sessionId) {
-            return NextResponse.json({ error: "Missing session_id" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Thiếu session_id", "Missing session_id") }, { status: 400 });
         }
 
         const stripe = await getStripe();
@@ -49,6 +51,6 @@ export async function GET(req: NextRequest) {
         });
     } catch (error) {
         logger.error("Session status error", error as Error, { context: "session-status" });
-        return NextResponse.json({ error: "Failed to retrieve session" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải phiên thanh toán", "Failed to retrieve session") }, { status: 500 });
     }
 }

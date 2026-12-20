@@ -44,7 +44,7 @@ const RETURN_COPY: Record<Locale, {
  gotoPrivacy: string;
 }> = {
  vi: {
- title: "Chính Sách Đổi Trả | LIKEFOOD",
+ title: "Chính Sách Đổi Trả",
  metaDesc: "Chính sách đổi trả sản phẩm LIKEFOOD - Cam kết chất lượng, hỗ trợ khách hàng 24/7.",
  heroTitle: "Chính Sách Đổi Trả",
  heroDesc: "Quyền lợi của khách hàng luôn được đặt lên hàng đầu. LIKEFOOD cam kết hỗ trợ nhanh chóng và minh bạch trong mọi trường hợp đổi trả.",
@@ -97,14 +97,14 @@ const RETURN_COPY: Record<Locale, {
  gotoPrivacy: "Chính sách bảo mật",
  },
  en: {
- title: "Return Policy | LIKEFOOD",
+ title: "Return Policy",
  metaDesc: "LIKEFOOD return policy - Quality commitment, 24/7 customer support.",
  heroTitle: "Return Policy",
  heroDesc: "Customer rights always come first. LIKEFOOD is committed to fast and transparent support for all return cases.",
  breadcrumbHome: "Home",
  breadcrumbPolicies: "Policies",
  breadcrumbReturn: "Returns",
- updated: "Effective update date:",
+ updated: "Effective date:",
  intro: "Because our products are food items, LIKEFOOD prioritizes safety and quality above all. We commit that delivered products meet standards and match product descriptions.",
  qualityTitle: "1. Quality commitment",
  qualityContent: "All LIKEFOOD products undergo strict quality inspection before packaging and delivery. We ensure products meet food safety standards and match the descriptions on our website.",
@@ -156,16 +156,22 @@ export async function generateMetadata(): Promise<Metadata> {
  const locale: Locale = cookieStore.get("language")?.value === "en" ? "en" : "vi";
  const copy = RETURN_COPY[locale];
 
+ const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
  return {
  title: copy.title,
  description: copy.metaDesc,
  alternates: {
  canonical: "/policies/return",
- languages: {
- 'vi': '/policies/return?lang=vi',
- 'en': '/policies/return?lang=en',
- 'x-default': '/policies/return',
  },
+ openGraph: {
+ title: `${copy.title} | LIKEFOOD`,
+ description: copy.metaDesc,
+ type: "website",
+ siteName: "LIKEFOOD",
+ locale: locale === "en" ? "en_US" : "vi_VN",
+ alternateLocale: locale === "en" ? "vi_VN" : "en_US",
+ url: `${baseUrl}/policies/return`,
+ images: [{ url: `${baseUrl}/og-image.png`, width: 1200, height: 630, alt: "LIKEFOOD" }],
  },
  };
 }
@@ -177,70 +183,72 @@ export default async function ReturnPolicyPage() {
  const contact = await getContactInfo();
 
  return (
- <div className="min-h-screen bg-white pb-20">
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%]">
- <div className="overflow-hidden rounded-3xl bg-white shadow-xl">
- {/* Hero Section */}
- <div className="relative overflow-hidden bg-primary px-8 py-16 text-center">
- <div className="absolute inset-0 bg-[url('/pattern-light.svg')] opacity-10" />
- <div className="absolute top-0 right-0 w-96 h-96 bg-white border-slate-200 border rounded-full blur-[120px] -translate-y-1/2 translate-x-1/3" />
- <div className="absolute bottom-0 left-0 w-72 h-72 bg-white border-slate-200 border rounded-full blur-[100px] translate-y-1/2 -translate-x-1/3" />
- <div className="relative z-10">
- <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-white border-slate-200 border ">
- <span className="text-3xl">🔄</span>
+ <div className="min-h-screen bg-slate-50 pb-12">
+ <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] pt-4 md:pt-6">
+ <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 mb-3">
+ <Link href="/" className="hover:text-emerald-700 transition-colors">{locale === "vi" ? "Trang chủ" : "Home"}</Link>
+ <span aria-hidden="true">/</span>
+ <span className="font-medium text-slate-700">{copy.heroTitle}</span>
+ </nav>
+ <div className="overflow-hidden rounded-2xl bg-white border border-slate-100 shadow-sm">
+ {/* Page header */}
+ <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-5 md:px-8 md:py-6">
+ <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100">
+ <span className="text-xl">🔄</span>
  </div>
- <h1 className="mb-4 text-3xl font-black tracking-tight text-slate-900 md:text-4xl lg:text-5xl">
+ <div>
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
  {copy.heroTitle}
  </h1>
- <p className="mx-auto max-w-2xl text-base font-medium text-primary-foreground/80 md:text-lg">
+ <p className="text-sm md:text-base text-slate-500 mt-1 max-w-2xl">
  {copy.heroDesc}
  </p>
  </div>
  </div>
 
  {/* Content */}
- <div className="p-8 md:p-12 lg:p-16">
- <p className="mb-10 text-lg font-medium text-slate-600">
+ <div className="max-w-4xl mx-auto p-5 md:p-8">
+ <p className="mb-6 text-sm md:text-base text-slate-500">
  {copy.updated} <strong>01/01/2026</strong>.
  <br />
  {copy.intro}
  </p>
 
  {/* Quality Commitment */}
- <section className="mb-10 rounded-2xl border border-slate-100 bg-white p-6 md:p-8">
- <div className="flex items-center gap-3 mb-5">
- <span className="text-2xl">🏆</span>
- <h2 className="text-xl md:text-2xl font-black tracking-tight text-slate-900">{copy.qualityTitle}</h2>
+ <section className="mb-4 rounded-2xl border border-slate-100 bg-white p-4 md:p-5">
+ <div className="flex items-center gap-2.5 mb-3">
+ <span className="text-xl">🏆</span>
+ <h2 className="text-base md:text-lg font-extrabold tracking-tight text-slate-900">{copy.qualityTitle}</h2>
  </div>
- <p className="text-slate-600 font-medium leading-relaxed">{copy.qualityContent}</p>
+ <p className="text-sm text-slate-600 leading-relaxed">{copy.qualityContent}</p>
  </section>
 
  {/* Eligible Cases */}
- <section className="mb-10 rounded-2xl border border-green-100 bg-green-50/30 p-6 md:p-8">
- <div className="flex items-center gap-3 mb-6">
- <span className="text-2xl">✅</span>
- <h2 className="text-xl md:text-2xl font-black tracking-tight text-slate-900">{copy.eligibleTitle}</h2>
+ <section className="mb-4 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 md:p-5">
+ <div className="flex items-center gap-2.5 mb-3">
+ <span className="text-xl">✅</span>
+ <h2 className="text-base md:text-lg font-extrabold tracking-tight text-slate-900">{copy.eligibleTitle}</h2>
  </div>
- <div className="space-y-4">
+ <div className="space-y-2">
  {copy.eligibleCases.map((c, i) => (
- <div key={i} className="flex items-start gap-4 bg-white rounded-xl p-4 shadow-sm border border-green-100">
- <span className="text-xl shrink-0 mt-0.5">{c.icon}</span>
- <span className="text-slate-700 font-medium">{c.text}</span>
+ <div key={i} className="flex items-start gap-3 bg-white rounded-xl p-3 border border-emerald-100">
+ <span className="text-lg shrink-0">{c.icon}</span>
+ <span className="text-sm text-slate-700">{c.text}</span>
  </div>
  ))}
  </div>
  </section>
 
  {/* Not Eligible Cases */}
- <section className="mb-10 rounded-2xl border border-red-100 bg-red-50/30 p-6 md:p-8">
- <div className="flex items-center gap-3 mb-6">
- <span className="text-2xl">🚫</span>
- <h2 className="text-xl md:text-2xl font-black tracking-tight text-slate-900">{copy.notEligibleTitle}</h2>
+ <section className="mb-4 rounded-2xl border border-red-100 bg-red-50/40 p-4 md:p-5">
+ <div className="flex items-center gap-2.5 mb-3">
+ <span className="text-xl">🚫</span>
+ <h2 className="text-base md:text-lg font-extrabold tracking-tight text-slate-900">{copy.notEligibleTitle}</h2>
  </div>
  <div className="space-y-3">
  {copy.notEligibleCases.map((c, i) => (
- <div key={i} className="flex items-start gap-3 text-slate-700 font-medium">
- <span className="text-red-400 shrink-0 mt-1">✗</span>
+ <div key={i} className="flex items-start gap-2.5 text-sm text-slate-700">
+ <span className="text-red-400 shrink-0">✗</span>
  <span>{c}</span>
  </div>
  ))}
@@ -248,21 +256,21 @@ export default async function ReturnPolicyPage() {
  </section>
 
  {/* Return Process Timeline */}
- <section className="mb-10">
- <div className="flex items-center gap-3 mb-8">
- <span className="text-2xl">📋</span>
- <h2 className="text-xl md:text-2xl font-black tracking-tight text-slate-900">{copy.processTitle}</h2>
+ <section className="mb-4">
+ <div className="flex items-center gap-2.5 mb-3">
+ <span className="text-xl">📋</span>
+ <h2 className="text-base md:text-lg font-extrabold tracking-tight text-slate-900">{copy.processTitle}</h2>
  </div>
- <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+ <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
  {copy.processSteps.map((step, i) => (
  <div key={i} className="relative">
- <div className="rounded-2xl border border-slate-100 bg-white p-6 text-center shadow-lg shadow-slate-100/50 hover:shadow-xl transition-all duration-300">
- <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
- <span className="text-2xl">{step.icon}</span>
+ <div className="rounded-2xl border border-slate-100 bg-white p-4 text-center shadow-sm hover:shadow-md transition-shadow">
+ <div className="w-10 h-10 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-2">
+ <span className="text-xl">{step.icon}</span>
  </div>
- <div className="text-xs font-black uppercase tracking-widest text-primary mb-2">{step.step}</div>
- <h3 className="text-lg font-black text-slate-900 mb-2">{step.title}</h3>
- <p className="text-sm text-slate-500 font-medium">{step.desc}</p>
+ <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1">{step.step}</div>
+ <h3 className="text-base font-bold text-slate-900 mb-1">{step.title}</h3>
+ <p className="text-sm text-slate-500">{step.desc}</p>
  </div>
  {i < copy.processSteps.length - 1 && (
  <div className="hidden md:block absolute top-1/2 -right-3 transform -translate-y-1/2 text-slate-200 text-xl">→</div>
@@ -273,21 +281,21 @@ export default async function ReturnPolicyPage() {
  </section>
 
  {/* Warning */}
- <div className="mb-10 p-6 bg-orange-50 rounded-2xl border border-orange-100 flex gap-4 items-start">
- <span className="text-2xl shrink-0">⚠️</span>
+ <div className="mb-4 p-4 bg-amber-50 rounded-2xl border border-amber-100 flex gap-3 items-start">
+ <span className="text-xl shrink-0">⚠️</span>
  <div>
- <h3 className="text-base font-black uppercase tracking-tight text-orange-800 mb-2">{copy.warningTitle}</h3>
- <p className="text-sm font-bold text-orange-700">{copy.warningContent}</p>
+ <h3 className="text-sm font-extrabold text-amber-800 mb-1">{copy.warningTitle}</h3>
+ <p className="text-sm text-amber-700">{copy.warningContent}</p>
  </div>
  </div>
 
  {/* Refund Methods */}
- <section className="mb-10 rounded-2xl border border-slate-100 bg-white p-6 md:p-8">
- <div className="flex items-center gap-3 mb-5">
- <span className="text-2xl">💳</span>
- <h2 className="text-xl md:text-2xl font-black tracking-tight text-slate-900">{copy.refundTitle}</h2>
+ <section className="mb-4 rounded-2xl border border-slate-100 bg-white p-4 md:p-5">
+ <div className="flex items-center gap-2.5 mb-3">
+ <span className="text-xl">💳</span>
+ <h2 className="text-base md:text-lg font-extrabold tracking-tight text-slate-900">{copy.refundTitle}</h2>
  </div>
- <div className="space-y-3 text-slate-600 font-medium leading-relaxed">
+ <div className="space-y-2 text-sm text-slate-600 leading-relaxed">
  {copy.refundContent.map((p, i) => (
  <p key={i}>• {p}</p>
  ))}
@@ -295,53 +303,53 @@ export default async function ReturnPolicyPage() {
  </section>
 
  {/* Commitments */}
- <div className="rounded-2xl bg-primary/5 border border-primary/10 p-8">
- <h2 className="text-xl font-black tracking-tight text-slate-900 mb-6 text-center">
+ <div className="rounded-2xl bg-emerald-50/60 border border-emerald-100 p-4 md:p-5">
+ <h2 className="text-base md:text-lg font-extrabold tracking-tight text-slate-900 mb-3">
  {copy.commitmentTitle}
  </h2>
- <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+ <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
  {copy.commitments.map((c, i) => (
- <div key={i} className="flex items-center gap-3 bg-white rounded-xl p-4 shadow-sm">
- <span className="text-xl">{c.icon}</span>
- <span className="text-sm font-bold text-slate-700">{c.text}</span>
+ <div key={i} className="flex items-center gap-3 bg-white rounded-xl p-3 border border-slate-100">
+ <span className="text-lg">{c.icon}</span>
+ <span className="text-sm font-semibold text-slate-700">{c.text}</span>
  </div>
  ))}
  </div>
  </div>
 
  {/* Contact Info */}
- <div className="not-prose mt-12 space-y-4 rounded-2xl border border-slate-100 bg-white p-6">
- <h3 className="text-lg font-black uppercase tracking-wide text-slate-800">{copy.contactTitle}</h3>
- <div className="flex items-start gap-4 font-medium text-slate-600">
- <span className="text-primary">📍</span>
+ <div className="not-prose mt-8 space-y-3 rounded-2xl border border-slate-100 bg-slate-50 p-4 md:p-5">
+ <h3 className="text-base font-extrabold uppercase tracking-wide text-slate-800">{copy.contactTitle}</h3>
+ <div className="flex items-start gap-3 text-sm text-slate-600">
+ <span className="text-emerald-600">📍</span>
  <p>{contact.address}</p>
  </div>
- <div className="flex items-center gap-4 font-medium text-slate-600">
- <span className="text-primary">📞</span>
+ <div className="flex items-center gap-3 text-sm text-slate-600">
+ <span className="text-emerald-600">📞</span>
  <p>{contact.phone} ({copy.hotline})</p>
  </div>
- <div className="flex items-center gap-4 font-medium text-slate-600">
- <span className="text-primary">✉️</span>
- <a href={`mailto:${contact.email}`} className="transition-colors hover:text-primary">{contact.email}</a>
+ <div className="flex items-center gap-3 text-sm text-slate-600">
+ <span className="text-emerald-600">✉️</span>
+ <a href={`mailto:${contact.email}`} className="transition-colors hover:text-emerald-700">{contact.email}</a>
  </div>
  </div>
  </div>
  </div>
 
  {/* Cross Navigation */}
- <div className="mt-8 flex items-center justify-center gap-4 text-center flex-wrap">
+ <div className="mt-6 flex items-center justify-center gap-2 text-center flex-wrap">
  <Link href="/">
- <Button variant="ghost" className="h-12 rounded-2xl px-6 font-bold text-slate-500 hover:bg-slate-200">
+ <Button variant="ghost" className="h-10 rounded-xl px-4 font-semibold text-slate-600 hover:bg-slate-100">
  {copy.backHome}
  </Button>
  </Link>
  <Link href="/policies/shipping">
- <Button variant="outline" className="h-12 rounded-2xl border-primary/20 px-6 font-bold text-primary hover:bg-primary/5">
+ <Button variant="outline" className="h-10 rounded-xl border-slate-200 bg-white px-4 font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700">
  {copy.gotoShipping}
  </Button>
  </Link>
  <Link href="/policies/privacy">
- <Button variant="outline" className="h-12 rounded-2xl border-primary/20 px-6 font-bold text-primary hover:bg-primary/5">
+ <Button variant="outline" className="h-10 rounded-xl border-slate-200 bg-white px-4 font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700">
  {copy.gotoPrivacy}
  </Button>
  </Link>

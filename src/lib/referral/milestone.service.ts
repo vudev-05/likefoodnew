@@ -140,6 +140,8 @@ export async function checkAndGrantMilestones(userId: number): Promise<string[]>
           type: "referral",
           title: `🎉 Đạt mốc ${ms.milestone} bạn bè!`,
           message: `Bạn đã mở khóa thưởng $${Number(ms.rewardValue)}. Vào mục Mốc thưởng để nhận ngay.`,
+          titleEn: `🎉 You reached ${ms.milestone} referrals!`,
+          messageEn: `You unlocked a $${Number(ms.rewardValue)} reward. Open Milestones to claim it.`,
           link: "/profile/referrals",
         },
       }).catch(() => { /* ignore notification errors */ });
@@ -299,6 +301,8 @@ export async function claimMilestoneReward(userId: number, milestoneId: number) 
         type: "referral",
         title: `🎁 Đã nhận thưởng mốc ${milestone.milestone}!`,
         message: `Bạn đã nhận thành công $${Number(reward.rewardValue)} từ mốc giới thiệu bạn bè.`,
+        titleEn: `🎁 Milestone ${milestone.milestone} reward claimed!`,
+        messageEn: `You received $${Number(reward.rewardValue)} from your referral milestone.`,
         link: "/profile/referrals",
       },
     }).catch(() => undefined);

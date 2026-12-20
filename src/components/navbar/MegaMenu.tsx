@@ -8,6 +8,7 @@
  */
 
 import { motion, AnimatePresence } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronRight, ArrowRight, Package } from "lucide-react";
@@ -24,6 +25,7 @@ interface MenuProduct {
     id: number;
     slug: string;
     name: string;
+    nameEn?: string | null;
     price: number;
     salePrice: number | null;
     originalPrice: number | null;
@@ -33,6 +35,7 @@ interface MenuProduct {
 interface MenuCategory {
     id: number;
     name: string;
+    nameEn?: string | null;
     slug: string;
     products: MenuProduct[];
 }
@@ -49,7 +52,7 @@ const ACCENT_COLORS = [
 ];
 
 export default function MegaMenu({ isOpen, onClose }: MegaMenuProps) {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const [categories, setCategories] = useState<MenuCategory[]>([]);
     const [activeIdx, setActiveIdx] = useState(0);
 
@@ -84,11 +87,11 @@ export default function MegaMenu({ isOpen, onClose }: MegaMenuProps) {
                         initial={{ opacity: 0, y: -8 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.16, ease: EASE_OUT }}
                         className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-[900px] max-w-[calc(100vw-32px)] bg-white border border-slate-200/80 rounded-2xl shadow-[0_12px_48px_rgba(0,0,0,0.12)] z-[70] overflow-hidden"
                     >
                         {/* Accent line */}
-                        <div className="h-[2px] w-full bg-gradient-to-r from-emerald-400 via-primary to-teal-400" />
+                        <div className="h-[2px] w-full bg-gradient-to-r from-emerald-400 via-primary to-emerald-400" />
 
                         <div className="flex">
                             {/* -- Left: Category list -- */}
@@ -113,7 +116,7 @@ export default function MegaMenu({ isOpen, onClose }: MegaMenuProps) {
                                                     }`}
                                                 >
                                                     <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${color.accent}`} />
-                                                    <span className="text-[12px] leading-snug">{cat.name}</span>
+                                                    <span className="text-[12px] leading-snug">{language === "en" && cat.nameEn ? cat.nameEn : cat.name}</span>
                                                     {isActive && <ChevronRight className="w-3 h-3 ml-auto flex-shrink-0 text-slate-400" />}
                                                 </button>
                                             </li>
@@ -145,7 +148,7 @@ export default function MegaMenu({ isOpen, onClose }: MegaMenuProps) {
                                         <div className="flex items-center justify-between mb-4">
                                             <div>
                                                 <h3 className="text-[13px] font-extrabold text-slate-900 tracking-tight">
-                                                    {activeCategory.name}
+                                                    {language === "en" && activeCategory.nameEn ? activeCategory.nameEn : activeCategory.name}
                                                 </h3>
                                                 <p className="text-[11px] text-slate-400 mt-0.5">
                                                     {activeCategory.products.length} {t("common.products")}
@@ -182,10 +185,10 @@ export default function MegaMenu({ isOpen, onClose }: MegaMenuProps) {
                                                             {product.image ? (
                                                                 <Image
                                                                     src={product.image}
-                                                                    alt={product.name}
+                                                                    alt={(language === "en" && product.nameEn ? product.nameEn : product.name)}
                                                                     fill
                                                                     sizes="150px"
-                                                                    className="object-cover group-hover:scale-105 transition-transform duration-300"
+                                                                    className="object-cover group-hover:scale-[1.03] transition-transform duration-300"
                                                                 />
                                                             ) : (
                                                                 <div className="w-full h-full flex items-center justify-center bg-slate-100">
@@ -202,7 +205,7 @@ export default function MegaMenu({ isOpen, onClose }: MegaMenuProps) {
                                                         {/* Product info */}
                                                         <div className="p-2">
                                                             <p className="text-[11px] font-semibold text-slate-800 leading-snug line-clamp-2 group-hover:text-primary transition-colors">
-                                                                {product.name}
+                                                                {(language === "en" && product.nameEn ? product.nameEn : product.name)}
                                                             </p>
                                                             <PriceDisplay
                                                                 currentPrice={displayPrice}

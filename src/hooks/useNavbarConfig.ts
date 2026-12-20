@@ -7,6 +7,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useLanguage } from "@/lib/i18n/context";
 
 type NavItem = {
     label: string;
@@ -28,6 +29,8 @@ export function useNavbarConfig(): NavbarConfig {
     const [announcementEnabled, setAnnouncementEnabled] = useState<boolean>(
         process.env.NEXT_PUBLIC_ANNOUNCEMENT_BAR !== "OFF"
     );
+    const { language } = useLanguage();
+    const [announcementTextEn, setAnnouncementTextEn] = useState<string | null>(null);
     const [announcementText, setAnnouncementText] = useState<string>(
         process.env.NEXT_PUBLIC_ANNOUNCEMENT_TEXT || "navbar.announcement1 | navbar.announcement2 | navbar.announcement3"
     );
@@ -47,6 +50,9 @@ export function useNavbarConfig(): NavbarConfig {
                 if (typeof data.ANNOUNCEMENT_TEXT === "string" && data.ANNOUNCEMENT_TEXT.trim()) {
                     setAnnouncementText(data.ANNOUNCEMENT_TEXT.trim());
                 }
+                if (typeof data.ANNOUNCEMENT_TEXT_EN === "string" && data.ANNOUNCEMENT_TEXT_EN.trim()) {
+                    setAnnouncementTextEn(data.ANNOUNCEMENT_TEXT_EN.trim());
+                }
 
                 if (data.NAV_PRIMARY_LINKS) {
                     try {
@@ -63,5 +69,8 @@ export function useNavbarConfig(): NavbarConfig {
         load();
     }, []);
 
-    return { supportPhone, navLinks, announcementEnabled, announcementText };
+    // Admin-written Vietnamese text is shown in English only when an English version exists;
+    // the default "navbar.*" dictionary keys translate themselves.
+    const localizedAnnouncement = language === "en" && announcementTextEn ? announcementTextEn : announcementText;
+    return { supportPhone, navLinks, announcementEnabled, announcementText: localizedAnnouncement };
 }

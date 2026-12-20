@@ -78,7 +78,7 @@ export function useAIChat({ isVietnamese, onMessage, onError, onStart, onComplet
                     onMessage(fullContent);
                   }
                 } else if (data.event === "error") {
-                  throw new Error(data.data?.message || "Unknown error");
+                  throw new Error(data.data?.message || (isVietnamese ? "Lỗi không xác định." : "Unknown error."));
                 }
               } catch {
                 // Skip invalid JSON

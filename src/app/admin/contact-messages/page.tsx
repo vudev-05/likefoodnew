@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Mail, RefreshCw, Download, Search, Eye, Clock, CheckCircle2, AlertCircle, Inbox } from "lucide-react";
+import { Loader2, Mail, RefreshCw, Download, Search, Eye, Clock, CheckCircle2, AlertCircle, Inbox, Sparkles, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
@@ -21,6 +21,15 @@ interface ContactMessage {
   createdAt: string;
 }
 
+interface ReplyDraft {
+  subject: string;
+  body: string;
+  lang: "vi" | "en";
+  source: "ai" | "template";
+  orderIds: number[];
+  unmatchedOrderRefs: number[];
+}
+
 export default function AdminContactMessagesPage() {
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -28,6 +37,37 @@ export default function AdminContactMessagesPage() {
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [selectedMessage, setSelectedMessage] = useState<ContactMessage | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<ReplyDraft | null>(null);
+  const [draftBody, setDraftBody] = useState("");
+  const [drafting, setDrafting] = useState(false);
+
+  useEffect(() => { setDraft(null); setDraftBody(""); }, [selectedMessage?.id]);
+
+  /** AI draft — never sent automatically; the admin edits it, then sends it via email. */
+  const handleDraft = async (id: number) => {
+    setDrafting(true);
+    try {
+      const res = await fetch("/api/admin/contact/ai-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.draft) throw new Error(data.error || "Không thể soạn bản nháp");
+      setDraft(data.draft);
+      setDraftBody(data.draft.body);
+      toast.success(data.draft.source === "ai" ? "Đã soạn bản nháp bằng AI — hãy đọc lại trước khi gửi" : "AI đang bận, đã dùng mẫu soạn sẵn — hãy chỉnh lại trước khi gửi");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Không thể soạn bản nháp");
+    } finally {
+      setDrafting(false);
+    }
+  };
+
+  const sendDraftByEmail = (msg: ContactMessage) => {
+    const subject = draft?.subject || `Re: ${msg.subject}`;
+    window.open(`mailto:${msg.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(draftBody)}`);
+  };
 
   const fetchMessages = useCallback(async () => {
     setIsLoading(true);
@@ -88,6 +128,7 @@ export default function AdminContactMessagesPage() {
     if (s === "PENDING") return "Chờ xử lý";
     if (s === "READ") return "Đã đọc";
     if (s === "REPLIED") return "Đã phản hồi";
+    if (s === "PROCESSED") return "Đã xử lý";
     return s;
   };
 
@@ -117,7 +158,7 @@ export default function AdminContactMessagesPage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-white">Tin nhắn liên hệ</h1>
+          <h1 className="text-xl font-semibold text-slate-800">Tin nhắn liên hệ</h1>
           <p className="text-slate-400 text-sm mt-1">
             {messages.length} tin nhắn{pendingCount > 0 && <span className="text-amber-600"> · {pendingCount} chờ xử lý</span>}
           </p>
@@ -155,7 +196,7 @@ export default function AdminContactMessagesPage() {
             <button
               key={value}
               onClick={() => setFilterStatus(value)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${filterStatus === value ? "bg-slate-100 text-slate-800" : "text-slate-400 hover:text-slate-600"}`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${filterStatus === value ? "bg-slate-100 text-slate-800" : "text-slate-400 hover:text-slate-600"}`}
             >
               {label}
             </button>
@@ -183,7 +224,7 @@ export default function AdminContactMessagesPage() {
                   setSelectedMessage(msg);
                   if (msg.status === "PENDING") handleStatusUpdate(msg.id, "READ");
                 }}
-                className={`w-full text-left rounded-lg border p-4 transition-colors ${selectedMessage?.id === msg.id ? "border-emerald-500/50 bg-emerald-500/5" : "border-slate-200/50 bg-white hover:border-slate-300"}`}
+                className={`w-full text-left rounded-xl border p-4 transition-colors ${selectedMessage?.id === msg.id ? "border-emerald-500/50 bg-emerald-500/5" : "border-slate-200/50 bg-white hover:border-slate-300"}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
@@ -226,6 +267,58 @@ export default function AdminContactMessagesPage() {
               <div className="p-4">
                 <p className="text-sm text-slate-600 whitespace-pre-wrap leading-relaxed">{selectedMessage.message}</p>
               </div>
+              <div className="p-4 border-t border-slate-200/50 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Trả lời</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleDraft(selectedMessage.id)}
+                    disabled={drafting}
+                    className="text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                  >
+                    {drafting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                    {drafting ? "AI đang soạn (~20 giây)..." : draft ? "Soạn lại bằng AI" : "Soạn trả lời bằng AI"}
+                  </Button>
+                </div>
+                {draft && (
+                  <>
+                    <textarea
+                      value={draftBody}
+                      onChange={(e) => setDraftBody(e.target.value)}
+                      rows={10}
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm leading-relaxed text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 resize-y"
+                    />
+                    <p className="text-[11px] text-slate-400">
+                      {draft.source === "ai" ? "Bản nháp do AI soạn" : "Bản nháp theo mẫu (AI không phản hồi kịp)"} · {draft.lang === "en" ? "Tiếng Anh" : "Tiếng Việt"}
+                      {draft.orderIds.length > 0 && ` · dùng dữ liệu đơn #${draft.orderIds.join(", #")}`}
+                      {draft.unmatchedOrderRefs.length > 0 && ` · đơn #${draft.unmatchedOrderRefs.join(", #")} không thuộc email này (không dùng)`}
+                      {" "}— kiểm tra kỹ trước khi gửi.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => sendDraftByEmail(selectedMessage)}
+                        disabled={!draftBody.trim()}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs"
+                      >
+                        <Mail className="h-3 w-3" />
+                        Mở email với bản nháp
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { void navigator.clipboard.writeText(draftBody); toast.success("Đã sao chép bản nháp"); }}
+                        disabled={!draftBody.trim()}
+                        className="text-xs"
+                      >
+                        <Copy className="h-3 w-3" />
+                        Sao chép
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
               <div className="p-4 border-t border-slate-200/50 flex gap-2">
                 {selectedMessage.status !== "REPLIED" && (
                   <Button
@@ -241,7 +334,7 @@ export default function AdminContactMessagesPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => window.open(`mailto:${selectedMessage.email}?subject=Re: ${selectedMessage.subject}`)}
+                  onClick={() => window.open(`mailto:${selectedMessage.email}?subject=${encodeURIComponent(`Re: ${selectedMessage.subject}`)}`)}
                   className="text-xs"
                 >
                   <Mail className="h-3 w-3" />

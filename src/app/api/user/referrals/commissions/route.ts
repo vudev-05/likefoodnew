@@ -5,9 +5,11 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/prisma";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function GET(req: NextRequest) {
+  const lang = getRequestLanguage(req);
   try {
     const session = await requireAuth();
     if (session instanceof NextResponse) return session;
@@ -53,6 +55,6 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ items, total, page, limit });
   } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: tr(lang, "Lỗi máy chủ", "Internal server error") }, { status: 500 });
   }
 }

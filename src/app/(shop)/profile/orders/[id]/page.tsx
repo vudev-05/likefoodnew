@@ -34,11 +34,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/currency";
 import { useLanguage } from "@/lib/i18n/context";
+import { getProductName } from "@/lib/i18n/product-names";
 
 interface ProductVariant {
  name?: string | null;
  weight?: string | null;
  flavor?: string | null;
+ weightEn?: string | null;
+ flavorEn?: string | null;
 }
 
 interface OrderItem {
@@ -49,6 +52,7 @@ interface OrderItem {
  id: number;
  slug?: string | null;
  name: string;
+ nameEn?: string | null;
  image?: string | null;
  };
  variant?: ProductVariant | null;
@@ -90,7 +94,7 @@ const STATUS_META_VI: Record<string, { label: string; desc: string; tone: string
  PROCESSING: { label: "Đang chuẩn bị", desc: "Sản phẩm đang được đóng gói và kiểm tra trước khi giao.", tone: "bg-violet-100 text-violet-700 border-violet-200", icon: Package },
  SHIPPING: { label: "Đang giao hàng", desc: "Đơn hàng đang trên đường đến địa chỉ nhận của bạn.", tone: "bg-cyan-100 text-cyan-700 border-cyan-200", icon: Truck },
  DELIVERED: { label: "Đã giao hàng", desc: "Đơn hàng đã đến nơi. Bạn có thể kiểm tra và gửi đánh giá.", tone: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
- COMPLETED: { label: "Hoàn thành", desc: "Đơn hàng đã hoàn tất. Bạn có thể mua lại nhanh từ đơn này.", tone: "bg-green-100 text-green-700 border-green-200", icon: Check },
+ COMPLETED: { label: "Hoàn thành", desc: "Đơn hàng đã hoàn tất. Bạn có thể mua lại nhanh từ đơn này.", tone: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: Check },
  CANCELLED: { label: "Đã hủy", desc: "Đơn hàng đã được hủy và không tiếp tục xử lý.", tone: "bg-rose-100 text-rose-700 border-rose-200", icon: XCircle },
  REFUNDED: { label: "Đã hoàn tiền", desc: "Yêu cầu hoàn tiền đã được xử lý cho đơn hàng này.", tone: "bg-slate-200 text-slate-700 border-slate-300", icon: RefreshCw },
 };
@@ -101,15 +105,15 @@ const STATUS_META_EN: Record<string, { label: string; desc: string; tone: string
  PROCESSING: { label: "Processing", desc: "Products are being packaged and inspected before shipping.", tone: "bg-violet-100 text-violet-700 border-violet-200", icon: Package },
  SHIPPING: { label: "Shipping", desc: "Your order is on its way to your delivery address.", tone: "bg-cyan-100 text-cyan-700 border-cyan-200", icon: Truck },
  DELIVERED: { label: "Delivered", desc: "Your order has arrived. You can review and rate the products.", tone: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
- COMPLETED: { label: "Completed", desc: "Your order is complete. You can quickly reorder from here.", tone: "bg-green-100 text-green-700 border-green-200", icon: Check },
+ COMPLETED: { label: "Completed", desc: "Your order is complete. You can quickly reorder from here.", tone: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: Check },
  CANCELLED: { label: "Cancelled", desc: "This order has been cancelled and will not be processed.", tone: "bg-rose-100 text-rose-700 border-rose-200", icon: XCircle },
  REFUNDED: { label: "Refunded", desc: "A refund has been processed for this order.", tone: "bg-slate-200 text-slate-700 border-slate-300", icon: RefreshCw },
 };
 
 const STEPS = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPING", "DELIVERED"];
 
-function formatDate(value: string) {
- return new Date(value).toLocaleString("en-US", {
+function formatDate(value: string, vi: boolean) {
+ return new Date(value).toLocaleString(vi ? "vi-VN" : "en-US", {
  year: "numeric",
  month: "long",
  day: "numeric",
@@ -261,7 +265,7 @@ export default function OrderDetailPage() {
 
  if (sessionStatus === "loading" || loading) {
  return (
- <div className="min-h-screen bg-white">
+ <div className="min-h-screen bg-slate-50">
  <div className="flex justify-center py-8">
  <Loader2 className="h-8 w-8 animate-spin text-primary" />
  </div>
@@ -271,20 +275,20 @@ export default function OrderDetailPage() {
 
  if (error || !order) {
  return (
- <div className="min-h-screen bg-white pb-20">
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%]">
- <Card className="rounded-[2.5rem] border border-rose-200 bg-white shadow-sm">
- <CardContent className="p-10 text-center">
+ <div className="min-h-screen bg-slate-50 pb-12">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+ <Card className="rounded-2xl border border-rose-200 bg-white shadow-sm">
+ <CardContent className="p-6 text-center">
  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-100 text-rose-500">
  <AlertTriangle className="h-7 w-7" />
  </div>
- <h1 className="mt-5 text-2xl font-black tracking-tight text-slate-950">
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 mt-5">
  {vi ? "Không thể mở chi tiết đơn hàng" : "Unable to open order details"}
  </h1>
  <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
  {error || (vi ? "Đơn hàng không tồn tại hoặc bạn không có quyền xem đơn này." : "Order not found or you don't have permission to view this order.")}
  </p>
- <Button asChild size="xl" className="mt-6">
+ <Button asChild size="sm" className="mt-6">
  <Link href="/profile/orders">{vi ? "Quay lại danh sách đơn hàng" : "Back to order list"}</Link>
  </Button>
  </CardContent>
@@ -296,34 +300,34 @@ export default function OrderDetailPage() {
 
  return (
  <>
- <div className="min-h-screen bg-white pb-20">
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] space-y-8">
- <Link href="/profile/orders" className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em] text-slate-500 transition hover:text-primary">
+ <div className="min-h-screen bg-slate-50 pb-12">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6 space-y-6">
+ <Link href="/profile/orders" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-emerald-700">
  <ArrowLeft className="h-4 w-4" />
  {vi ? "Quay lại đơn hàng" : "Back to orders"}
  </Link>
 
- <section className="overflow-hidden rounded-[2.75rem] border border-slate-200 bg-white shadow-[0_20px_70px_rgba(15,23,42,0.08)]">
- <div className="grid gap-8 px-6 py-8 lg:grid-cols-[1.2fr_0.8fr] lg:px-10 lg:py-10">
- <div className="space-y-5">
- <div className={`inline-flex h-16 w-16 items-center justify-center rounded-full border ${meta.tone}`}>
- <StatusIcon className="h-7 w-7" />
+ <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+ <div className="grid gap-6 p-5 md:p-6 lg:grid-cols-[1.2fr_0.8fr]">
+ <div className="space-y-4">
+ <div className={`inline-flex h-12 w-12 items-center justify-center rounded-full border ${meta.tone}`}>
+ <StatusIcon className="h-6 w-6" />
  </div>
- <div className="space-y-3">
- <p className="text-xs font-black uppercase tracking-[0.24em] text-slate-400">
+ <div className="space-y-1.5">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
  {vi ? "Đơn hàng của bạn" : "Your order"}
  </p>
- <h1 className="text-4xl font-black uppercase tracking-tight text-slate-950 lg:text-5xl">{meta.label}</h1>
- <p className="max-w-2xl text-base leading-7 text-slate-600 lg:text-lg">{meta.desc}</p>
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">{meta.label}</h1>
+ <p className="max-w-2xl text-sm md:text-base leading-6 text-slate-500">{meta.desc}</p>
  </div>
- <div className="flex flex-wrap items-center gap-3 text-sm font-bold text-slate-600">
- <span className="rounded-full border border-slate-200 bg-white px-4 py-2">#{String(order.id).toUpperCase()}</span>
- <button type="button" onClick={handleCopy} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 transition hover:border-primary/30 hover:text-primary">
+ <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-600">
+ <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">#{String(order.id).toUpperCase()}</span>
+ <button type="button" onClick={handleCopy} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white h-9 px-3 transition hover:border-emerald-200 hover:text-emerald-700">
  <Copy className="h-4 w-4" />
  {copied ? (vi ? "Đã sao chép" : "Copied") : (vi ? "Sao chép mã đơn" : "Copy order ID")}
  </button>
- <span className="rounded-full border border-slate-200 bg-white px-4 py-2">
- {vi ? "Đặt lúc" : "Placed at"} {formatDate(order.createdAt)}
+ <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
+ {vi ? "Đặt lúc" : "Placed at"} {formatDate(order.createdAt, vi)}
  </span>
  </div>
  </div>
@@ -334,9 +338,9 @@ export default function OrderDetailPage() {
  { label: vi ? "Thanh toán" : "Payment", value: order.paymentStatus === "PAID" ? (vi ? "Đã thanh toán" : "Paid") : (vi ? "Chưa thanh toán" : "Unpaid") },
  { label: vi ? "Vận chuyển" : "Shipping", value: shippingLabel(order.shippingMethod, vi) },
  ].map((entry) => (
- <div key={entry.label} className="rounded-[1.75rem] border border-slate-200 bg-white p-4">
- <p className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">{entry.label}</p>
- <p className="mt-2 text-base font-black text-slate-950">{entry.value}</p>
+ <div key={entry.label} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">{entry.label}</p>
+ <p className="mt-2 text-base font-extrabold text-slate-900">{entry.value}</p>
  </div>
  ))}
  </div>
@@ -344,14 +348,14 @@ export default function OrderDetailPage() {
  </section>
 
  {order.status !== "CANCELLED" && order.status !== "REFUNDED" && (
- <section className="rounded-[2.5rem] border border-slate-200 bg-white p-6 shadow-sm lg:p-8">
+ <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm md:p-6">
  <div className="flex items-center gap-3">
  <Truck className="h-5 w-5 text-primary" />
- <h2 className="text-2xl font-black tracking-tight text-slate-950">
+ <h2 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900">
  {vi ? "Tiến trình xử lý" : "Order progress"}
  </h2>
  </div>
- <div className="relative mt-8">
+ <div className="relative mt-6">
  <div className="absolute left-0 right-0 top-6 h-1 rounded-full bg-slate-100" />
  <div className="absolute left-0 top-6 h-1 rounded-full bg-primary transition-all duration-500" style={{ width: `${progressWidth}%` }} />
  <div className="relative grid grid-cols-5 gap-3">
@@ -364,7 +368,7 @@ export default function OrderDetailPage() {
  <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full border ${active ? stepMeta.tone : "border-slate-200 bg-slate-100 text-slate-300"}`}>
  <StepIcon className="h-5 w-5" />
  </div>
- <p className={`mt-3 text-[11px] font-black uppercase tracking-[0.18em] ${active ? "text-slate-900" : "text-slate-400"}`}>{stepMeta.label}</p>
+ <p className={`mt-3 text-xs font-semibold uppercase tracking-wider ${active ? "text-slate-900" : "text-slate-400"}`}>{stepMeta.label}</p>
  </div>
  );
  })}
@@ -372,10 +376,10 @@ export default function OrderDetailPage() {
  </div>
 
  {(order.trackingCode || order.carrier) && (
- <div className="mt-8 grid gap-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 sm:grid-cols-2">
+ <div className="mt-6 grid gap-4 rounded-xl border border-slate-100 bg-slate-50 p-4 sm:grid-cols-2">
  {order.trackingCode && (
  <div>
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Mã vận đơn" : "Tracking code"}
  </p>
  <p className="mt-1 text-sm font-bold text-slate-900">{order.trackingCode}</p>
@@ -383,7 +387,7 @@ export default function OrderDetailPage() {
  )}
  {order.carrier && (
  <div>
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Đơn vị vận chuyển" : "Carrier"}
  </p>
  <p className="mt-1 text-sm font-bold text-slate-900">{order.carrier}</p>
@@ -394,24 +398,28 @@ export default function OrderDetailPage() {
  </section>
  )}
 
- <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
- <div className="space-y-8">
- <Card className="rounded-[2.25rem] border-slate-200 bg-white shadow-sm">
- <CardContent className="p-6 lg:p-8">
+ <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+ <div className="space-y-6">
+ <Card className="rounded-2xl border-slate-100 bg-white shadow-sm">
+ <CardContent className="p-5 md:p-6">
  <div className="flex items-center gap-3">
  <Package className="h-5 w-5 text-primary" />
- <h2 className="text-2xl font-black tracking-tight text-slate-950">
+ <h2 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900">
  {vi ? "Sản phẩm trong đơn" : "Order items"}
  </h2>
  </div>
- <div className="mt-6 space-y-4">
+ <div className="mt-5 space-y-3">
  {items.map((item) => {
- const variantLabel = item.variant?.name || [item.variant?.weight, item.variant?.flavor].filter(Boolean).join(" · ");
+ const variantLabel = item.variant?.name || [
+ (!vi && item.variant?.weightEn) || item.variant?.weight,
+ (!vi && item.variant?.flavorEn) || item.variant?.flavor,
+ ].filter(Boolean).join(" · ");
+ const productName = getProductName(item.product, language);
  return (
- <div key={item.id} className="flex gap-4 rounded-[1.75rem] border border-slate-200 bg-white p-4">
- <div className="relative h-[84px] w-[84px] shrink-0 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
+ <div key={item.id} className="flex gap-3 rounded-xl border border-slate-100 bg-white p-3">
+ <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
  {item.product.image ? (
- <Image src={item.product.image} alt={item.product.name} fill sizes="84px" className="object-cover" />
+ <Image src={item.product.image} alt={productName} fill sizes="64px" className="object-cover" />
  ) : (
  <div className="flex h-full w-full items-center justify-center text-slate-300">
  <Package className="h-7 w-7" />
@@ -419,11 +427,11 @@ export default function OrderDetailPage() {
  )}
  </div>
  <div className="min-w-0 flex-1">
- <Link href={`/products/${item.product.slug || item.product.id}`} className="block text-lg font-black tracking-tight text-slate-950 transition hover:text-primary">{item.product.name}</Link>
+ <Link href={`/products/${item.product.slug || item.product.id}`} className="block text-sm md:text-base font-bold text-slate-900 transition hover:text-emerald-700">{productName}</Link>
  {variantLabel && <p className="mt-1 text-sm text-slate-500">{variantLabel}</p>}
  <div className="mt-3 flex items-center justify-between gap-3 text-sm text-slate-500">
  <span>{item.quantity} x {formatPrice(item.price)}</span>
- <span className="text-lg font-black text-slate-950">{formatPrice(item.quantity * item.price)}</span>
+ <span className="text-base font-extrabold text-slate-900">{formatPrice(item.quantity * item.price)}</span>
  </div>
  </div>
  </div>
@@ -434,11 +442,11 @@ export default function OrderDetailPage() {
  </Card>
 
  {events.length > 0 && (
- <Card className="rounded-[2.25rem] border-slate-200 bg-white shadow-sm">
- <CardContent className="p-6 lg:p-8">
+ <Card className="rounded-2xl border-slate-100 bg-white shadow-sm">
+ <CardContent className="p-5 md:p-6">
  <div className="flex items-center gap-3">
  <FileText className="h-5 w-5 text-primary" />
- <h2 className="text-2xl font-black tracking-tight text-slate-950">
+ <h2 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900">
  {vi ? "Lịch sử hoạt động" : "Activity history"}
  </h2>
  </div>
@@ -455,8 +463,8 @@ export default function OrderDetailPage() {
  {index < events.length - 1 && <div className="mt-2 h-full w-px bg-slate-200" />}
  </div>
  <div className="pb-2">
- <p className="text-sm font-black text-slate-950">{eventMeta.label}</p>
- <p className="mt-1 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">{formatDate(event.createdAt)}</p>
+ <p className="text-sm font-extrabold text-slate-900">{eventMeta.label}</p>
+ <p className="mt-1 text-xs font-bold uppercase tracking-wider text-slate-400">{formatDate(event.createdAt, vi)}</p>
  {event.note && <p className="mt-2 text-sm leading-6 text-slate-600">{event.note}</p>}
  </div>
  </div>
@@ -468,51 +476,51 @@ export default function OrderDetailPage() {
  )}
  </div>
 
- <div className="space-y-8">
- <Card className="rounded-[2.25rem] border-slate-200 bg-white shadow-sm">
- <CardContent className="p-6 lg:p-8">
+ <div className="space-y-6">
+ <Card className="rounded-2xl border-slate-100 bg-white shadow-sm">
+ <CardContent className="p-5 md:p-6">
  <div className="flex items-center gap-3">
  <MapPin className="h-5 w-5 text-primary" />
- <h2 className="text-2xl font-black tracking-tight text-slate-950">
+ <h2 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900">
  {vi ? "Thông tin giao hàng" : "Shipping information"}
  </h2>
  </div>
  <div className="mt-6 space-y-4 text-sm leading-6 text-slate-600">
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Địa chỉ" : "Address"}
  </p>
- <p className="mt-2 font-bold text-slate-950">
+ <p className="mt-2 font-bold text-slate-900">
  {[order.shippingAddress, order.shippingCity, order.shippingZipCode].filter(Boolean).join(", ") || (vi ? "Chưa cập nhật" : "Not updated")}
  </p>
  </div>
  <div className="grid gap-4 sm:grid-cols-2">
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Số điện thoại" : "Phone"}
  </p>
- <p className="mt-2 font-bold text-slate-950">{order.shippingPhone || (vi ? "Chưa cập nhật" : "Not updated")}</p>
+ <p className="mt-2 font-bold text-slate-900">{order.shippingPhone || (vi ? "Chưa cập nhật" : "Not updated")}</p>
  </div>
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Hình thức giao" : "Delivery method"}
  </p>
- <p className="mt-2 font-bold text-slate-950">{shippingLabel(order.shippingMethod, vi)}</p>
+ <p className="mt-2 font-bold text-slate-900">{shippingLabel(order.shippingMethod, vi)}</p>
  </div>
  </div>
  {(order.trackingCode || order.carrier) && (
  <div className="grid gap-4 sm:grid-cols-2">
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Mã vận đơn" : "Tracking code"}
  </p>
- <p className="mt-2 font-bold text-slate-950">{order.trackingCode || (vi ? "Đang cập nhật" : "Updating")}</p>
+ <p className="mt-2 font-bold text-slate-900">{order.trackingCode || (vi ? "Đang cập nhật" : "Updating")}</p>
  </div>
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Đơn vị giao" : "Carrier"}
  </p>
- <p className="mt-2 font-bold text-slate-950">{order.carrier || (vi ? "Đang cập nhật" : "Updating")}</p>
+ <p className="mt-2 font-bold text-slate-900">{order.carrier || (vi ? "Đang cập nhật" : "Updating")}</p>
  </div>
  </div>
  )}
@@ -520,26 +528,26 @@ export default function OrderDetailPage() {
  </CardContent>
  </Card>
 
- <Card className="rounded-[2.25rem] border-slate-200 bg-white shadow-sm">
- <CardContent className="p-6 lg:p-8">
+ <Card className="rounded-2xl border-slate-100 bg-white shadow-sm">
+ <CardContent className="p-5 md:p-6">
  <div className="flex items-center gap-3">
  <CreditCard className="h-5 w-5 text-primary" />
- <h2 className="text-2xl font-black tracking-tight text-slate-950">
+ <h2 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900">
  {vi ? "Thanh toán" : "Payment"}
  </h2>
  </div>
  <div className="mt-6 grid gap-4">
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Phương thức" : "Method"}
  </p>
- <p className="mt-2 font-bold text-slate-950">{paymentLabel(order.paymentMethod, vi)}</p>
+ <p className="mt-2 font-bold text-slate-900">{paymentLabel(order.paymentMethod, vi)}</p>
  </div>
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
- <p className="text-[11px] font-black uppercase tracking-[0.22em] text-slate-400">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
  {vi ? "Trạng thái thanh toán" : "Payment status"}
  </p>
- <p className="mt-2 font-bold text-slate-950">
+ <p className="mt-2 font-bold text-slate-900">
  {order.paymentStatus === "PAID" ? (vi ? "Đã thanh toán" : "Paid") : (vi ? "Chưa thanh toán" : "Unpaid")}
  </p>
  </div>
@@ -547,9 +555,9 @@ export default function OrderDetailPage() {
  </CardContent>
  </Card>
 
- <Card className="rounded-[2.25rem] border-slate-200 bg-white shadow-sm">
- <CardContent className="p-6 lg:p-8">
- <h2 className="text-2xl font-black tracking-tight text-slate-950">
+ <Card className="rounded-2xl border-slate-100 bg-white shadow-sm">
+ <CardContent className="p-5 md:p-6">
+ <h2 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900">
  {vi ? "Tổng kết đơn hàng" : "Order summary"}
  </h2>
  <div className="mt-6 space-y-4 text-sm text-slate-600">
@@ -564,9 +572,9 @@ export default function OrderDetailPage() {
  </CardContent>
  </Card>
 
- <Card className="rounded-[2.25rem] border-slate-200 bg-white shadow-sm">
- <CardContent className="p-6 lg:p-8">
- <h2 className="text-2xl font-black tracking-tight text-slate-950">
+ <Card className="rounded-2xl border-slate-100 bg-white shadow-sm">
+ <CardContent className="p-5 md:p-6">
+ <h2 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900">
  {vi ? "Hành động nhanh" : "Quick actions"}
  </h2>
  <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -574,7 +582,7 @@ export default function OrderDetailPage() {
  </p>
  <div className="mt-6 grid gap-3">
  {canReorder && (
- <Button size="lg" onClick={reorder} disabled={busy === "reorder"} className="justify-between">
+ <Button size="sm" onClick={reorder} disabled={busy === "reorder"} className="justify-between">
  <span className="inline-flex items-center gap-2">
  <ShoppingCart className="h-4 w-4" />
  {vi ? "Mua lại đơn này" : "Reorder this"}
@@ -583,7 +591,7 @@ export default function OrderDetailPage() {
  </Button>
  )}
  {canRefund && (
- <Button size="lg" variant="outline" onClick={() => setRefundOpen(true)}>
+ <Button size="sm" variant="outline" onClick={() => setRefundOpen(true)}>
  <span className="inline-flex items-center gap-2">
  <RefreshCw className="h-4 w-4" />
  {vi ? "Gửi yêu cầu hoàn tiền" : "Request refund"}
@@ -591,7 +599,7 @@ export default function OrderDetailPage() {
  </Button>
  )}
  {canCancel && (
- <Button size="lg" variant="outline" onClick={() => setCancelOpen(true)}>
+ <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
  <span className="inline-flex items-center gap-2">
  <XCircle className="h-4 w-4" />
  {vi ? "Hủy đơn hàng" : "Cancel order"}
@@ -599,7 +607,7 @@ export default function OrderDetailPage() {
  </Button>
  )}
  {!canReorder && !canRefund && !canCancel && (
- <div className="rounded-[1.5rem] border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-500">
+ <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-6 text-slate-500">
  {vi ? "Không có hành động bổ sung cần thực hiện ở trạng thái hiện tại." : "No additional actions needed for the current status."}
  </div>
  )}
@@ -643,8 +651,8 @@ export default function OrderDetailPage() {
 function SummaryRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
  return (
  <div className="flex items-center justify-between gap-3">
- <span className={strong ? "text-base font-black text-slate-950" : "font-medium text-slate-500"}>{label}</span>
- <span className={strong ? "text-xl font-black text-slate-950" : "font-black text-slate-950"}>{value}</span>
+ <span className={strong ? "text-base font-extrabold text-slate-900" : "font-medium text-slate-500"}>{label}</span>
+ <span className={strong ? "text-xl font-extrabold text-slate-900" : "font-extrabold text-slate-900"}>{value}</span>
  </div>
  );
 }
@@ -676,13 +684,13 @@ function ActionModal({
 
  return (
  <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 ">
- <div className="w-full max-w-xl rounded-[2rem] border border-slate-200 bg-white p-6 shadow-[0_24px_80px_rgba(15,23,42,0.32)] lg:p-8">
+ <div className="w-full max-w-xl rounded-2xl border border-slate-100 bg-white p-5 shadow-lg md:p-6">
  <div className="flex items-start justify-between gap-4">
  <div>
- <p className="text-xs font-black uppercase tracking-[0.24em] text-slate-400">
+ <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
  {vi ? "Xác nhận thao tác" : "Confirm action"}
  </p>
- <h3 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{title}</h3>
+ <h3 className="mt-1 text-xl font-extrabold tracking-tight text-slate-900">{title}</h3>
  <p className="mt-3 text-sm leading-6 text-slate-500">{description}</p>
  </div>
  <button type="button" onClick={onClose} className="rounded-full border border-slate-200 bg-white p-2 text-slate-500 transition hover:border-slate-300 hover:text-slate-900" aria-label={vi ? "Đóng" : "Close"}>
@@ -694,14 +702,14 @@ function ActionModal({
  value={value}
  onChange={(event) => onChange(event.target.value)}
  placeholder={vi ? "Nhập thông tin bổ sung cho đội ngũ hỗ trợ..." : "Enter additional information for our support team..."}
- className="mt-6 min-h-[140px] w-full rounded-[1.5rem] border border-slate-200 bg-white px-4 py-4 text-sm leading-6 text-slate-700 outline-none transition focus:border-primary"
+ className="mt-5 min-h-[120px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm leading-6 text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
  />
 
  <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
- <Button type="button" variant="outline" size="lg" onClick={onClose}>
+ <Button type="button" variant="outline" size="sm" onClick={onClose}>
  {vi ? "Đóng" : "Close"}
  </Button>
- <Button type="button" size="lg" onClick={onConfirm} disabled={disabled}>
+ <Button type="button" size="sm" onClick={onConfirm} disabled={disabled}>
  {confirmLabel}
  </Button>
  </div>

@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import { formatPrice } from "@/lib/currency";
 import { logger } from "@/lib/logger";
 import { useLanguage } from "@/lib/i18n/context";
@@ -174,6 +175,7 @@ interface OrderItem {
  id: number;
  slug?: string | null;
  name: string;
+ nameEn?: string | null;
  image?: string | null;
  };
 }
@@ -298,6 +300,8 @@ export default function OrderSuccessPage() {
  useEffect(() => {
  if (!order || trackedRef.current) return;
  trackedRef.current = true;
+ // Real Stripe payments are tracked server-side by the webhook; the API also dedupes by orderId.
+ if (order.paymentMethod === "STRIPE") return;
  try {
  analytics.trackPurchase(
  order.id,
@@ -337,13 +341,13 @@ export default function OrderSuccessPage() {
 
  if (isLoading) {
  return (
- <div className="min-h-screen flex items-center justify-center bg-white">
+ <div className="min-h-[60vh] flex items-center justify-center bg-slate-50">
  <motion.div
- initial={{ opacity: 0, scale: 0.9 }}
+ initial={{ opacity: 0, scale: 0.96 }}
  animate={{ opacity: 1, scale: 1 }}
  className="text-center"
  >
- <div className="w-14 h-14 border-3 border-emerald-200 border-t-emerald-500 rounded-full animate-spin mx-auto mb-4" />
+ <div className="w-10 h-10 border-2 border-emerald-200 border-t-emerald-500 rounded-full animate-spin mx-auto mb-4" />
  <p className="text-sm font-medium text-slate-500">{vi ? "Đang tải đơn hàng..." : "Loading order..."}</p>
  </motion.div>
  </div>
@@ -357,28 +361,25 @@ export default function OrderSuccessPage() {
  {/* Confetti celebration */}
  {showConfetti && <ConfettiCanvas />}
 
- <div className="min-h-screen bg-white relative overflow-hidden">
- {/* Decorative background elements */}
- <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-gradient-to-br from-emerald-100/40 to-teal-100/20 rounded-full blur-3xl -z-10" />
- <div className="absolute bottom-0 right-0 w-[400px] h-[400px] bg-gradient-to-tl from-blue-100/30 to-transparent rounded-full blur-3xl -z-10" />
-
- <div className="max-w-2xl mx-auto px-4 py-8 sm:py-12">
+ <div className="min-h-screen bg-slate-50 relative overflow-hidden pb-12">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+ <div className="max-w-2xl mx-auto">
  {/* ─── Success Header ─── */}
  <motion.div
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+ transition={{ duration: 0.4, ease: EASE_OUT }}
  className="text-center mb-8"
  >
  {/* Animated check icon */}
  <motion.div
  initial={{ scale: 0 }}
  animate={{ scale: 1 }}
- transition={{ type: "spring", stiffness: 200, damping: 15, delay: 0.2 }}
+ transition={{ duration: 0.4, delay: 0.1, ease: EASE_OUT }}
  className="relative mx-auto mb-6 w-20 h-20"
  >
- <div className="absolute inset-0 bg-emerald-400/20 rounded-full animate-ping" />
- <div className="absolute inset-1 bg-gradient-to-br from-emerald-400 to-teal-500 rounded-full shadow-lg shadow-emerald-500/30" />
+ <div className="absolute inset-0 bg-emerald-400/20 rounded-full" />
+ <div className="absolute inset-1 bg-gradient-to-br from-emerald-400 to-emerald-500 rounded-full shadow-sm" />
  <div className="relative flex items-center justify-center w-full h-full">
  <CheckCircle2 className="w-10 h-10 text-slate-900 drop-shadow-sm" />
  </div>
@@ -387,7 +388,7 @@ export default function OrderSuccessPage() {
  <motion.div
  initial={{ opacity: 0, y: 10 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.4 }}
+ transition={{ delay: 0.16 }}
  >
 	<div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 ${
 		(searchParams.get("method") === "VNPAY" || searchParams.get("method") === "MOMO" || searchParams.get("method") === "COD")
@@ -399,7 +400,7 @@ export default function OrderSuccessPage() {
 			? (vi ? "Đã ghi nhận đơn hàng" : "Order Recorded")
 			: (vi ? "Thanh toán thành công" : "Payment Successful")}
 	</div>
- <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mb-2">
+ <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight mb-1">
  {vi ? "Cảm ơn bạn đã đặt hàng!" : "Thank you for your order!"}
  </h1>
  <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
@@ -418,7 +419,7 @@ export default function OrderSuccessPage() {
  <motion.div
  initial={{ opacity: 0, y: 15 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.5 }}
+ transition={{ delay: 0.2 }}
  className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-4 mb-4 shadow-sm"
  >
  <div className="flex items-center gap-3">
@@ -426,14 +427,14 @@ export default function OrderSuccessPage() {
  <Package className="w-5 h-5 text-emerald-600" />
  </div>
  <div>
- <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{vi ? "Mã đơn hàng" : "Order number"}</p>
+ <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{vi ? "Mã đơn hàng" : "Order number"}</p>
  <p className="text-lg font-extrabold text-slate-900 font-mono">#{order.id}</p>
  </div>
  </div>
  <div className="flex items-center gap-3">
  <button
  onClick={copyOrderId}
- className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+ className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
  >
  {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
  {copied ? (vi ? "Đã sao chép" : "Copied") : (vi ? "Sao chép" : "Copy")}
@@ -445,21 +446,21 @@ export default function OrderSuccessPage() {
  <motion.div
  initial={{ opacity: 0, y: 15 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.6 }}
+ transition={{ delay: 0.24 }}
  className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm mb-4"
  >
  {/* Info row */}
  <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
  <div className="p-4 text-center">
- <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">{vi ? "Ngày đặt" : "Date"}</p>
+ <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{vi ? "Ngày đặt" : "Date"}</p>
  <p className="text-xs font-semibold text-slate-800">{orderDate}</p>
  </div>
  <div className="p-4 text-center">
- <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">{vi ? "Vận chuyển" : "Shipping"}</p>
+ <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{vi ? "Vận chuyển" : "Shipping"}</p>
  <p className="text-xs font-semibold text-slate-800">{getShippingLabel(order.shippingMethod, vi)}</p>
  </div>
  <div className="p-4 text-center hidden sm:block">
- <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">{vi ? "Trạng thái" : "Status"}</p>
+ <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{vi ? "Trạng thái" : "Status"}</p>
  <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase bg-amber-100 text-amber-700 rounded-full">
  {vi ? "Đang xử lý" : "Processing"}
  </span>
@@ -468,14 +469,14 @@ export default function OrderSuccessPage() {
 
  {/* Items */}
  <div className="p-4 space-y-3">
- <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">
+ <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
  {vi ? `${order.items.length} sản phẩm` : `${order.items.length} item${order.items.length > 1 ? "s" : ""}`}
  </p>
  {order.items.map((item) => (
  <div key={item.id} className="flex items-center gap-3">
  <div className="relative w-12 h-12 shrink-0 rounded-xl overflow-hidden bg-slate-100 ring-1 ring-slate-200">
  {item.product.image ? (
- <Image src={item.product.image} alt={item.product.name} fill sizes="48px" className="object-cover" />
+ <Image src={item.product.image} alt={(!vi && item.product.nameEn ? item.product.nameEn : item.product.name)} fill sizes="48px" className="object-cover" />
  ) : (
  <div className="flex h-full w-full items-center justify-center text-slate-300">
  <ShoppingBag className="h-5 w-5" />
@@ -486,7 +487,7 @@ export default function OrderSuccessPage() {
  </span>
  </div>
  <div className="flex-1 min-w-0">
- <p className="text-sm font-semibold text-slate-900 truncate">{item.product.name}</p>
+ <p className="text-sm font-semibold text-slate-900 truncate">{(!vi && item.product.nameEn ? item.product.nameEn : item.product.name)}</p>
  <p className="text-xs text-slate-400">{item.quantity} × {formatPrice(item.price)}</p>
  </div>
  <p className="text-sm font-bold text-slate-900">{formatPrice(item.quantity * item.price)}</p>
@@ -514,7 +515,7 @@ export default function OrderSuccessPage() {
  )}
  <div className="flex justify-between items-center pt-2 border-t border-slate-200">
  <span className="text-sm font-bold text-slate-900">{vi ? "Tổng cộng" : "Total"}</span>
- <span className="text-xl font-extrabold text-emerald-600">{formatPrice(order.total)}</span>
+ <span className="text-xl font-extrabold text-rose-600">{formatPrice(order.total)}</span>
  </div>
  </div>
  </motion.div>
@@ -524,7 +525,7 @@ export default function OrderSuccessPage() {
      <motion.div
          initial={{ opacity: 0, scale: 0.95 }}
          animate={{ opacity: 1, scale: 1 }}
-         transition={{ delay: 0.8 }}
+         transition={{ delay: 0.3 }}
          className="mb-8"
      >
          <PaymentInvoice
@@ -541,16 +542,16 @@ export default function OrderSuccessPage() {
       <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.8 }}
-          className="mb-8"
+          transition={{ delay: 0.3 }}
+          className="mb-4"
       >
-          <div className="p-6 rounded-3xl border-2 border-orange-500 bg-orange-50/50">
-              <div className="flex items-center gap-3 mb-4">
-                  <div className="w-12 h-12 rounded-2xl bg-orange-600 text-white flex items-center justify-center">
-                    <Truck className="w-6 h-6" />
+          <div className="p-4 md:p-5 rounded-2xl border border-amber-200 bg-amber-50/60">
+              <div className="flex items-center gap-3 mb-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center">
+                    <Truck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-bold text-slate-900">
+                    <h3 className="text-base font-bold text-slate-900">
                         {vi ? "Thanh toán khi nhận hàng" : "Cash on Delivery"}
                     </h3>
                     <p className="text-xs text-slate-500">
@@ -558,8 +559,8 @@ export default function OrderSuccessPage() {
                     </p>
                   </div>
               </div>
-              <div className="bg-white p-4 rounded-2xl border border-orange-100">
-                  <p className="text-sm text-slate-700 leading-relaxed italic">
+              <div className="bg-white p-3 rounded-xl border border-amber-100">
+                  <p className="text-sm text-slate-700 leading-relaxed">
                       {vi 
                         ? "Vui lòng chuẩn bị sẵn số tiền để thanh toán cho nhân viên giao hàng. Cảm ơn bạn!" 
                         : "Please have the exact amount ready for the delivery person. Thank you!"}
@@ -573,19 +574,19 @@ export default function OrderSuccessPage() {
  <motion.div
  initial={{ opacity: 0, y: 15 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.7 }}
+ transition={{ delay: 0.28 }}
  className="flex flex-col sm:flex-row gap-3 mb-6"
  >
  <Link
  href={`/profile/orders/${order.id}`}
- className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-900 rounded-xl text-sm font-bold hover:from-emerald-600 hover:to-teal-600 transition-all shadow-lg shadow-emerald-500/20"
+ className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-5 bg-primary text-white rounded-xl text-base font-semibold hover:bg-primary/90 transition-all shadow-sm"
  >
  {vi ? "Xem chi tiết đơn hàng" : "View order details"}
  <ArrowRight className="w-4 h-4" />
  </Link>
  <Link
  href="/products"
- className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-white transition-all"
+ className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-5 bg-white border border-slate-200 text-slate-700 rounded-xl text-base font-semibold hover:bg-slate-50 transition-all"
  >
  <ShoppingBag className="w-4 h-4" />
  {vi ? "Tiếp tục mua sắm" : "Continue shopping"}
@@ -596,11 +597,11 @@ export default function OrderSuccessPage() {
  <motion.div
  initial={{ opacity: 0, y: 15 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.8 }}
- className="bg-gradient-to-br from-slate-900 to-slate-800 text-slate-900 rounded-2xl p-5 shadow-xl"
+ transition={{ delay: 0.3 }}
+ className="bg-white border border-slate-100 text-slate-900 rounded-2xl p-4 md:p-5 shadow-sm"
  >
  <div className="flex items-center gap-2 mb-3">
- <Truck className="w-4 h-4 text-emerald-400" />
+ <Truck className="w-4 h-4 text-emerald-600" />
  <h3 className="text-sm font-bold">{vi ? "Bước tiếp theo" : "What's next?"}</h3>
  </div>
  <div className="grid sm:grid-cols-3 gap-3">
@@ -610,10 +611,10 @@ export default function OrderSuccessPage() {
  { step: "3", text: vi ? "Giao hàng đến địa chỉ bạn" : "Delivered to your door" },
  ].map((item) => (
  <div key={item.step} className="flex items-start gap-2.5">
- <span className="flex-shrink-0 w-6 h-6 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-xs font-bold">
+ <span className="flex-shrink-0 w-6 h-6 bg-emerald-50 text-emerald-700 rounded-full flex items-center justify-center text-xs font-bold">
  {item.step}
  </span>
- <p className="text-xs text-slate-300 leading-relaxed">{item.text}</p>
+ <p className="text-xs text-slate-600 leading-relaxed">{item.text}</p>
  </div>
  ))}
  </div>
@@ -623,7 +624,7 @@ export default function OrderSuccessPage() {
  <motion.p
  initial={{ opacity: 0 }}
  animate={{ opacity: 1 }}
- transition={{ delay: 1 }}
+ transition={{ delay: 0.3 }}
  className="text-center text-[11px] text-slate-400 mt-6"
  >
  {vi ? "Cần hỗ trợ? " : "Need help? "}
@@ -631,6 +632,7 @@ export default function OrderSuccessPage() {
  {vi ? "Liên hệ chúng tôi" : "Contact us"}
  </Link>
  </motion.p>
+ </div>
  </div>
  </div>
  </>

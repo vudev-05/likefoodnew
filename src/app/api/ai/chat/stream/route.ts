@@ -13,17 +13,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { trackChatbotMessage } from "@/lib/analytics/behavior";
-import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
-import { buildUltimateAIContext } from "@/lib/ai/ultimate-data-reader";
-import { callGPTStream } from "@/lib/ai/ai-provider";
+import { applyRateLimit, aiChatRateLimit, AI_RATE_LIMITS, getRateLimitIdentifier } from "@/lib/ratelimit";
+import prisma from "@/lib/prisma";
+import { getRequestLanguage } from "@/lib/i18n/server";
+import { runShopAgent, type AgentHistoryItem } from "@/lib/ai/shop-agent";
 import { detectLanguage } from "@/lib/text-utils";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-// ─── Config ──────────────────────────────────────────────────
-const AI_CHAT_WINDOW_MS = 60 * 60 * 1000;
-const AI_CHAT_MAX_REQUESTS = 25;
 
 // ─── Helpers ─────────────────────────────────────────────────
 
@@ -42,12 +41,13 @@ export async function POST(req: NextRequest) {
   let chatSessionId = generateSessionId();
 
   try {
-    // Rate limiting
-    const identifier = getRateLimitIdentifier(req);
-    const rateLimitResult = await applyRateLimit(identifier, apiRateLimit, {
-      windowMs: AI_CHAT_WINDOW_MS,
-      maxRequests: AI_CHAT_MAX_REQUESTS,
-    });
+    // Identity comes from the server session only — never trust a client-sent userId
+    const session = await getServerSession(authOptions).catch(() => null);
+    const userId = Number((session?.user as { id?: number | string } | undefined)?.id) || undefined;
+
+    // Rate limiting: own bucket for chat (not shared with other APIs / review summaries)
+    const identifier = getRateLimitIdentifier(req, userId);
+    const rateLimitResult = await applyRateLimit(identifier, aiChatRateLimit, AI_RATE_LIMITS.chat);
 
     if (!rateLimitResult.success) {
       return new Response(
@@ -71,12 +71,13 @@ export async function POST(req: NextRequest) {
       body = {};
     }
     
-    const { message, sessionId, userId, messages: msgArray, history } = body ?? {};
+    const { message, sessionId, anonymousId, messages: msgArray, history } = body ?? {};
+    // Analytics SDK ids (lf_sid / lf_aid) — only used to personalise suggestions
+    const cleanId = (v: unknown) => (typeof v === "string" && /^[\w.:-]{6,100}$/.test(v.trim()) ? v.trim() : undefined);
+    const shopperAnonymousId = cleanId(anonymousId);
     let chatMessage = message;
 
-    chatSessionId = typeof sessionId === "string" && sessionId.trim() 
-      ? sessionId.trim() 
-      : generateSessionId();
+    chatSessionId = cleanId(sessionId) ?? generateSessionId();
 
     // Support both "message" and "messages" array formats
     if (!chatMessage && Array.isArray(msgArray) && msgArray.length > 0) {
@@ -134,18 +135,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const language = detectLanguage(trimmedMessage);
+    // Very short unaccented messages ("ok", "hi", "thanks") are ambiguous → use the site language
+    const isShortAmbiguous = trimmedMessage.split(/\s+/).length <= 2 && !/[^\x00-\x7F]/.test(trimmedMessage);
+    const language = isShortAmbiguous ? getRequestLanguage(req) : detectLanguage(trimmedMessage);
 
-    // Build conversation history
-    let conversationHistory = "";
-    if (Array.isArray(history) && history.length > 0) {
-      conversationHistory = history.slice(-10).map((msg: { role: string; content: string }) => {
-        const role = msg.role === "model" ? "assistant" : msg.role;
-        if (role === "user" || role === "assistant") {
-          return `${role}: ${typeof msg.content === "string" ? msg.content.slice(0, 800) : ""}`;
-        }
-        return "";
-      }).filter(Boolean).join("\n");
+    // Conversation history → proper chat turns (frontend uses role "model" for AI)
+    const historySource: unknown[] = Array.isArray(history) ? history : Array.isArray(msgArray) ? msgArray.slice(0, -1) : [];
+    const conversationHistory: AgentHistoryItem[] = historySource
+      .map((m) => m as { role?: string; content?: unknown })
+      .filter((m) => typeof m?.content === "string" && (m.content as string).trim())
+      // Drop UI-only lines: italic status text ("_Đang tìm sản phẩm…_") and the welcome card
+      .filter((m) => !/^_[^_]+_$/.test((m.content as string).trim()) && !/^(Xin chào! 👋 Mình là \*\*LIKEFOOD AI|Hello! 👋 I'm \*\*LIKEFOOD AI)/.test((m.content as string).trim()))
+      .map((m) => ({ role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant", content: m.content as string }))
+      .slice(-10);
+    // Drop the current message if the client already appended it to history
+    if (conversationHistory.at(-1)?.role === "user" && conversationHistory.at(-1)?.content.trim() === trimmedMessage) {
+      conversationHistory.pop();
     }
 
     // Create streaming response
@@ -162,61 +167,44 @@ export async function POST(req: NextRequest) {
             : "🔍 LIKEFOOD AI is searching for information...";
           controller.enqueue(encoder.encode(createSSEChunk("thinking", { message: thinkingMsg })));
 
-          // 3. Build ULTIMATE context với tất cả data (parallel fetch)
-          let sqlContext = "";
-          try {
-            const contextStart = Date.now();
-            sqlContext = await buildUltimateAIContext(trimmedMessage, userId ? Number(userId) : undefined);
-            logger.info(`[AI_CHAT] Context built in ${Date.now() - contextStart}ms`);
-          } catch (ctxErr) {
-            logger.error("[AI_CHAT_SSE] SQL context error", ctxErr as Error, { context: "ai-chat-sse" });
-          }
-
-          // 4. Build optimized system prompt
-          const systemPrompt = buildUltimatePrompt(language, sqlContext, conversationHistory, trimmedMessage);
-
-          // 5. Stream AI response
-          let fullResponse = "";
-          
-          const streamResult = await callGPTStream(
+          // 3. Agent: model reads the database through read-only tools, then streams the answer
+          const result = await runShopAgent(
             trimmedMessage,
+            conversationHistory,
+            { userId, language, sessionId: chatSessionId, anonymousId: shopperAnonymousId },
             {
-              systemMessage: systemPrompt,
-              temperature: 0.7,
-              maxTokens: 3000,
-              topP: 0.9,
-              frequencyPenalty: 0.1,
-              presencePenalty: 0.1,
-            },
-            {
-              onChunk: (chunk) => {
-                fullResponse += chunk;
-                
-                // Send accumulated content for smooth streaming
-                controller.enqueue(encoder.encode(createSSEChunk("chunk", { 
-                  content: fullResponse
-                })));
-              },
+              onStatus: (msg) => controller.enqueue(encoder.encode(createSSEChunk("thinking", { message: msg }))),
+              onDelta: (full) => controller.enqueue(encoder.encode(createSSEChunk("chunk", { content: full }))),
             }
           );
+          const fullResponse = result.text;
 
-          // 6. Send final complete message
+          // 4. Final complete message
           controller.enqueue(encoder.encode(createSSEChunk("done", {
             response: fullResponse,
             content: fullResponse,
             role: "model",
-            intent: "AI_CHAT_ULTIMATE",
+            intent: "AI_SHOP_AGENT",
             confidence: 1,
             language,
             sessionId: chatSessionId,
-            source: "chatgpt-ultimate",
-            model: streamResult?.model ?? "gpt-4o",
-            tokens: streamResult?.usage?.total_tokens,
+            source: result.provider,
+            model: result.model,
+            toolsUsed: result.toolsUsed,
+            tokens: result.usage?.total_tokens,
             latencyMs: Date.now() - startTime,
           })));
 
-          // 7. Analytics (non-blocking)
-          trackChatbotMessage(chatSessionId, userId, trimmedMessage, "AI_CHAT_ULTIMATE", fullResponse).catch(() => {});
+          // 5. Analytics + server-side conversation log (non-blocking, never delays the answer)
+          trackChatbotMessage(chatSessionId, userId, trimmedMessage, "AI_SHOP_AGENT", fullResponse).catch(() => {});
+          prisma.conversationHistory
+            .createMany({
+              data: [
+                { userId: userId ?? null, sessionId: chatSessionId, role: "user", message: trimmedMessage, intent: result.toolsUsed[0] ?? null },
+                { userId: userId ?? null, sessionId: chatSessionId, role: "assistant", message: fullResponse.slice(0, 20_000), intent: result.model },
+              ],
+            })
+            .catch((e: unknown) => logger.warn("[AI_CHAT] conversation log failed", { error: e instanceof Error ? e.message : String(e) }));
 
           logger.info(`[AI_CHAT] Complete in ${Date.now() - startTime}ms`);
 
@@ -258,48 +246,4 @@ export async function POST(req: NextRequest) {
       }
     );
   }
-}
-
-// ─── Ultimate System Prompt Builder ─────────────────────────────────
-
-function buildUltimatePrompt(
-  language: "vi" | "en",
-  sqlContext: string,
-  conversationHistory: string,
-  currentMessage: string
-): string {
-  const isVietnamese = language === "vi";
-
-  const basePrompt = isVietnamese
-    ? `Bạn là **LIKEFOOD AI** — trợ lý tư vấn ẩm thực thông minh tại siêu thị đặc sản Việt Nam.
-🎯 PHONG CÁCH LÀM VIỆC:
-- Xưng "em" hoặc "mình" với khách, gọi "bạn/anh/chị" — lịch sự, thân thiện và tự nhiên.
-- TRẢ LỜI NGẮN GỌN, TRỰC TIẾP VÀO TRỌNG TÂM (Khoảng 2-4 câu). Không trình bày lan man.
-- LUÔN LUÔN ghi nhớ ngữ cảnh từ [CONVERSATION HISTORY]. Nếu khách nói "lấy cái đó", "ok", "tư vấn thêm", phải dựa vào câu trước để hiểu.
-
-📝 QUẢN LÝ THÔNG TIN:
-- LUÔN dùng dữ liệu THẬT từ phần [DATABASE] bên dưới.
-- [DATABASE] chứa các sản phẩm bán chạy và các sản phẩm khớp với từ khóa tìm kiếm của khách.
-- Nếu khách hỏi một sản phẩm KHÔNG CÓ trong [DATABASE], hãy nói: "Dạ hiện tại bên em chưa có thông tin về sản phẩm này. Anh/chị có muốn tham khảo các đặc sản bán chạy khác của LIKEFOOD không ạ?"
-- TUYỆT ĐỐI KHÔNG BỊA ĐẶT thông tin, giá cả, hoặc sản phẩm không có thật.`
-    : `You are **LIKEFOOD AI** — a smart shopping assistant at a Vietnamese specialty supermarket.
-🎯 WORK STYLE:
-- Polite, warm, and natural.
-- Answer DIRECTLY and CONCISELY (2-4 sentences). Do NOT be overly verbose.
-- ALWAYS remember the context from [CONVERSATION HISTORY]. Understand pronouns and follow-up requests.
-
-📝 INFORMATION MANAGEMENT:
-- ALWAYS use REAL data from the [DATABASE] below.
-- If a user asks for a product NOT in the [DATABASE], politely say you don't have it and offer other best sellers.
-- NEVER hallucinate products, prices, or policies.`;
-
-  const historySection = conversationHistory
-    ? `\n\n📜 CONVERSATION HISTORY (Ngữ cảnh cuộc hội thoại):\n${conversationHistory}`
-    : "\n\n📜 CONVERSATION HISTORY: Mới bắt đầu.";
-
-  const databaseSection = `\n\n[📦 DATABASE - CƠ SỞ DỮ LIỆU THỰC TẾ]\n${sqlContext || "(No data available)"}`;
-
-  const currentQuestion = `\n\n💬 CÂU HỎI HIỆN TẠI TỪ KHÁCH HÀNG: ${currentMessage}`;
-
-  return [basePrompt, historySection, databaseSection, currentQuestion].join("");
 }

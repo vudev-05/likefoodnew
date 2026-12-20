@@ -35,7 +35,8 @@ export default function FlashSaleCountdown({ endDate, compact = false }: FlashSa
         }
 
         return {
-            hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+            // Total hours (not modulo 24) so sales longer than a day still show the right time.
+            hours: Math.floor(difference / (1000 * 60 * 60)),
             minutes: Math.floor((difference / 1000 / 60) % 60),
             seconds: Math.floor((difference / 1000) % 60),
             isExpired: false
@@ -58,7 +59,7 @@ export default function FlashSaleCountdown({ endDate, compact = false }: FlashSa
 
     if (timeLeft.isExpired) {
         return (
-            <div className={`text-xs font-bold text-gray-400 ${compact ? '' : 'text-center'}`}>
+            <div className={`text-xs font-bold text-slate-400 ${compact ? '' : 'text-center'}`}>
                 {t("flashSaleCountdown.ended")}
             </div>
         );
@@ -66,7 +67,7 @@ export default function FlashSaleCountdown({ endDate, compact = false }: FlashSa
 
     if (compact) {
         return (
-            <div className="flex items-center gap-1 text-[10px] font-black text-white">
+            <div className="flex items-center gap-1 text-[10px] font-extrabold text-white">
                 <span className="bg-black/30 px-1.5 py-0.5 rounded">{String(timeLeft.hours).padStart(2, '0')}</span>
                 <span>:</span>
                 <span className="bg-black/30 px-1.5 py-0.5 rounded">{String(timeLeft.minutes).padStart(2, '0')}</span>
@@ -79,24 +80,24 @@ export default function FlashSaleCountdown({ endDate, compact = false }: FlashSa
     return (
         <div className="flex items-center justify-center gap-2">
             <div className="flex flex-col items-center">
-                <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white font-black text-lg px-3 py-2 rounded-lg shadow-lg min-w-[50px] text-center">
+                <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white font-extrabold text-base px-2.5 py-1.5 rounded-xl shadow-sm min-w-[44px] text-center">
                     {String(timeLeft.hours).padStart(2, '0')}
                 </div>
-                <span className="text-[10px] text-gray-500 mt-1 font-bold uppercase">{t("flashSaleCountdown.hours")}</span>
+                <span className="text-[10px] text-slate-500 mt-1 font-semibold uppercase">{t("flashSaleCountdown.hours")}</span>
             </div>
-            <span className="text-2xl font-black text-gray-400">:</span>
+            <span className="text-lg font-bold text-slate-300">:</span>
             <div className="flex flex-col items-center">
-                <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white font-black text-lg px-3 py-2 rounded-lg shadow-lg min-w-[50px] text-center">
+                <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white font-extrabold text-base px-2.5 py-1.5 rounded-xl shadow-sm min-w-[44px] text-center">
                     {String(timeLeft.minutes).padStart(2, '0')}
                 </div>
-                <span className="text-[10px] text-gray-500 mt-1 font-bold uppercase">{t("flashSaleCountdown.minutes")}</span>
+                <span className="text-[10px] text-slate-500 mt-1 font-semibold uppercase">{t("flashSaleCountdown.minutes")}</span>
             </div>
-            <span className="text-2xl font-black text-gray-400">:</span>
+            <span className="text-lg font-bold text-slate-300">:</span>
             <div className="flex flex-col items-center">
-                <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white font-black text-lg px-3 py-2 rounded-lg shadow-lg min-w-[50px] text-center">
+                <div className="bg-gradient-to-br from-red-500 to-rose-600 text-white font-extrabold text-base px-2.5 py-1.5 rounded-xl shadow-sm min-w-[44px] text-center">
                     {String(timeLeft.seconds).padStart(2, '0')}
                 </div>
-                <span className="text-[10px] text-gray-500 mt-1 font-bold uppercase">{t("flashSaleCountdown.seconds")}</span>
+                <span className="text-[10px] text-slate-500 mt-1 font-semibold uppercase">{t("flashSaleCountdown.seconds")}</span>
             </div>
         </div>
     );

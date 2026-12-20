@@ -292,7 +292,7 @@ export default function ProductTable({
                                 <th className="p-4 text-left">
                                     <button
                                         onClick={toggleSelectAll}
-                                        className="p-1 hover:bg-zinc-800 rounded"
+                                        className="p-1 hover:bg-zinc-800 rounded-xl"
                                     >
                                         {selectedIds.size === filteredProducts.length && filteredProducts.length > 0 ? (
                                             <Check className="h-4 w-4 text-teal-500" />
@@ -335,7 +335,7 @@ export default function ProductTable({
                                             <td className="p-4">
                                                 <button
                                                     onClick={() => toggleSelect(String(product.id))}
-                                                    className="p-1 hover:bg-zinc-800 rounded"
+                                                    className="p-1 hover:bg-zinc-800 rounded-xl"
                                                 >
                                                     {selectedIds.has(product.id) ? (
                                                         <Check className="h-4 w-4 text-teal-500" />
@@ -440,7 +440,7 @@ export default function ProductTable({
                                                     </Link>
                                                     <button
                                                         onClick={() => onToggleVisibility?.([String(product.id)])}
-                                                        className="p-2 hover:bg-zinc-800 rounded-lg transition-colors"
+                                                        className="p-2 hover:bg-zinc-800 rounded-xl transition-colors"
                                                         title={product.isVisible ? "Hide" : "Show"}
                                                     >
                                                         {product.isVisible ? (

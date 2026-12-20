@@ -5,19 +5,22 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
-import bcrypt from "bcryptjs";
+import bcrypt from "bcryptjs";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // DELETE /api/user/account — Xóa tài khoản vĩnh viễn
 export async function DELETE(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
-            return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+            return NextResponse.json({ error: tr(lang, "Chưa đăng nhập", "You are not signed in") }, { status: 401 });
         }
 
         const { password } = await req.json();
@@ -28,13 +31,13 @@ export async function DELETE(req: NextRequest) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "Tài khoản không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Tài khoản không tồn tại", "Account not found") }, { status: 404 });
         }
 
         // Không cho xóa tài khoản ADMIN
-        if (user.role === "ADMIN" || user.role === "ADMIN") {
+        if (isAdminRole(user.role)) {
             return NextResponse.json(
-                { error: "Không thể xóa tài khoản quản trị viên" },
+                { error: tr(lang, "Không thể xóa tài khoản quản trị viên", "Administrator accounts cannot be deleted") },
                 { status: 403 }
             );
         }
@@ -44,13 +47,13 @@ export async function DELETE(req: NextRequest) {
             const isValid = await bcrypt.compare(password, user.password);
             if (!isValid) {
                 return NextResponse.json(
-                    { error: "Mật khẩu không đúng" },
+                    { error: tr(lang, "Mật khẩu không đúng", "Incorrect password") },
                     { status: 400 }
                 );
             }
         } else if (user.password && !password) {
             return NextResponse.json(
-                { error: "Vui lòng nhập mật khẩu để xác nhận" },
+                { error: tr(lang, "Vui lòng nhập mật khẩu để xác nhận", "Please enter your password to confirm") },
                 { status: 400 }
             );
         }
@@ -60,11 +63,11 @@ export async function DELETE(req: NextRequest) {
             where: { id: Number(session.user.id) },
         });
 
-        return NextResponse.json({ message: "Tài khoản đã được xóa vĩnh viễn" });
+        return NextResponse.json({ message: tr(lang, "Tài khoản đã được xóa vĩnh viễn", "Your account has been permanently deleted") });
     } catch (error) {
         logger.error("Delete account error", error as Error, { context: "user-account-api" });
         return NextResponse.json(
-            { error: "Đã xảy ra lỗi. Vui lòng thử lại." },
+            { error: tr(lang, "Đã xảy ra lỗi. Vui lòng thử lại.", "Something went wrong. Please try again.") },
             { status: 500 }
         );
     }

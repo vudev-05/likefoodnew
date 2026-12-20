@@ -16,9 +16,12 @@ import { analytics } from "@/lib/analytics/sdk";
 
 interface WishlistButtonProps {
     productId: number;
+    /** Real product name / category for behavior tracking (recommendations, scoring). */
+    productName?: string;
+    category?: string;
 }
 
-export default function WishlistButton({ productId }: WishlistButtonProps) {
+export default function WishlistButton({ productId, productName, category }: WishlistButtonProps) {
     const { isInWishlist, toggleWishlist } = useWishlistContext();
     const { t, isVietnamese } = useLanguage();
     const inWishlist = isInWishlist(productId);
@@ -31,10 +34,11 @@ export default function WishlistButton({ productId }: WishlistButtonProps) {
         setIsLoading(true);
         try {
             // Track wishlist event before toggle
+            const trackName = productName || `product_${productId}`;
             if (inWishlist) {
-                analytics.trackRemoveFromWishlist(productId, `product_${productId}`);
+                analytics.trackRemoveFromWishlist(productId, trackName, category);
             } else {
-                analytics.trackAddToWishlist(productId, `product_${productId}`);
+                analytics.trackAddToWishlist(productId, trackName, category);
             }
             await toggleWishlist(productId);
         } finally {
@@ -46,8 +50,8 @@ export default function WishlistButton({ productId }: WishlistButtonProps) {
         <motion.button
             onClick={handleToggle}
             disabled={isLoading}
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
             aria-label={inWishlist ? t('shop.removedFromWishlist') : t('shop.addToWishlist')}
             aria-pressed={inWishlist}
             className="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm shadow-lg flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 opacity-100 transition-opacity disabled:cursor-not-allowed"

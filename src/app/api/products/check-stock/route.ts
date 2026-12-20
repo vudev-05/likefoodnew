@@ -5,6 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import prisma from "@/lib/prisma";
 
 import { logger } from "@/lib/logger";
@@ -15,6 +16,7 @@ interface StockCheckItem {
 }
 
 export async function POST(request: Request) {
+    const lang = getRequestLanguage(request);
     try {
         const body = await request.json();
         const items: StockCheckItem[] = body.items || [];
@@ -63,7 +65,7 @@ export async function POST(request: Request) {
     } catch (error) {
         logger.error("Stock check error", error as Error, { context: "products-check-stock-api" });
         return NextResponse.json(
-            { error: "Failed to check stock" },
+            { error: tr(lang, "Không thể kiểm tra tồn kho", "Failed to check stock") },
             { status: 500 }
         );
     }

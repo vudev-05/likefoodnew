@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
         const session = await getServerSession(authOptions);
         if (
             !session?.user ||
-            !["ADMIN", "ADMIN"].includes((session.user as { role?: string }).role ?? "")
+            !isAdminRole((session.user as { role?: string }).role)
         ) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
@@ -86,7 +87,7 @@ export async function PATCH(req: Request) {
         const session = await getServerSession(authOptions);
         if (
             !session?.user ||
-            !["ADMIN", "ADMIN"].includes((session.user as { role?: string }).role ?? "")
+            !isAdminRole((session.user as { role?: string }).role)
         ) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
@@ -94,7 +95,7 @@ export async function PATCH(req: Request) {
         const body = await req.json() as { productId: number; delta: number };
         const { productId, delta } = body;
 
-        if (!productId || typeof delta !== "number" || !Number.isInteger(delta)) {
+        if (!productId || typeof delta !== "number" || !Number.isInteger(delta) || Math.abs(delta) > 1_000_000) {
             return NextResponse.json({ error: "Invalid request" }, { status: 400 });
         }
 
@@ -107,11 +108,25 @@ export async function PATCH(req: Request) {
             return NextResponse.json({ error: "Product not found" }, { status: 404 });
         }
 
-        const newInventory = Math.max(0, product.inventory + delta);
+        // Atomic update (no read-modify-write race). Never let stock go below 0:
+        // a decrement larger than the current stock clamps to 0 instead.
+        if (delta >= 0) {
+            await prisma.product.update({
+                where: { id: product.id },
+                data: { inventory: { increment: delta } },
+            });
+        } else {
+            const dec = await prisma.product.updateMany({
+                where: { id: product.id, inventory: { gte: -delta } },
+                data: { inventory: { decrement: -delta } },
+            });
+            if (dec.count === 0) {
+                await prisma.product.update({ where: { id: product.id }, data: { inventory: 0 } });
+            }
+        }
 
-        const updated = await prisma.product.update({
-            where: { id: Number(productId) },
-            data: { inventory: newInventory },
+        const updated = await prisma.product.findUnique({
+            where: { id: product.id },
             select: { id: true, inventory: true },
         });
 

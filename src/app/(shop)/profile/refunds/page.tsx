@@ -58,7 +58,7 @@ const getStatusConfig = (vi: boolean) => ({
  APPROVED: { label: vi ? "Đã duyệt" : "Approved", color: "bg-blue-500", icon: CheckCircle2 },
  REJECTED: { label: vi ? "Từ chối" : "Rejected", color: "bg-red-500", icon: X },
  PROCESSING: { label: vi ? "Đang xử lý" : "Processing", color: "bg-purple-500", icon: RefreshCw },
- COMPLETED: { label: vi ? "Hoàn thành" : "Completed", color: "bg-green-500", icon: CheckCircle2 },
+ COMPLETED: { label: vi ? "Hoàn thành" : "Completed", color: "bg-emerald-500", icon: CheckCircle2 },
  CANCELLED: { label: vi ? "Đã hủy" : "Cancelled", color: "bg-slate-500", icon: X },
 });
 
@@ -122,35 +122,32 @@ export default function RefundsPage() {
  }
 
  return (
- <div className="min-h-screen bg-white pb-20">
+ <div className="min-h-screen bg-slate-50 pb-12">
  {/* Hero Section */}
- <div className="relative overflow-hidden bg-white text-slate-800 border-b border-slate-100">
- <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
- <div className="absolute top-0 right-0 w-96 h-96 bg-slate-50 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3" />
-
- <div className="relative w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-6 lg:py-8">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+ <div className="rounded-2xl bg-white border border-slate-100 shadow-sm p-5 md:p-6">
  <div className="flex items-center gap-3 mb-3">
- <div className="w-12 h-12 bg-white border-slate-200 border  rounded-2xl flex items-center justify-center">
- <RefreshCw className="w-6 h-6 text-slate-900" />
+ <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center">
+ <RefreshCw className="w-5 h-5 text-emerald-600" />
  </div>
  <Link href="/profile" className="flex items-center gap-1.5 text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">
  <ArrowLeft className="w-4 h-4" />
  {vi ? "Quay lại" : "Back"}
  </Link>
  </div>
- <h1 className="text-3xl lg:text-4xl font-black uppercase tracking-tighter text-slate-900 mb-2">
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 mb-1">
  {vi ? "Yêu cầu hoàn tiền" : "Refund Requests"}
  </h1>
- <p className="text-slate-600 font-medium">
+ <p className="text-sm text-slate-500">
  {vi ? "Theo dõi và quản lý tất cả yêu cầu hoàn tiền của bạn" : "Track and manage all your refund requests"}
  </p>
  </div>
  </div>
 
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] mt-8">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 mt-6">
 
  {/* Filters */}
- <div className="mb-8 flex flex-wrap gap-3">
+ <div className="mb-5 flex flex-wrap gap-2">
  {[
  { value: "all", label: isVietnamese ? "Tất cả" : "All" },
  { value: "PENDING", label: isVietnamese ? "Đang chờ" : "Pending" },
@@ -162,10 +159,10 @@ export default function RefundsPage() {
  <button
  key={option.value}
  onClick={() => setFilter(option.value)}
- className={`px-6 py-3 rounded-full font-bold text-sm transition-all ${
+ className={`h-9 px-4 rounded-xl font-semibold text-sm transition-all ${
  filter === option.value
- ? "bg-primary text-slate-900 shadow-lg shadow-primary/20"
- : "bg-white text-slate-600 hover:bg-white border border-slate-100"
+ ? "bg-primary text-white shadow-sm"
+ : "bg-white text-slate-600 hover:bg-slate-50 border border-slate-200"
  }`}
  >
  {option.label}
@@ -175,19 +172,19 @@ export default function RefundsPage() {
 
  {/* Refunds List */}
  {refunds.length === 0 ? (
- <Card className="rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-100 bg-white overflow-hidden">
- <CardContent className="p-20 text-center">
- <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-6">
- <RefreshCw className="w-10 h-10 text-slate-300" />
+ <Card className="rounded-2xl border border-slate-100 shadow-sm bg-white overflow-hidden">
+ <CardContent className="py-10 px-6 text-center">
+ <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+ <RefreshCw className="w-6 h-6 text-slate-300" />
  </div>
- <h3 className="text-xl font-black uppercase tracking-tighter mb-2">
+ <h3 className="text-base font-bold text-slate-900 mb-1">
  {vi ? "Chưa có yêu cầu hoàn tiền" : "No refund requests"}
  </h3>
- <p className="text-slate-400 font-medium mb-8">
+ <p className="text-sm text-slate-500 mb-5">
  {vi ? "Các yêu cầu hoàn tiền của bạn sẽ xuất hiện tại đây" : "Your refund requests will appear here"}
  </p>
  <Link href="/profile/orders">
- <button className="px-8 py-4 bg-primary text-slate-900 rounded-full font-black uppercase tracking-widest hover:bg-primary/90 transition-all">
+ <button className="px-5 py-2.5 bg-primary text-white rounded-xl font-semibold hover:bg-primary/90 transition-all text-sm">
  {vi ? "Xem đơn hàng" : "View orders"}
  </button>
  </Link>
@@ -201,13 +198,13 @@ export default function RefundsPage() {
  return (
  <Card 
  key={refund.id} 
- className="rounded-3xl border border-slate-100 shadow-lg shadow-slate-100/50 hover:shadow-2xl transition-all overflow-hidden bg-white"
+ className="rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all overflow-hidden bg-white"
  >
- <CardContent className="p-6">
+ <CardContent className="p-4 md:p-5">
  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
  <div className="flex items-center gap-4">
- <div className={`w-12 h-12 rounded-full ${status.color} flex items-center justify-center`}>
- <status.icon className="w-6 h-6 text-slate-900" />
+ <div className={`w-10 h-10 rounded-full ${status.color} flex items-center justify-center`}>
+ <status.icon className="w-5 h-5 text-slate-900" />
  </div>
  <div>
  <p className="font-bold text-slate-900">
@@ -218,15 +215,15 @@ export default function RefundsPage() {
  </p>
  </div>
  </div>
- <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest ${status.color} text-slate-900`}>
+ <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${status.color} text-slate-900`}>
  {status.label}
  </div>
  </div>
 
- <div className="bg-white rounded-2xl p-4 mb-4">
+ <div className="bg-slate-50 rounded-xl p-4 mb-4">
  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
  <div>
- <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
  {vi ? "Số tiền" : "Amount"}
  </p>
  <p className="font-bold text-primary text-lg">
@@ -234,7 +231,7 @@ export default function RefundsPage() {
  </p>
  </div>
  <div>
- <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
  {vi ? "Ngày yêu cầu" : "Request date"}
  </p>
  <p className="font-medium text-slate-700">
@@ -242,7 +239,7 @@ export default function RefundsPage() {
  </p>
  </div>
  <div>
- <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
  {vi ? "Phương thức" : "Method"}
  </p>
  <p className="font-medium text-slate-700">
@@ -250,7 +247,7 @@ export default function RefundsPage() {
  </p>
  </div>
  <div>
- <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
  {vi ? "Lý do" : "Reason"}
  </p>
  <p className="font-medium text-slate-700 line-clamp-1">
@@ -264,7 +261,7 @@ export default function RefundsPage() {
  <div className="bg-blue-50 rounded-2xl p-4 mb-4 flex items-start gap-3">
  <AlertCircle className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
  <div>
- <p className="text-xs font-black uppercase tracking-widest text-blue-600 mb-1">
+ <p className="text-xs font-extrabold uppercase tracking-wider text-blue-600 mb-1">
  {vi ? "Phản hồi từ admin" : "Admin response"}
  </p>
  <p className="text-sm text-blue-800">
@@ -275,7 +272,7 @@ export default function RefundsPage() {
  )}
 
  <Link href={`/profile/orders/${refund.orderId}`}>
- <button className="w-full py-3 bg-slate-100 text-slate-700 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-slate-200 transition-all flex items-center justify-center gap-2">
+ <button className="w-full py-3 bg-slate-100 text-slate-700 rounded-xl font-semibold text-sm hover:bg-slate-200 transition-all flex items-center justify-center gap-2">
  {vi ? "Xem chi tiết đơn hàng" : "View order details"}
  <ChevronRight className="w-4 h-4" />
  </button>

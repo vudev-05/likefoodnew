@@ -12,6 +12,7 @@ interface MenuProduct {
     id: number;
     slug: string;
     name: string;
+    nameEn?: string | null;
     price: number;
     salePrice: number | null;
     originalPrice: number | null;
@@ -21,6 +22,7 @@ interface MenuProduct {
 interface MenuCategory {
     id: number;
     name: string;
+    nameEn?: string | null;
     slug: string;
     products: MenuProduct[];
 }
@@ -41,7 +43,7 @@ const getCategoryImage = (slug: string) => {
 };
 
 export default function SidebarCategories() {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const [categories, setCategories] = useState<MenuCategory[]>([]);
     const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
@@ -77,10 +79,10 @@ export default function SidebarCategories() {
                             >
                                 <div className="flex items-center gap-3">
                                     <div className="w-7 h-7 rounded-md overflow-hidden relative border border-slate-200 shadow-sm flex-shrink-0 bg-white text-black">
-                                        <Image src={getCategoryImage(cat.slug)} alt={cat.name} fill sizes="28px" className="object-cover" />
+                                        <Image src={getCategoryImage(cat.slug)} alt={language === "en" && cat.nameEn ? cat.nameEn : cat.name} fill sizes="28px" className="object-cover" />
                                     </div>
                                     <span className={`text-[13px] font-semibold ${isActive ? "text-red-600" : "text-slate-700"}`}>
-                                        {t(`categories.${cat.name}` as any) === `categories.${cat.name}` ? cat.name : t(`categories.${cat.name}` as any)}
+                                        {language === "en" && cat.nameEn ? cat.nameEn : (t(`categories.${cat.name}` as any) === `categories.${cat.name}` ? cat.name : t(`categories.${cat.name}` as any))}
                                     </span>
                                 </div>
                             </Link>
@@ -93,14 +95,14 @@ export default function SidebarCategories() {
                                     <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-2">
                                         <div>
                                             <h3 className="text-lg font-bold text-slate-800">
-                                                {t(`categories.${cat.name}` as any) === `categories.${cat.name}` ? cat.name : t(`categories.${cat.name}` as any)}
+                                                {language === "en" && cat.nameEn ? cat.nameEn : (t(`categories.${cat.name}` as any) === `categories.${cat.name}` ? cat.name : t(`categories.${cat.name}` as any))}
                                             </h3>
                                         </div>
                                         <Link
                                             href={`/products?category=${encodeURIComponent(cat.slug)}`}
                                             className="text-sm font-semibold text-red-600 hover:text-red-700 flex items-center gap-1"
                                         >
-                                            {t("common.viewAll") || "Xem tất cả"} <ArrowRight className="w-4 h-4"/>
+                                            {t("common.viewAll")} <ArrowRight className="w-4 h-4"/>
                                         </Link>
                                     </div>
 
@@ -116,7 +118,7 @@ export default function SidebarCategories() {
                                                 >
                                                     <div className="relative w-28 h-28 mb-2">
                                                         {product.image ? (
-                                                            <Image src={product.image} fill sizes="100px" alt={product.name} className="object-cover rounded-md group-hover:scale-105 transition-transform"/>
+                                                            <Image src={product.image} fill sizes="100px" alt={(language === "en" && product.nameEn ? product.nameEn : product.name)} className="object-cover rounded-md group-hover:scale-[1.03] transition-transform"/>
                                                         ) : (
                                                             <div className="w-full h-full bg-white rounded-md flex items-center justify-center">
                                                                 
@@ -124,7 +126,7 @@ export default function SidebarCategories() {
                                                         )}
                                                     </div>
                                                     <p className="text-[13px] font-semibold text-slate-700 line-clamp-2 leading-snug group-hover:text-red-600">
-                                                        {t(`products.${product.slug}` as any) === `products.${product.slug}` ? product.name : t(`products.${product.slug}` as any)}
+                                                        {language === "en" && product.nameEn ? product.nameEn : (t(`products.${product.slug}` as any) === `products.${product.slug}` ? product.name : t(`products.${product.slug}` as any))}
                                                     </p>
                                                     <PriceDisplay
                                                         currentPrice={displayPrice}

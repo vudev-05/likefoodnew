@@ -16,20 +16,44 @@ import { toast } from "sonner";
 interface BannerForm {
     imageUrl: string;
     title: string;
+    titleEn: string;
     subtitle: string;
+    subtitleEn: string;
     ctaText: string;
+    ctaTextEn: string;
     ctaLink: string;
+}
+
+// Only the setting keys this page edits are ever sent to /api/settings.
+const CMS_SETTING_KEYS = [
+    "HERO_TITLE", "HERO_SUBTITLE", "HERO_CTA_TEXT", "HERO_CTA_LINK",
+    "STAT_PRODUCTS_COUNT", "STAT_CATEGORIES_COUNT", "STAT_SUPPORT_TEXT", "STAT_SUPPORT_TEXT_EN",
+    "ABOUT_STORY_TEXT", "ABOUT_STORY_TEXT_EN",
+    "SHIPPING_POLICY_CONTENT", "PRIVACY_POLICY_CONTENT", "TERMS_OF_SERVICE_CONTENT",
+    "NAV_PRIMARY_LINKS", "FOOTER_LINK_GROUPS",
+] as const;
+
+const JSON_SETTING_KEYS = ["NAV_PRIMARY_LINKS", "FOOTER_LINK_GROUPS"] as const;
+
+async function readError(res: Response, fallback: string): Promise<string> {
+    const data = await res.json().catch(() => null);
+    if (data && typeof data.error === "string") return data.error;
+    return `${fallback} (HTTP ${res.status})`;
 }
 
 export default function AdminCmsPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [settings, setSettings] = useState<Record<string, string | number>>({});
+    const [bannerId, setBannerId] = useState<number | null>(null);
     const [banner, setBanner] = useState<BannerForm>({
         imageUrl: "/banner.png",
         title: "",
+        titleEn: "",
         subtitle: "",
+        subtitleEn: "",
         ctaText: "",
+        ctaTextEn: "",
         ctaLink: "/products",
     });
 
@@ -41,31 +65,42 @@ export default function AdminCmsPage() {
         try {
             setIsLoading(true);
             const [settingsRes, bannersRes] = await Promise.all([
-                fetch("/api/settings"),
-                fetch("/api/banners?placement=home"),
+                fetch("/api/settings", { cache: "no-store" }),
+                fetch("/api/banners?placement=home", { cache: "no-store" }),
             ]);
 
-            const settingsJson = settingsRes.ok ? await settingsRes.json() : {};
-            setSettings(settingsJson);
+            const settingsJson: Record<string, unknown> = settingsRes.ok ? await settingsRes.json().catch(() => ({})) : {};
+            if (!settingsRes.ok) toast.error(await readError(settingsRes, "Không thể tải cài đặt CMS"));
+            const cmsSettings: Record<string, string | number> = {};
+            for (const key of CMS_SETTING_KEYS) {
+                const value = settingsJson[key];
+                if (typeof value === "string" || typeof value === "number") cmsSettings[key] = value;
+            }
+            setSettings(cmsSettings);
 
             if (bannersRes.ok) {
                 const bannersJson = await bannersRes.json();
                 const first = Array.isArray(bannersJson) && bannersJson.length > 0 ? bannersJson[0] : null;
                 if (first) {
+                    setBannerId(typeof first.id === "number" ? first.id : null);
                     setBanner({
                         imageUrl: first.imageUrl || "/banner.png",
                         title: first.title || "",
+                        titleEn: first.titleEn || "",
                         subtitle: first.subtitle || "",
+                        subtitleEn: first.subtitleEn || "",
                         ctaText: first.ctaText || "",
+                        ctaTextEn: first.ctaTextEn || "",
                         ctaLink: first.ctaLink || "/products",
                     });
                 } else {
+                    setBannerId(null);
                     setBanner((prev) => ({
                         ...prev,
-                        title: settingsJson.HERO_TITLE || "",
-                        subtitle: settingsJson.HERO_SUBTITLE || "",
-                        ctaText: settingsJson.HERO_CTA_TEXT || "Mua ngay",
-                        ctaLink: settingsJson.HERO_CTA_LINK || "/products",
+                        title: String(cmsSettings.HERO_TITLE || ""),
+                        subtitle: String(cmsSettings.HERO_SUBTITLE || ""),
+                        ctaText: String(cmsSettings.HERO_CTA_TEXT || "Mua ngay"),
+                        ctaLink: String(cmsSettings.HERO_CTA_LINK || "/products"),
                     }));
                 }
             }
@@ -81,45 +116,90 @@ export default function AdminCmsPage() {
     };
 
     const handleSave = async () => {
+        // Validate JSON fields before sending anything
+        for (const key of JSON_SETTING_KEYS) {
+            const raw = String(settings[key] ?? "").trim();
+            if (!raw) continue;
+            try {
+                JSON.parse(raw);
+            } catch {
+                toast.error(`${key} không phải JSON hợp lệ — chưa lưu gì.`);
+                return;
+            }
+        }
+
         try {
             setIsSaving(true);
 
-            const settingsPayload = {
-                ...settings,
-                HERO_TITLE: banner.title,
-                HERO_SUBTITLE: banner.subtitle,
-                HERO_CTA_TEXT: banner.ctaText,
-                HERO_CTA_LINK: banner.ctaLink,
+            const settingsPayload: Record<string, string> = {};
+            for (const key of CMS_SETTING_KEYS) {
+                if (settings[key] !== undefined) settingsPayload[key] = String(settings[key]);
+            }
+            settingsPayload.HERO_TITLE = banner.title;
+            settingsPayload.HERO_SUBTITLE = banner.subtitle;
+            settingsPayload.HERO_CTA_TEXT = banner.ctaText;
+            settingsPayload.HERO_CTA_LINK = banner.ctaLink;
+
+            const bannerBody = {
+                imageUrl: banner.imageUrl,
+                title: banner.title || "Hương vị quê nhà ngay tầm tay bạn",
+                subtitle:
+                    banner.subtitle ||
+                    "LIKEFOOD mang đến hơn 100 loại đặc sản tinh túy nhất từ mọi miền Việt Nam đến tận nhà bạn tại Hoa Kỳ.",
+                ctaText: banner.ctaText || "Mua ngay",
+                titleEn: banner.titleEn.trim() || null,
+                subtitleEn: banner.subtitleEn.trim() || null,
+                ctaTextEn: banner.ctaTextEn.trim() || null,
+                ctaLink: banner.ctaLink || "/products",
+                placement: "home",
+                priority: 100,
             };
 
-            const settingsPromise = fetch("/api/settings", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(settingsPayload),
-            });
+            const saveSettings = async (): Promise<string | null> => {
+                const res = await fetch("/api/settings", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(settingsPayload),
+                });
+                return res.ok ? null : readError(res, "Lưu nội dung thất bại");
+            };
 
-            const bannerPromise = fetch("/api/banners", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    imageUrl: banner.imageUrl,
-                    title: banner.title || "Hương vị quê nhà ngay tầm tay bạn",
-                    subtitle:
-                        banner.subtitle ||
-                        "LIKEFOOD mang đến hơn 100 loại đặc sản tinh túy nhất từ mọi miền Việt Nam đến tận nhà bạn tại Hoa Kỳ.",
-                    ctaText: banner.ctaText || "Mua ngay",
-                    ctaLink: banner.ctaLink || "/products",
-                    placement: "home",
-                    priority: 100,
-                }),
-            });
+            const saveBanner = async (): Promise<string | null> => {
+                if (bannerId != null) {
+                    // Update the existing home banner instead of creating a new one every save
+                    const res = await fetch(`/api/banners/${bannerId}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(bannerBody),
+                    });
+                    if (res.status === 404 || res.status === 405) {
+                        return "Máy chủ chưa hỗ trợ cập nhật banner (PATCH /api/banners/[id]) — banner chưa được lưu";
+                    }
+                    return res.ok ? null : readError(res, "Lưu banner thất bại");
+                }
+                const res = await fetch("/api/banners", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(bannerBody),
+                });
+                if (!res.ok) return readError(res, "Tạo banner thất bại");
+                const created = await res.json().catch(() => null);
+                if (created && typeof created.id === "number") setBannerId(created.id);
+                return null;
+            };
 
-            const [settingsRes, bannerRes] = await Promise.all([settingsPromise, bannerPromise]);
+            const [settingsResult, bannerResult] = await Promise.allSettled([saveSettings(), saveBanner()]);
+            const settingsError = settingsResult.status === "fulfilled" ? settingsResult.value : "Lỗi kết nối khi lưu nội dung";
+            const bannerError = bannerResult.status === "fulfilled" ? bannerResult.value : "Lỗi kết nối khi lưu banner";
 
-            if (settingsRes.ok && bannerRes.ok) {
+            if (!settingsError && !bannerError) {
                 toast.success("Đã lưu nội dung trang chủ & số liệu thành công");
+            } else if (settingsError && bannerError) {
+                toast.error(`Không lưu được gì. Nội dung: ${settingsError}. Banner: ${bannerError}.`);
+            } else if (bannerError) {
+                toast.warning(`Đã lưu nội dung & số liệu, nhưng banner lỗi: ${bannerError}`);
             } else {
-                toast.error("Lỗi khi lưu cấu hình CMS");
+                toast.warning(`Đã lưu banner, nhưng nội dung & số liệu lỗi: ${settingsError}`);
             }
         } catch {
             toast.error("Lỗi kết nối khi lưu CMS");
@@ -221,6 +301,38 @@ export default function AdminCmsPage() {
                                 placeholder="LIKEFOOD mang đến hơn 100 loại đặc sản tinh túy nhất từ mọi miền Việt Nam..."
                             />
                         </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Tiêu đề lớn (tiếng Anh)</label>
+                                <input
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all"
+                                    value={banner.titleEn}
+                                    onChange={(e) => setBanner({ ...banner, titleEn: e.target.value })}
+                                    maxLength={191}
+                                    placeholder="Để trống = dùng bản tiếng Việt"
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Nút CTA (tiếng Anh)</label>
+                                <input
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all"
+                                    value={banner.ctaTextEn}
+                                    onChange={(e) => setBanner({ ...banner, ctaTextEn: e.target.value })}
+                                    maxLength={100}
+                                    placeholder="Shop now — để trống = dùng bản tiếng Việt"
+                                />
+                            </div>
+                        </div>
+                        <div className="space-y-1.5">
+                            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Mô tả ngắn dưới tiêu đề (tiếng Anh)</label>
+                            <textarea
+                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all min-h-[90px] resize-none"
+                                value={banner.subtitleEn}
+                                onChange={(e) => setBanner({ ...banner, subtitleEn: e.target.value })}
+                                maxLength={191}
+                                placeholder="Để trống = dùng bản tiếng Việt"
+                            />
+                        </div>
                     </div>
                 </div>
 
@@ -264,6 +376,15 @@ export default function AdminCmsPage() {
                                     placeholder="24/7"
                                 />
                             </div>
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Số giờ hỗ trợ (tiếng Anh)</label>
+                                <input
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all"
+                                    value={settings.STAT_SUPPORT_TEXT_EN || ""}
+                                    onChange={(e) => updateSetting("STAT_SUPPORT_TEXT_EN", e.target.value)}
+                                    placeholder="Để trống = dùng bản tiếng Việt"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -288,6 +409,15 @@ export default function AdminCmsPage() {
                                     value={settings.ABOUT_STORY_TEXT || ""}
                                     onChange={(e) => updateSetting("ABOUT_STORY_TEXT", e.target.value)}
                                     placeholder="Nhập đoạn giới thiệu chính cho trang About..."
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Câu chuyện About (tiếng Anh)</label>
+                                <textarea
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all min-h-[130px] resize-none"
+                                    value={settings.ABOUT_STORY_TEXT_EN || ""}
+                                    onChange={(e) => updateSetting("ABOUT_STORY_TEXT_EN", e.target.value)}
+                                    placeholder="Để trống = dùng bản tiếng Việt"
                                 />
                             </div>
                             <div className="space-y-1.5">

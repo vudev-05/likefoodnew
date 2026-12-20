@@ -16,6 +16,7 @@
 
 import OpenAI from "openai";
 import { getSystemSettingTrimmed } from "@/lib/system-settings";
+import { getAIClient, pickModel, samplingParams, type ModelTier } from "./ai-config";
 import { logAIUsage } from "./ai-logger";
 import { logger } from "@/lib/logger";
 import { getCache, setCache } from "@/lib/cache";
@@ -23,36 +24,30 @@ import type { GPTCallOptions, GPTResult, AIHealthStatus } from "./ai-types";
 
 // ─── Config ──────────────────────────────────────────────────
 
-const DEFAULT_MODEL = "gpt-4o-mini";
-const PREMIUM_MODEL = "gpt-4o";
-const DEFAULT_TIMEOUT_MS = 15_000;
-const PREMIUM_TIMEOUT_MS = 30_000;
 const MAX_RETRIES = 1;
-const RETRY_DELAY_MS = 200;
+const RETRY_DELAY_MS = 300;
 
-const TASK_MODEL_MAP: Record<string, string> = {
-  // Customer-facing chat — dùng mini cho NHANH, context tốt = thông minh đủ
-  chat: DEFAULT_MODEL,
-  chatbot: DEFAULT_MODEL,
-  // Simple tasks
-  summarize: DEFAULT_MODEL,
-  recommend: DEFAULT_MODEL,
-  translate: DEFAULT_MODEL,
-  classify: DEFAULT_MODEL,
-  "review-summary": DEFAULT_MODEL,
-  "health-check": DEFAULT_MODEL,
-  combo: DEFAULT_MODEL,
-  // Premium tasks (catalog listing, advisor, analysis)
-  advisor: PREMIUM_MODEL,
-  "product-compare": PREMIUM_MODEL,
-  "product-analysis": PREMIUM_MODEL,
-  "admin-insight": PREMIUM_MODEL,
-  "content-generation": PREMIUM_MODEL,
-  "content-banner": DEFAULT_MODEL,
-  "content-email": PREMIUM_MODEL,
-  "content-caption": DEFAULT_MODEL,
-  "behavior-insight": DEFAULT_MODEL,
-  premium: PREMIUM_MODEL,
+/** Task → model tier. Actual model name depends on the active provider (Muse / OpenAI). */
+const TASK_TIER_MAP: Record<string, ModelTier> = {
+  chat: "default",
+  chatbot: "default",
+  summarize: "fast",
+  recommend: "default",
+  translate: "fast",
+  classify: "fast",
+  "review-summary": "fast",
+  "health-check": "fast",
+  combo: "default",
+  advisor: "premium",
+  "product-compare": "premium",
+  "product-analysis": "premium",
+  "admin-insight": "premium",
+  "content-generation": "premium",
+  "content-banner": "default",
+  "content-email": "premium",
+  "content-caption": "default",
+  "behavior-insight": "default",
+  premium: "premium",
 };
 
 /** Tasks that benefit from premium timeout */
@@ -87,23 +82,8 @@ export async function getAPIKey(): Promise<string> {
   return fromDb || "";
 }
 
-// ─── Client (singleton with key rotation) ────────────────────
-
-let _client: OpenAI | null = null;
-let _clientKey: string | null = null;
-
-async function getClient(): Promise<OpenAI | null> {
-  const key = await getAPIKey();
-  if (!key) {
-    console.warn("[AI_PROVIDER] ⚠️ OpenAI API key not configured");
-    return null;
-  }
-  if (_client && _clientKey === key) return _client;
-  const baseURL = (process.env.OPENAI_BASE_URL ?? "").trim() || undefined;
-  _client = new OpenAI({ apiKey: key, timeout: DEFAULT_TIMEOUT_MS, ...(baseURL ? { baseURL } : {}) });
-  _clientKey = key;
-  return _client;
-}
+// ─── Client ──────────────────────────────────────────────────
+// Provider (Muse via Meta Model API, or OpenAI) is resolved in ./ai-config
 
 // ─── Core: callGPT ───────────────────────────────────────────
 
@@ -115,18 +95,26 @@ export async function callGPT(
   prompt: string,
   opts: GPTCallOptions = {}
 ): Promise<GPTResult | null> {
-  const client = await getClient();
-  if (!client) return null;
+  const ai = await getAIClient();
+  if (!ai) {
+    console.warn("[AI_PROVIDER] ⚠️ No AI provider configured (set MODEL_API_KEY for Muse or OPENAI_API_KEY)");
+    return null;
+  }
+  const { client, config } = ai;
 
   const task = opts.task ?? "";
-  const model = opts.model ?? TASK_MODEL_MAP[task] ?? DEFAULT_MODEL;
-  const temperature = opts.temperature ?? 0.55;
+  const model = pickModel(config, TASK_TIER_MAP[task] ?? "default", opts.model);
   const maxTokens = opts.maxTokens ?? 1000;
-  const topP = opts.topP ?? 0.9;
-  const frequencyPenalty = opts.frequencyPenalty ?? 0;
-  const presencePenalty = opts.presencePenalty ?? 0;
   const maxAttempts = opts.noRetry ? 1 : MAX_RETRIES + 1;
-  const _timeout = PREMIUM_TASKS.has(task) ? PREMIUM_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+  const timeout = opts.timeoutMs ?? (PREMIUM_TASKS.has(task) ? config.premiumTimeoutMs : config.timeoutMs);
+  const sampling = samplingParams(config, {
+    maxTokens,
+    temperature: opts.temperature ?? 0.55,
+    topP: opts.topP,
+    frequencyPenalty: opts.frequencyPenalty,
+    presencePenalty: opts.presencePenalty,
+    reasoningEffort: task === "health-check" || TASK_TIER_MAP[task] === "fast" ? "minimal" : undefined,
+  });
 
   // Check cache for deterministic tasks (uses Redis when available)
   if (CACHEABLE_TASKS.has(task)) {
@@ -151,15 +139,11 @@ export async function callGPT(
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const start = Date.now();
     try {
-      const completion = await client.chat.completions.create({
-        model,
-        messages,
-        temperature,
-        max_tokens: maxTokens,
-        top_p: topP,
-        frequency_penalty: frequencyPenalty,
-        presence_penalty: presencePenalty,
-      });
+      const completion = await client.chat.completions.create(
+        { model, messages, ...sampling } as OpenAI.ChatCompletionCreateParamsNonStreaming,
+        // Single retry layer: this loop retries; the SDK must not retry on top of it
+        { timeout, maxRetries: 0 }
+      );
 
       const text = completion.choices[0]?.message?.content?.trim() ?? "";
       const latencyMs = Date.now() - start;
@@ -282,7 +266,9 @@ export async function getAICacheStats(): Promise<{ size: number; maxSize: number
 
 export async function checkAIHealth(): Promise<AIHealthStatus> {
   const start = Date.now();
-  const model = DEFAULT_MODEL;
+  const ai = await getAIClient();
+  const provider = ai?.config.name ?? "none";
+  const model = ai ? ai.config.models.fast : "none";
 
   try {
     const result = await callGPT("Say OK", {
@@ -297,7 +283,7 @@ export async function checkAIHealth(): Promise<AIHealthStatus> {
     if (result) {
       return {
         ok: true,
-        provider: "openai",
+        provider,
         model,
         latencyMs,
         quotaOk: true,
@@ -307,7 +293,7 @@ export async function checkAIHealth(): Promise<AIHealthStatus> {
 
     return {
       ok: false,
-      provider: "openai",
+      provider,
       model,
       latencyMs,
       error: "No response from model",
@@ -317,7 +303,7 @@ export async function checkAIHealth(): Promise<AIHealthStatus> {
   } catch (error) {
     return {
       ok: false,
-      provider: "openai",
+      provider,
       model,
       latencyMs: Date.now() - start,
       error: error instanceof Error ? error.message : "Unknown error",
@@ -352,17 +338,20 @@ export async function callGPTStream(
   opts: GPTCallOptions = {},
   callbacks: StreamCallbacks
 ): Promise<{ model: string; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } } | null> {
-  const client = await getClient();
-  if (!client) {
-    callbacks.onError?.(new Error("OpenAI client not available"));
+  const ai = await getAIClient();
+  if (!ai) {
+    callbacks.onError?.(new Error("AI provider not configured"));
     return null;
   }
+  const { client, config } = ai;
 
   const task = opts.task ?? "";
-  const model = opts.model ?? TASK_MODEL_MAP[task] ?? DEFAULT_MODEL;
-  const temperature = opts.temperature ?? 0.7;
-  const maxTokens = opts.maxTokens ?? 2000;
-  const topP = opts.topP ?? 0.9;
+  const model = pickModel(config, TASK_TIER_MAP[task] ?? "default", opts.model);
+  const sampling = samplingParams(config, {
+    maxTokens: opts.maxTokens ?? 2000,
+    temperature: opts.temperature ?? 0.7,
+    topP: opts.topP,
+  });
 
   const messages: OpenAI.ChatCompletionMessageParam[] = [];
   if (opts.systemMessage) {
@@ -371,14 +360,9 @@ export async function callGPTStream(
   messages.push({ role: "user", content: prompt });
 
   try {
-    const stream = await client.chat.completions.create({
-      model,
-      messages,
-      temperature,
-      max_tokens: maxTokens,
-      top_p: topP,
-      stream: true,
-    });
+    const stream = await client.chat.completions.create(
+      { model, messages, ...sampling, stream: true } as OpenAI.ChatCompletionCreateParamsStreaming
+    );
 
     let fullText = "";
     let totalCompletionTokens = 0;

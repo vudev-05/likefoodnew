@@ -6,6 +6,7 @@
 
 import prisma from "@/lib/prisma";
 import Link from "next/link";
+import { cookies } from "next/headers";
 
 interface RelatedPostsProps {
   currentSlug?: string;
@@ -18,6 +19,7 @@ export default async function RelatedPosts({
   category,
   maxPosts = 4,
 }: RelatedPostsProps) {
+  const isEn = (await cookies()).get("language")?.value === "en";
   try {
     const posts = await prisma.post.findMany({
       where: {
@@ -30,9 +32,12 @@ export default async function RelatedPosts({
       select: {
         id: true,
         title: true,
+        titleEn: true,
         slug: true,
         summary: true,
+        summaryEn: true,
         category: true,
+        categoryEn: true,
         image: true,
         publishedAt: true,
       },
@@ -40,32 +45,55 @@ export default async function RelatedPosts({
 
     if (posts.length === 0) return null;
 
+    const localized = posts.map((post) => ({
+      ...post,
+      title: (isEn && post.titleEn) || post.title,
+      summary: (isEn && post.summaryEn) || post.summary,
+      category: (isEn && post.categoryEn) || post.category,
+    }));
+
     return (
-      <section className="related-posts" aria-label="Bài viết liên quan">
-        <h2 className="related-posts__title">📚 Bài Viết Liên Quan</h2>
-        <div className="related-posts__grid">
-          {posts.map((post) => (
+      <section className="mt-6 md:mt-8" aria-label={isEn ? "Related articles" : "Bài viết liên quan"}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800">
+            {isEn ? "Related Articles" : "Bài Viết Liên Quan"}
+          </h2>
+          <Link
+            href="/posts"
+            className="px-3.5 py-2 text-sm font-semibold bg-white border border-slate-200 rounded-xl hover:border-emerald-200 hover:text-emerald-700 transition-colors"
+          >
+            {isEn ? "View all" : "Xem tất cả"}
+          </Link>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {localized.map((post) => (
             <Link
               key={post.id}
               href={`/posts/${post.slug}`}
-              className="related-posts__card"
+              className="group flex flex-col bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden hover:shadow-md hover:border-emerald-200 transition-all"
               title={post.title}
             >
               {post.image && (
                 <img
                   src={post.image}
                   alt={post.title}
-                  className="related-posts__image"
+                  className="w-full aspect-[16/10] object-cover bg-slate-100"
                   loading="lazy"
                   width={300}
                   height={200}
                 />
               )}
-              <div className="related-posts__content">
-                <span className="related-posts__category">{post.category}</span>
-                <h3 className="related-posts__name">{post.title}</h3>
+              <div className="p-4">
+                {post.category && (
+                  <span className="inline-block text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full mb-2">
+                    {post.category}
+                  </span>
+                )}
+                <h3 className="text-sm md:text-base font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
+                  {post.title}
+                </h3>
                 {post.summary && (
-                  <p className="related-posts__summary">
+                  <p className="mt-1 text-sm text-slate-500 leading-relaxed line-clamp-2">
                     {post.summary.length > 100
                       ? post.summary.slice(0, 100) + "..."
                       : post.summary}
@@ -75,76 +103,6 @@ export default async function RelatedPosts({
             </Link>
           ))}
         </div>
-        <style>{`
-          .related-posts {
-            margin-top: 3rem;
-            padding: 2rem 0;
-            border-top: 1px solid #e5e7eb;
-          }
-          .related-posts__title {
-            font-size: 1.5rem;
-            font-weight: 700;
-            margin-bottom: 1.5rem;
-            color: #1f2937;
-          }
-          .related-posts__grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-            gap: 1.5rem;
-          }
-          .related-posts__card {
-            border-radius: 12px;
-            overflow: hidden;
-            text-decoration: none;
-            color: inherit;
-            transition: transform 0.2s, box-shadow 0.2s;
-            background: #fff;
-            border: 1px solid #e5e7eb;
-          }
-          .related-posts__card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.1);
-          }
-          .related-posts__image {
-            width: 100%;
-            height: 160px;
-            object-fit: cover;
-          }
-          .related-posts__content {
-            padding: 1rem;
-          }
-          .related-posts__category {
-            display: inline-block;
-            font-size: 0.75rem;
-            font-weight: 600;
-            color: #ed712e;
-            background: #fff7ed;
-            padding: 2px 8px;
-            border-radius: 4px;
-            margin-bottom: 0.5rem;
-          }
-          .related-posts__name {
-            font-size: 1rem;
-            font-weight: 600;
-            line-height: 1.4;
-            margin: 0 0 0.5rem;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-          }
-          .related-posts__summary {
-            font-size: 0.85rem;
-            color: #6b7280;
-            margin: 0;
-            line-height: 1.5;
-          }
-          @media (max-width: 640px) {
-            .related-posts__grid {
-              grid-template-columns: 1fr;
-            }
-          }
-        `}</style>
       </section>
     );
   } catch {

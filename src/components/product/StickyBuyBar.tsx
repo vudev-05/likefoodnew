@@ -5,12 +5,15 @@
  * Copyright (c) 2026 LIKEFOOD Team
  * Licensed under the MIT License
  * https://github.com/tranquocvu-3011/likefood
+ *
+ * Mobile/tablet buy bar. Appears once the main purchase buttons scroll out of view
+ * and sits above the mobile bottom navigation while visible.
  */
 
 import { useState, useEffect } from "react";
 import { ShoppingCart, Zap } from "lucide-react";
 
-import PriceDisplay from "@/components/ui/price-display";
+import { formatPrice } from "@/lib/currency";
 
 interface StickyBuyBarProps {
     productName: string;
@@ -21,6 +24,8 @@ interface StickyBuyBarProps {
     onAddToCart: () => void;
     onBuyNow: () => void;
     t: (key: string) => string;
+    /** id of the element whose visibility hides the bar (the main CTA row). */
+    watchElementId?: string;
 }
 
 export default function StickyBuyBar({
@@ -32,62 +37,71 @@ export default function StickyBuyBar({
     onAddToCart,
     onBuyNow,
     t,
+    watchElementId,
 }: StickyBuyBarProps) {
     const [isVisible, setIsVisible] = useState(false);
 
     useEffect(() => {
-        const handleScroll = () => {
-            // Show after scrolling past 500px
-            setIsVisible(window.scrollY > 500);
+        const update = () => {
+            const target = watchElementId ? document.getElementById(watchElementId) : null;
+            // Show once the main CTA has scrolled above the viewport (fallback: after 500px).
+            setIsVisible(target ? target.getBoundingClientRect().bottom < 0 : window.scrollY > 500);
         };
+        update();
+        window.addEventListener("scroll", update, { passive: true });
+        window.addEventListener("resize", update);
+        return () => {
+            window.removeEventListener("scroll", update);
+            window.removeEventListener("resize", update);
+        };
+    }, [watchElementId]);
 
-        window.addEventListener("scroll", handleScroll, { passive: true });
-        return () => window.removeEventListener("scroll", handleScroll);
-    }, []);
+    const showCompare = originalPrice != null && originalPrice > price;
 
     return (
-        isVisible && (
-            <div className="fixed bottom-0 left-0 right-0 z-50 lg:hidden transform transition-transform duration-500 ease-out">
-                <div className="bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.15)] px-4 py-3 safe-area-bottom">
-                    <div className="flex items-center gap-3">
-                        {/* Price Info */}
-                        <div className="flex-1 min-w-0">
-                            <p className="text-[10px] text-slate-400 truncate font-bold uppercase tracking-wider mb-0.5">{productName}</p>
-                            <PriceDisplay
-                                currentPrice={price}
-                                originalPrice={originalPrice && originalPrice > price ? originalPrice : undefined}
-                                size="lg"
-                                showDiscountBadge={false}
-                            />
-                        </div>
-
-                        {/* Actions */}
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={onAddToCart}
-                                disabled={!inStock || isAddingToCart}
-                                className="flex items-center justify-center w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 disabled:opacity-40 transition-all shadow-sm active:scale-95"
-                                aria-label={t("shop.addToCart")}
-                            >
-                                {isAddingToCart ? (
-                                    <div className="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-                                ) : (
-                                    <ShoppingCart className="w-5 h-5" />
-                                )}
-                            </button>
-                            
-                            <button
-                                onClick={onBuyNow}
-                                disabled={!inStock}
-                                className="flex items-center gap-2 h-12 px-6 rounded-2xl bg-gradient-to-r from-slate-900 to-black text-white font-black text-[13px] uppercase tracking-widest disabled:opacity-40 shadow-xl shadow-slate-900/20 active:scale-95"
-                            >
-                                <Zap className="w-4 h-4 fill-amber-400 text-amber-400" />
-                                {t("shop.buyNow")}
-                            </button>
-                        </div>
+        <div
+            aria-hidden={!isVisible}
+            className={`fixed inset-x-0 bottom-0 z-[60] lg:hidden transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                isVisible ? "translate-y-0" : "pointer-events-none translate-y-full"
+            }`}
+        >
+            <div className="border-t border-slate-200 bg-white/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_30px_-12px_rgba(15,23,42,0.25)] backdrop-blur-sm">
+                <div className="mx-auto flex max-w-3xl items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs text-slate-500">{productName}</p>
+                        <p className="flex items-baseline gap-2">
+                            <span className="text-lg font-extrabold text-rose-600">{formatPrice(price)}</span>
+                            {showCompare && (
+                                <span className="text-xs text-slate-400 line-through">{formatPrice(originalPrice!)}</span>
+                            )}
+                        </p>
                     </div>
+                    <button
+                        type="button"
+                        onClick={onAddToCart}
+                        disabled={!inStock || isAddingToCart}
+                        tabIndex={isVisible ? 0 : -1}
+                        className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-40"
+                        aria-label={t("shop.addToCart")}
+                    >
+                        {isAddingToCart ? (
+                            <span className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+                        ) : (
+                            <ShoppingCart className="h-5 w-5" />
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onBuyNow}
+                        disabled={!inStock}
+                        tabIndex={isVisible ? 0 : -1}
+                        className="flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white shadow-sm transition active:scale-[0.98] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-40"
+                    >
+                        <Zap className="h-4 w-4 fill-amber-300 text-amber-300" aria-hidden />
+                        {t("shop.buyNow")}
+                    </button>
                 </div>
             </div>
-        )
+        </div>
     );
 }

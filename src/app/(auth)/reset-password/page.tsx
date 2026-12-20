@@ -11,7 +11,7 @@ import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
     Lock, Loader2, ArrowRight, CheckCircle2, AlertCircle,
-    ChefHat, ShieldCheck, Zap, Star, Eye, EyeOff
+    ChefHat, Eye, EyeOff
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
@@ -76,93 +76,31 @@ function ResetPasswordContent() {
     };
 
     return (
-        <div className="flex min-h-screen bg-white">
-            {/* Left Side: Branding & Marketing */}
-            <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-emerald-50">
-                <div className="absolute inset-0 z-0">
-                    <div className="absolute top-[-10%] right-[-10%] w-[80%] h-[80%] bg-emerald-100 rounded-full blur-[120px]" />
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[60%] h-[60%] bg-blue-50 rounded-full blur-[100px]" />
-                </div>
-
-                <div className="relative z-10 w-full flex flex-col justify-between p-16 xl:p-24">
-                    <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
-                        <Link href="/" className="inline-flex items-center gap-3 group">
-                            <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-200 group-hover:scale-110 transition-transform duration-300">
-                                <ChefHat className="w-7 h-7 text-white" />
-                            </div>
-                            <span className="text-2xl font-black text-emerald-900 tracking-tighter uppercase font-display">LIKE<span className="text-emerald-500 not-italic">FOOD</span></span>
-                        </Link>
-                    </motion.div>
-
-                    <div className="max-w-xl">
-                        <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="space-y-6">
-                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-widest">
-                                <ShieldCheck className="w-3 h-3 fill-emerald-500" /> {t("auth.maxSecurity")}
-                            </div>
-                            <h2 className="text-5xl xl:text-6xl font-black text-slate-900 leading-[1.1] tracking-tighter uppercase">
-                                {t("auth.setupNew")} <br />
-                                <span className="text-emerald-500">{t("auth.newPassword")}</span>
-                            </h2>
-                            <p className="text-slate-500 font-medium text-lg leading-relaxed max-w-md">{t("auth.setupNewDesc")}</p>
-                        </motion.div>
-
-                        <div className="mt-16 grid grid-cols-2 gap-8">
-                            {[
-                                { icon: Lock, title: t("auth.security256"), desc: t("auth.dataSecure") },
-                                { icon: Zap, title: t("auth.instantUpdate"), desc: t("auth.loginAfterChange") },
-                                { icon: Star, title: t("auth.recommended"), desc: t("auth.useSpecialChars") },
-                                { icon: ChefHat, title: t("auth.continueNow"), desc: t("auth.backToShopFast") }
-                            ].map((item, index) => (
-                                <motion.div
-                                    key={index}
-                                    initial={{ opacity: 0, y: 20 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.3 + index * 0.1 }}
-                                    className="space-y-3"
-                                >
-                                    <div className="w-10 h-10 rounded-2xl bg-white flex items-center justify-center shadow-sm border border-emerald-100">
-                                        <item.icon className="w-5 h-5 text-emerald-500" />
-                                    </div>
-                                    <h4 className="text-slate-900 font-extrabold text-xs uppercase tracking-widest">{item.title}</h4>
-                                    <p className="text-slate-400 text-[11px] leading-relaxed font-medium">{item.desc}</p>
-                                </motion.div>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                        <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">
-                            {tr("Chuẩn bảo mật LIKEFOOD Security", "auth.likefoodSecurity")}
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Right Side: Form */}
-            <div className="w-full lg:w-1/2 flex flex-col items-center justify-center bg-white p-8 sm:p-12 lg:p-20 relative shadow-[-20px_0_40px_rgba(0,0,0,0.02)] z-10">
-                <div className="w-full max-w-[440px]">
+        <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:py-14">
+            <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 md:p-6 shadow-sm">
+                <div className="w-full">
                     {!isSuccess ? (
                         <>
-                            <div className="text-center lg:text-left mb-10">
-                                <Link href="/" className="lg:hidden inline-flex items-center gap-2 mb-8">
-                                    <div className="w-10 h-10 rounded-2xl bg-emerald-600 flex items-center justify-center text-white">
+                            <div className="text-center mb-6">
+                                <Link href="/" className="inline-flex items-center gap-2 mb-6">
+                                    <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white">
                                         <ChefHat className="w-6 h-6" />
                                     </div>
-                                    <span className="text-xl font-bold tracking-tighter">LIKE<span className="text-emerald-500">FOOD</span></span>
+                                    <span className="text-xl font-extrabold tracking-tight text-slate-900">LIKE<span className="text-emerald-600">FOOD</span></span>
                                 </Link>
-                                <h1 className="text-4xl font-black text-slate-900 uppercase tracking-tight mb-3">{t("auth.setPasswordTitle")}</h1>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-3">{t("auth.setPasswordTitle")}</h1>
                                 <p className="text-slate-400 font-medium text-sm">{t("auth.enterNewPassDesc")}</p>
                             </div>
 
                             <form onSubmit={handleSubmit} className="space-y-6">
                                 {error && (
-                                    <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-4 bg-red-50 border border-red-100 text-red-600 rounded-2xl text-[11px] font-bold flex items-center gap-3">
+                                    <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-3 bg-red-50 border border-red-100 text-red-600 rounded-xl text-xs font-semibold flex items-center gap-3">
                                         <AlertCircle className="w-4 h-4 shrink-0" /> {error}
                                     </motion.div>
                                 )}
 
                                 {!token && (
-                                    <div className="p-4 bg-orange-50 border border-orange-100 text-orange-600 rounded-2xl text-[11px] font-bold flex items-center gap-3">
+                                    <div className="p-4 bg-orange-50 border border-orange-100 text-orange-600 rounded-2xl text-xs font-semibold flex items-center gap-3">
                                         <AlertCircle className="w-4 h-4 shrink-0" />
                                         {t("auth.missingTokenMsg")}
                                     </div>
@@ -183,7 +121,7 @@ function ResetPasswordContent() {
                                                 if (/[^A-Za-z0-9]/.test(val)) score++;
                                                 setPasswordStrength(score);
                                             }}
-                                            className="w-full pl-12 pr-12 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                            className="w-full pl-12 pr-12 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                             placeholder={t("auth.newPasswordPlaceholder")}
                                         />
                                         <button
@@ -200,7 +138,7 @@ function ResetPasswordContent() {
                                         <input
                                             type={showPassword ? "text" : "password"} required disabled={!token} value={confirmPassword}
                                             onChange={(e) => setConfirmPassword(e.target.value)}
-                                            className="w-full pl-12 pr-12 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                            className="w-full pl-12 pr-12 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                             placeholder={t("auth.confirmNewPasswordPlaceholder")}
                                         />
                                     </div>
@@ -225,7 +163,7 @@ function ResetPasswordContent() {
                                                     />
                                                 ))}
                                             </div>
-                                            <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest">
+                                            <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider">
                                                 <span className={twMerge(
                                                     passwordStrength <= 1 ? "text-red-500" : passwordStrength <= 3 ? "text-amber-500" : "text-emerald-600"
                                                 )}>
@@ -237,35 +175,35 @@ function ResetPasswordContent() {
                                     )}
                                 </div>
 
-                                <Button disabled={isLoading || !token} type="submit" className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-emerald-600 text-white font-extrabold uppercase tracking-widest transition-all mt-2 shadow-lg shadow-slate-200">
+                                <Button disabled={isLoading || !token} type="submit" className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all mt-2 shadow-sm shadow-slate-200 text-sm">
                                     {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span className="flex items-center gap-2">{t("auth.updatePasswordBtn")} <ArrowRight className="w-4 h-4" /></span>}
                                 </Button>
 
                                 <div className="text-center">
-                                    <Link href="/login" className="text-xs font-black uppercase tracking-widest text-slate-400 hover:text-emerald-500 transition-colors">
+                                    <Link href="/login" className="text-xs font-extrabold uppercase tracking-wider text-slate-400 hover:text-emerald-500 transition-colors">
                                         {t("auth.cancelAndBack")}
                                     </Link>
                                 </div>
                             </form>
                         </>
                     ) : (
-                        <div className="text-center space-y-8 py-10">
+                        <div className="text-center space-y-5 py-6">
                             <div className="flex justify-center">
-                                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-24 h-24 rounded-full bg-emerald-50 flex items-center justify-center border border-emerald-100 shadow-sm shadow-emerald-50">
-                                    <CheckCircle2 className="w-12 h-12 text-emerald-500" />
+                                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center border border-emerald-100 shadow-sm shadow-emerald-50">
+                                    <CheckCircle2 className="w-8 h-8 text-emerald-500" />
                                 </motion.div>
                             </div>
                             <div className="space-y-3">
-                                <h1 className="text-3xl font-black uppercase text-slate-900 tracking-tight">{t("auth.successTitle")}</h1>
-                                <p className="text-slate-500 font-medium text-lg leading-relaxed">{t("auth.passwordUpdatedDesc")}</p>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{t("auth.successTitle")}</h1>
+                                <p className="text-slate-500 font-medium text-sm leading-relaxed">{t("auth.passwordUpdatedDesc")}</p>
                             </div>
                             <Link href="/login" className="block">
-                                <Button className="w-full h-14 rounded-2xl bg-slate-900 text-white font-extrabold uppercase tracking-widest hover:bg-emerald-600 transition-all shadow-lg shadow-slate-200">{t("auth.loginNowBtn")}</Button>
+                                <Button className="w-full h-11 rounded-xl bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-all shadow-sm shadow-slate-200 text-sm">{t("auth.loginNowBtn")}</Button>
                             </Link>
                         </div>
                     )}
 
-                    <div className="mt-16 pt-8 border-t border-slate-50 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                    <div className="mt-6 pt-5 border-t border-slate-50 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-300">
                         <span>&copy; 2026 LIKEFOOD</span>
                         <div className="flex gap-4">
                             <Link href="/policies/terms" className="hover:text-emerald-500 transition-colors">{t("auth.footerTerms")}</Link>

@@ -4,11 +4,12 @@
  * Copyright (c) 2026 LIKEFOOD Team
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { applyRateLimit, aiMiscRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
 import {
   generateProductContent,
   generateSEOContent,
@@ -19,12 +20,12 @@ import { callGPT } from "@/lib/ai/ai-provider";
 export async function POST(req: NextRequest) {
   // Admin only
   const session = await getServerSession(authOptions);
-  if (!session?.user || session.user.role !== "ADMIN") {
+  if (!session?.user || !isAdminRole(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const identifier = getRateLimitIdentifier(req);
-  const rl = await applyRateLimit(identifier, apiRateLimit, { windowMs: 60 * 1000, maxRequests: 15 });
+  const rl = await applyRateLimit(`content:${identifier}`, aiMiscRateLimit, { windowMs: 60 * 1000, maxRequests: 15 });
   if (!rl.success) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }

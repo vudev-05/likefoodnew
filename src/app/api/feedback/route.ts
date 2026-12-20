@@ -5,11 +5,13 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 type FeedbackType = 
   | "chatbot"
@@ -28,13 +30,14 @@ interface FeedbackBody {
 }
 
 export async function POST(req: NextRequest) {
+  const lang = getRequestLanguage(req);
   try {
     const body: FeedbackBody = await req.json();
     const { type, userId, sessionId, rating, comment, metadata } = body;
 
     if (!type) {
       return NextResponse.json(
-        { error: "Missing required field: type" },
+        { error: tr(lang, "Thiếu trường bắt buộc: type", "Missing required field: type") },
         { status: 400 }
       );
     }
@@ -64,7 +67,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     logger.error("Error submitting feedback", error as Error, { context: "feedback-api" });
     return NextResponse.json(
-      { error: "Failed to submit feedback" },
+      { error: tr(lang, "Gửi góp ý thất bại", "Failed to submit feedback") },
       { status: 500 }
     );
   }
@@ -72,7 +75,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user || (session.user.role !== "ADMIN")) {
+  if (!session?.user || (!isAdminRole(session.user.role))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

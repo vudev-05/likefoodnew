@@ -10,6 +10,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import Link from "next/link";
 import { Package, Heart, Ticket, Settings, LogOut, Crown, ChevronRight, Loader2, Sparkles, UserPlus } from "lucide-react";
 import { signOut } from "next-auth/react";
@@ -17,6 +18,7 @@ import { logger } from "@/lib/logger";
 import Image from "next/image";
 import DailyCheckIn from "@/components/shared/DailyCheckIn";
 import { useLanguage } from "@/lib/i18n/context";
+import { isAdminRole } from "@/lib/roles";
 
 interface UserDropdownProps {
     isOpen: boolean;
@@ -37,7 +39,7 @@ interface UserStats {
 
 export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProps) {
     const { t } = useLanguage();
-    const isAdminUser = user.role === "ADMIN" || user.role === "ADMIN";
+    const isAdminUser = isAdminRole(user.role);
     const [stats, setStats] = useState<UserStats | null>(null);
     const [isLoadingStats, setIsLoadingStats] = useState(false);
     const [isCheckInOpen, setIsCheckInOpen] = useState(false);
@@ -102,8 +104,8 @@ export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProp
                         initial={{ opacity: 0, y: 10, scale: 0.95 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                        transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                        className="absolute top-[calc(100%+8px)] right-0 xl:-right-6 w-[260px] bg-white/95 backdrop-blur-3xl border border-slate-100 rounded-[2rem] shadow-[0_15px_60px_rgba(0,0,0,0.15)] z-[999] overflow-hidden"
+                        transition={{ duration: 0.15, ease: EASE_OUT }}
+                        className="absolute top-[calc(100%+8px)] right-0 xl:-right-6 w-[260px] bg-white border border-slate-100 rounded-2xl shadow-[0_15px_60px_rgba(0,0,0,0.15)] z-[999] overflow-hidden"
                     >
                         {/* User Header */}
                         <div className="p-3 bg-gradient-to-r from-emerald-50 to-cyan-50 border-b border-slate-100">
@@ -125,9 +127,9 @@ export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProp
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-1.5">
-                                        <h4 className="text-[12px] font-black text-slate-900 truncate">{user.name || t("navbar.customer")}</h4>
+                                        <h4 className="text-[12px] font-extrabold text-slate-900 truncate">{user.name || t("navbar.customer")}</h4>
                                         {isAdminUser && (
-                                            <span className="px-2 py-0.5 bg-amber-100 text-amber-600 text-[8px] font-black rounded-full flex items-center gap-1">
+                                            <span className="px-2 py-0.5 bg-amber-100 text-amber-600 text-[8px] font-extrabold rounded-full flex items-center gap-1">
                                                 <Crown className="w-2.5 h-2.5" />
                                                 ADMIN
                                             </span>
@@ -146,16 +148,16 @@ export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProp
                                 ) : (
                                     <>
                                         <div className="flex-1 p-1.5 bg-white rounded-xl text-center border border-slate-100/50">
-                                            <div className="text-[12px] font-black text-primary">{stats?.orders ?? 0}</div>
-                                            <div className="text-[8px] font-bold text-slate-400 uppercase tracking-tighter sm:tracking-normal">{t("navbar.statsOrders")}</div>
+                                            <div className="text-[12px] font-extrabold text-primary">{stats?.orders ?? 0}</div>
+                                            <div className="text-[8px] font-bold text-slate-400 uppercase tracking-tight sm:tracking-normal">{t("navbar.statsOrders")}</div>
                                         </div>
                                         <div className="flex-1 p-1.5 bg-white rounded-xl text-center border border-slate-100/50">
-                                            <div className="text-[12px] font-black text-primary">{stats?.wishlist ?? 0}</div>
-                                            <div className="text-[8px] font-bold text-slate-400 uppercase tracking-tighter sm:tracking-normal">{t("navbar.statsWishlist")}</div>
+                                            <div className="text-[12px] font-extrabold text-primary">{stats?.wishlist ?? 0}</div>
+                                            <div className="text-[8px] font-bold text-slate-400 uppercase tracking-tight sm:tracking-normal">{t("navbar.statsWishlist")}</div>
                                         </div>
                                         <div className="flex-1 p-1.5 bg-white rounded-xl text-center border border-slate-100/50">
-                                            <div className="text-[12px] font-black text-primary">{stats?.vouchers ?? 0}</div>
-                                            <div className="text-[8px] font-bold text-slate-400 uppercase tracking-tighter sm:tracking-normal">{t("navbar.statsVouchers")}</div>
+                                            <div className="text-[12px] font-extrabold text-primary">{stats?.vouchers ?? 0}</div>
+                                            <div className="text-[8px] font-bold text-slate-400 uppercase tracking-tight sm:tracking-normal">{t("navbar.statsVouchers")}</div>
                                         </div>
                                     </>
                                 )}
@@ -175,7 +177,7 @@ export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProp
                                         <div className="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center shadow-sm">
                                             <Crown className="w-3.5 h-3.5 text-white" />
                                         </div>
-                                        <span className="text-[11px] font-black text-emerald-700 uppercase tracking-wider">{t("navbar.adminPortal")}</span>
+                                        <span className="text-[11px] font-extrabold text-emerald-700 uppercase tracking-wider">{t("navbar.adminPortal")}</span>
                                     </div>
                                     <ChevronRight className="w-3.5 h-3.5 text-emerald-400 group-hover:translate-x-1 transition-transform" />
                                 </Link>
@@ -192,7 +194,7 @@ export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProp
                                         </div>
                                         <div className="flex items-center gap-1.5">
                                             {item.badge && (
-                                                <span className={`px-1.5 py-0.5 ${item.label.includes('Điểm danh') ? 'bg-amber-100 text-amber-600' : 'bg-primary/10 text-primary'} text-[8px] font-black rounded-full`}>
+                                                <span className={`px-1.5 py-0.5 ${item.label.includes('Điểm danh') ? 'bg-amber-100 text-amber-600' : 'bg-primary/10 text-primary'} text-[8px] font-extrabold rounded-full`}>
                                                     {item.badge}
                                                 </span>
                                             )}
@@ -239,7 +241,7 @@ export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProp
                                 className="w-full flex items-center justify-center gap-1.5 p-2.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 transition-all"
                             >
                                 <LogOut className="w-3.5 h-3.5" />
-                                <span className="text-[10px] font-black uppercase tracking-wider">{t("navbar.logout")}</span>
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider">{t("navbar.logout")}</span>
                             </button>
                         </div>
                     </motion.div>
@@ -260,10 +262,10 @@ export default function UserDropdown({ isOpen, onClose, user }: UserDropdownProp
                                 onClick={() => setIsCheckInOpen(false)}
                             />
                             <motion.div
-                                initial={{ opacity: 0, scale: 0.85, y: 30 }}
+                                initial={{ opacity: 0, scale: 0.96, y: 12 }}
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.85, y: 30 }}
-                                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                                exit={{ opacity: 0, scale: 0.96, y: 12 }}
+                                transition={{ duration: 0.35, ease: EASE_OUT }}
                                 className="relative w-full max-w-md z-[10000]"
                             >
                                 <DailyCheckIn onClose={() => setIsCheckInOpen(false)} />

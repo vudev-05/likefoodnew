@@ -8,15 +8,10 @@ export async function generateMetadata(): Promise<Metadata> {
  const isEn = cookieStore.get("language")?.value === "en";
 
  return {
- title: isEn ? "Checkout | LIKEFOOD" : "Thanh toán | LIKEFOOD",
+ title: isEn ? "Checkout" : "Thanh toán",
  description: isEn ? "Complete your order at LIKEFOOD" : "Hoàn tất đơn hàng tại LIKEFOOD",
  alternates: {
  canonical: "/checkout",
- languages: {
- 'vi': '/checkout?lang=vi',
- 'en': '/checkout?lang=en',
- 'x-default': '/checkout',
- },
  },
  robots: {
  index: false,
@@ -28,6 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
  locale: isEn ? "en_US" : "vi_VN",
  alternateLocale: isEn ? "vi_VN" : "en_US",
  url: `${BASE_URL}/checkout`,
+ images: [{ url: `${BASE_URL}/og-image.png`, width: 1200, height: 630, alt: "LIKEFOOD" }],
  },
  };
 }

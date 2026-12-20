@@ -5,34 +5,36 @@
  */
 
 import Link from "next/link";
+import { cookies } from "next/headers";
 
 const SEO_LINKS = [
   // Blog posts — internal linking to content
-  { href: "/posts", label: "📚 Blog Đặc Sản Việt Nam" },
-  { href: "/products", label: "🛒 Tất Cả Sản Phẩm" },
-  { href: "/flash-sale", label: "⚡ Flash Sale Hôm Nay" },
-  { href: "/vouchers", label: "🎟️ Mã Giảm Giá" },
-  { href: "/about", label: "📖 Về LIKEFOOD (Like Food)" },
-  { href: "/faq", label: "❓ Câu Hỏi Thường Gặp" },
-  { href: "/contact", label: "📞 Liên Hệ" },
-  { href: "/policies/shipping", label: "🚚 Chính Sách Giao Hàng" },
-  { href: "/policies/return", label: "🔄 Chính Sách Đổi Trả" },
-  { href: "/likefood-la-gi", label: "🤔 LIKEFOOD Là Gì?" },
+  { href: "/posts", vi: "📚 Blog Đặc Sản Việt Nam", en: "📚 Vietnamese Specialty Blog" },
+  { href: "/products", vi: "🛒 Tất Cả Sản Phẩm", en: "🛒 All Products" },
+  { href: "/flash-sale", vi: "⚡ Flash Sale Hôm Nay", en: "⚡ Today's Flash Sale" },
+  { href: "/vouchers", vi: "🎟️ Mã Giảm Giá", en: "🎟️ Discount Codes" },
+  { href: "/about", vi: "📖 Về LIKEFOOD (Like Food)", en: "📖 About LIKEFOOD (Like Food)" },
+  { href: "/faq", vi: "❓ Câu Hỏi Thường Gặp", en: "❓ FAQ" },
+  { href: "/contact", vi: "📞 Liên Hệ", en: "📞 Contact Us" },
+  { href: "/policies/shipping", vi: "🚚 Chính Sách Giao Hàng", en: "🚚 Shipping Policy" },
+  { href: "/policies/return", vi: "🔄 Chính Sách Đổi Trả", en: "🔄 Return Policy" },
+  { href: "/likefood-la-gi", vi: "🤔 LIKEFOOD Là Gì?", en: "🤔 What Is LIKEFOOD?" },
 ];
 
-export default function InternalLinks() {
+export default async function InternalLinks() {
+  const isEn = (await cookies()).get("language")?.value === "en";
   return (
-    <nav className="internal-links" aria-label="Liên kết nội bộ LIKEFOOD">
-      <h3 className="internal-links__title">🔗 Khám Phá Thêm Tại LIKEFOOD</h3>
+    <nav className="internal-links" aria-label={isEn ? "LIKEFOOD internal links" : "Liên kết nội bộ LIKEFOOD"}>
+      <h3 className="internal-links__title">{isEn ? "🔗 Explore More at LIKEFOOD" : "🔗 Khám Phá Thêm Tại LIKEFOOD"}</h3>
       <div className="internal-links__grid">
         {SEO_LINKS.map((link) => (
           <Link
             key={link.href}
             href={link.href}
             className="internal-links__item"
-            title={link.label}
+            title={isEn ? link.en : link.vi}
           >
-            {link.label}
+            {isEn ? link.en : link.vi}
           </Link>
         ))}
       </div>

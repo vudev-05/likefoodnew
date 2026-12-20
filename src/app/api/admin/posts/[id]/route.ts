@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import prisma from "../../../../../lib/prisma";
 import { getServerSession } from "next-auth";
@@ -13,6 +14,43 @@ import { generateSlug } from "@/lib/utils/slug";
 import { logger } from "@/lib/logger";
 import { Prisma } from "../../../../../generated/client";
 
+
+/** Giới hạn độ dài cột tiếng Anh (VarChar(191) mặc định, Text = 65535, LongText ~ không giới hạn thực tế) */
+const POST_EN_LIMITS = {
+    titleEn: 191,
+    summaryEn: 65535,
+    contentEn: 5_000_000,
+    categoryEn: 191,
+} as const;
+
+type PostEnField = keyof typeof POST_EN_LIMITS;
+
+/**
+ * Chuẩn hoá các trường tiếng Anh (tùy chọn).
+ * - undefined: không gửi → không thay đổi
+ * - null / chuỗi rỗng → null (fallback về tiếng Việt)
+ */
+function parsePostEnFields(body: Record<string, unknown>): { data: Partial<Record<PostEnField, string | null>>; error?: string } {
+    const data: Partial<Record<PostEnField, string | null>> = {};
+    for (const field of Object.keys(POST_EN_LIMITS) as PostEnField[]) {
+        const raw = body[field];
+        if (raw === undefined) continue;
+        if (raw === null) {
+            data[field] = null;
+            continue;
+        }
+        if (typeof raw !== "string") {
+            return { data, error: `${field} must be a string` };
+        }
+        const trimmed = raw.trim();
+        if (trimmed.length > POST_EN_LIMITS[field]) {
+            return { data, error: `${field} must be at most ${POST_EN_LIMITS[field]} characters` };
+        }
+        data[field] = trimmed || null;
+    }
+    return { data };
+}
+
 // GET single post for admin
 export async function GET(
     req: Request,
@@ -20,7 +58,7 @@ export async function GET(
 ) {
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -53,7 +91,7 @@ export async function PUT(
 ) {
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -71,6 +109,11 @@ export async function PUT(
             galleryImages,
         } = body;
 
+        const enParsed = parsePostEnFields(body);
+        if (enParsed.error) {
+            return NextResponse.json({ error: enParsed.error }, { status: 400 });
+        }
+
         const data: Prisma.postUpdateInput = {};
         if (title) {
             data.title = title;
@@ -83,6 +126,10 @@ export async function PUT(
         if (category) data.category = category;
         if (isPublished !== undefined) data.isPublished = isPublished;
         if (publishedAt) data.publishedAt = new Date(publishedAt);
+        if (enParsed.data.titleEn !== undefined) data.titleEn = enParsed.data.titleEn;
+        if (enParsed.data.summaryEn !== undefined) data.summaryEn = enParsed.data.summaryEn;
+        if (enParsed.data.contentEn !== undefined) data.contentEn = enParsed.data.contentEn;
+        if (enParsed.data.categoryEn !== undefined) data.categoryEn = enParsed.data.categoryEn;
 
         const { id } = await params;
 
@@ -123,7 +170,7 @@ export async function DELETE(
 ) {
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

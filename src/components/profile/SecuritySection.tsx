@@ -182,7 +182,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
     };
 
     const strengthLabel = isVietnamese ? ["", "Yếu", "Trung bình", "Tốt", "Mạnh"] : ["", "Weak", "Medium", "Good", "Strong"];
-    const strengthColor = ["", "bg-red-400", "bg-orange-400", "bg-yellow-400", "bg-green-500"];
+    const strengthColor = ["", "bg-red-400", "bg-orange-400", "bg-yellow-400", "bg-emerald-500"];
     const pwStrength = passwordStrength(pwData.newPw);
 
     const handleChangePassword = async (e: React.FormEvent) => {
@@ -303,21 +303,21 @@ export function SecuritySection({ session }: SecuritySectionProps) {
     return (
         <>
             {/* Change Password Card */}
-            <Card className="border-none shadow-lg shadow-slate-200/50 rounded-[2.5rem]">
-                <CardContent className="p-8 md:p-10">
-                    <h2 className="text-2xl font-black uppercase tracking-tighter mb-6 flex items-center gap-3">
+            <Card className="border border-slate-100 shadow-sm rounded-2xl">
+                <CardContent className="p-5 md:p-6">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-6 flex items-center gap-3">
                         <Lock className="w-6 h-6 text-primary" />
                         {profileT('profile.changePassword', isVietnamese ? 'Đổi mật khẩu' : 'Change password')}
                     </h2>
                     <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
                         {pwError && (
-                            <div className="p-3 rounded-2xl bg-red-50 border border-red-100 text-red-600 text-sm font-medium flex items-center gap-2">
+                            <div className="p-3 rounded-xl bg-red-50 border border-red-100 text-red-600 text-sm font-medium flex items-center gap-2">
                                 <AlertTriangle className="w-4 h-4 shrink-0" /> {pwError}
                             </div>
                         )}
                         {/* Current password */}
                         <div className="relative">
-                            <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                            <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                                 {profileT('profile.currentPassword', isVietnamese ? 'Mật khẩu hiện tại' : 'Current password')}
                             </label>
                             <div className="relative">
@@ -325,7 +325,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                     type={showPw.current ? "text" : "password"} required
                                     value={pwData.current}
                                     onChange={e => setPwData(p => ({ ...p, current: e.target.value }))}
-                                    className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-6 pr-12 py-4 outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium"
+                                    className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 pr-12 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium"
                                     placeholder={profileT('profile.enterCurrentPassword', isVietnamese ? 'Nhập mật khẩu hiện tại' : 'Enter current password')}
                                 />
                                 <button type="button" onClick={() => setShowPw(p => ({ ...p, current: !p.current }))}
@@ -336,7 +336,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                         </div>
                         {/* New password */}
                         <div>
-                            <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                            <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                                 {profileT('profile.newPasswordLabel', isVietnamese ? 'Mật khẩu mới' : 'New password')}
                             </label>
                             <div className="relative">
@@ -344,7 +344,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                     type={showPw.new ? "text" : "password"} required
                                     value={pwData.newPw}
                                     onChange={e => setPwData(p => ({ ...p, newPw: e.target.value }))}
-                                    className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-6 pr-12 py-4 outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium"
+                                    className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 pr-12 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-medium"
                                     placeholder={profileT('profile.atLeast8Chars', isVietnamese ? 'Ít nhất 8 ký tự' : 'At least 8 characters')}
                                 />
                                 <button type="button" onClick={() => setShowPw(p => ({ ...p, new: !p.new }))}
@@ -365,7 +365,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                         </div>
                         {/* Confirm password */}
                         <div>
-                            <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                            <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                                 {profileT('profile.confirmPassword', isVietnamese ? 'Xác nhận mật khẩu' : 'Confirm password')}
                             </label>
                             <div className="relative">
@@ -373,7 +373,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                     type={showPw.confirm ? "text" : "password"} required
                                     value={pwData.confirm}
                                     onChange={e => setPwData(p => ({ ...p, confirm: e.target.value }))}
-                                    className={`w-full bg-slate-50 border-none ring-1 rounded-2xl px-6 pr-12 py-4 outline-none focus:ring-2 transition-all font-medium ${pwData.confirm && pwData.newPw !== pwData.confirm ? "ring-red-300 focus:ring-red-200" : "ring-slate-100 focus:ring-primary/20"}`}
+                                    className={`w-full h-10 bg-white border-none ring-1 rounded-xl px-3.5 pr-12 text-sm outline-none focus:ring-2 transition-all font-medium ${pwData.confirm && pwData.newPw !== pwData.confirm ? "ring-red-300 focus:ring-red-200" : "ring-slate-100 focus:ring-primary/20"}`}
                                     placeholder={profileT('profile.reEnterNewPassword', isVietnamese ? 'Nhập lại mật khẩu mới' : 'Re-enter new password')}
                                 />
                                 <button type="button" onClick={() => setShowPw(p => ({ ...p, confirm: !p.confirm }))}
@@ -382,7 +382,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                 </button>
                             </div>
                         </div>
-                        <Button type="submit" disabled={pwLoading} className="h-12 px-8 rounded-full bg-slate-900 hover:bg-emerald-600 text-white font-bold uppercase tracking-widest transition-all">
+                        <Button type="submit" disabled={pwLoading} className="h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all text-sm">
                             {pwLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Save className="w-4 h-4 mr-2" />{profileT('profile.changePassword', isVietnamese ? 'Đổi mật khẩu' : 'Change password')}</>}
                         </Button>
                     </form>
@@ -390,18 +390,18 @@ export function SecuritySection({ session }: SecuritySectionProps) {
             </Card>
 
             {/* 2FA Toggle Card */}
-            <Card className="border-none shadow-lg shadow-slate-200/50 rounded-[2.5rem]">
-                <CardContent className="p-8 md:p-10">
-                    <h2 className="text-2xl font-black uppercase tracking-tighter mb-2 flex items-center gap-3">
+            <Card className="border border-slate-100 shadow-sm rounded-2xl">
+                <CardContent className="p-5 md:p-6">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-2 flex items-center gap-3">
                         <Shield className="w-6 h-6 text-primary" />
                         {profileT('profile.twoFactorAuth', isVietnamese ? 'Xác thực hai lớp (2FA)' : 'Two-factor authentication (2FA)')}
                     </h2>
                     <p className="text-slate-500 font-medium text-sm mb-6">
                         {profileT('profile.twoFactorDescription', isVietnamese ? 'Tăng cường bảo mật bằng mã xác thực mỗi khi đăng nhập.' : 'Improve security with a verification code on login.')}
                     </p>
-                    <div className="flex items-center justify-between p-5 rounded-2xl bg-slate-50 border-2 border-slate-100">
+                    <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-100">
                         <div>
-                            <p className="font-black text-slate-900">
+                            <p className="font-extrabold text-slate-900">
                                 {twoFAEnabled
                                     ? profileT('profile.twoFactorEnabled', isVietnamese ? 'Đã bật 2FA' : '2FA enabled')
                                     : profileT('profile.twoFactorDisabled', isVietnamese ? 'Đã tắt 2FA' : '2FA disabled')}
@@ -414,7 +414,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                         </div>
                         <div className="flex items-center gap-3">
                             {!twoFALoaded && (
-                                <Button onClick={fetchTwoFAStatus} variant="outline" className="rounded-full text-sm font-bold">
+                                <Button onClick={fetchTwoFAStatus} variant="outline" className="rounded-xl text-sm font-bold">
                                     {profileT('profile.loadStatus', isVietnamese ? 'Tải trạng thái' : 'Load status')}
                                 </Button>
                             )}
@@ -436,9 +436,9 @@ export function SecuritySection({ session }: SecuritySectionProps) {
             </Card>
 
             {/* Google Connection Card */}
-            <Card className="border-none shadow-lg shadow-slate-200/50 rounded-[2.5rem]">
-                <CardContent className="p-8 md:p-10">
-                    <h2 className="text-2xl font-black uppercase tracking-tighter mb-2 flex items-center gap-3">
+            <Card className="border border-slate-100 shadow-sm rounded-2xl">
+                <CardContent className="p-5 md:p-6">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-2 flex items-center gap-3">
                         <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
                             <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
@@ -450,9 +450,9 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                     <p className="text-slate-500 font-medium text-sm mb-6">
                         {profileT('profile.googleDescription', isVietnamese ? 'Đăng nhập nhanh hơn bằng Google và đồng bộ dữ liệu.' : 'Sign in faster with Google and sync your data.')}
                     </p>
-                    <div className="flex items-center justify-between p-5 rounded-2xl bg-slate-50 border-2 border-slate-100">
+                    <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-100">
                         <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center">
+                            <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center">
                                 <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" xmlns="http://www.w3.org/2000/svg">
                                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
                                     <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
@@ -461,7 +461,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                 </svg>
                             </div>
                             <div>
-                                <p className="font-black text-slate-900">
+                                <p className="font-extrabold text-slate-900">
                                     {googleConnected
                                         ? profileT('profile.googleConnected', isVietnamese ? 'Đã kết nối' : 'Connected')
                                         : profileT('profile.googleNotConnected', isVietnamese ? 'Chưa kết nối' : 'Not connected')}
@@ -475,7 +475,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                         </div>
                         <div className="flex items-center gap-3">
                             {!googleLoaded && (
-                                <Button onClick={fetchGoogleStatus} variant="outline" className="rounded-full text-sm font-bold">
+                                <Button onClick={fetchGoogleStatus} variant="outline" className="rounded-xl text-sm font-bold">
                                     {profileT('profile.loadStatus', isVietnamese ? 'Tải trạng thái' : 'Load status')}
                                 </Button>
                             )}
@@ -484,7 +484,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                     <button
                                         onClick={handleDisconnectGoogle}
                                         disabled={googleLoading}
-                                        className="flex items-center gap-2 px-4 py-2 rounded-full border-2 border-red-200 text-red-600 font-bold text-sm hover:bg-red-50 transition-all disabled:opacity-50"
+                                        className="flex items-center gap-2 h-9 px-3 rounded-xl border border-red-200 text-red-600 font-bold text-sm hover:bg-red-50 transition-all disabled:opacity-50"
                                     >
                                         {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Unlink className="w-4 h-4" />{profileT('profile.disconnect', isVietnamese ? 'Ngắt kết nối' : 'Disconnect')}</>}
                                     </button>
@@ -492,7 +492,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                     <button
                                         onClick={handleConnectGoogle}
                                         disabled={googleLoading}
-                                        className="flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500 text-white font-bold text-sm hover:bg-blue-600 transition-all disabled:opacity-50"
+                                        className="flex items-center gap-2 h-9 px-3 rounded-xl bg-blue-500 text-white font-bold text-sm hover:bg-blue-600 transition-all disabled:opacity-50"
                                     >
                                         {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Link2 className="w-4 h-4" />{profileT('profile.connect', isVietnamese ? 'Kết nối' : 'Connect')}</>}
                                     </button>
@@ -504,15 +504,15 @@ export function SecuritySection({ session }: SecuritySectionProps) {
             </Card>
 
             {/* Login History Card */}
-            <Card className="border-none shadow-lg shadow-slate-200/50 rounded-[2.5rem]">
-                <CardContent className="p-8 md:p-10">
+            <Card className="border border-slate-100 shadow-sm rounded-2xl">
+                <CardContent className="p-5 md:p-6">
                     <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-2xl font-black uppercase tracking-tighter flex items-center gap-3">
+                        <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 flex items-center gap-3">
                             <Clock className="w-6 h-6 text-primary" />
                             {profileT('profile.loginHistory', isVietnamese ? 'Lịch sử đăng nhập' : 'Login history')}
                         </h2>
                         {!historyLoaded && (
-                            <Button onClick={fetchLoginHistory} variant="outline" className="rounded-full border-slate-200 text-slate-600 font-bold text-sm gap-2">
+                            <Button onClick={fetchLoginHistory} variant="outline" className="rounded-xl border-slate-200 text-slate-600 font-bold text-sm gap-2">
                                 {historyLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Monitor className="w-4 h-4" />{profileT('profile.viewHistory', isVietnamese ? 'Xem lịch sử' : 'View history')}</>}
                             </Button>
                         )}
@@ -524,12 +524,12 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                     ) : (
                         <div className="space-y-3">
                             {loginHistory.map(h => (
-                                <div key={h.id} className={`flex items-center gap-4 p-4 rounded-2xl border-2 ${h.isSuspicious ? "bg-red-50 border-red-100" : "bg-slate-50 border-slate-100"}`}>
-                                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xl ${h.isSuspicious ? "bg-red-100" : "bg-slate-100"}`}>
+                                <div key={h.id} className={`flex items-center gap-4 p-3 rounded-xl border ${h.isSuspicious ? "bg-red-50 border-red-100" : "bg-slate-50 border-slate-100"}`}>
+                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${h.isSuspicious ? "bg-red-100" : "bg-slate-100"}`}>
                                         {h.isSuspicious ? "!" : (isVietnamese ? "Ổn" : "OK")}
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <p className="font-black text-slate-900 text-sm">{formatDevice(h.userAgent)}</p>
+                                        <p className="font-extrabold text-slate-900 text-sm">{formatDevice(h.userAgent)}</p>
                                         <p className="text-xs text-slate-400 font-medium">
                                             {isVietnamese ? "IP" : "IP"}: {h.ipAddress || (isVietnamese ? "Không rõ" : "N/A")} {h.country ? ` - ${h.country}` : ""}
                                         </p>
@@ -538,7 +538,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                         {new Date(h.createdAt).toLocaleString(language === "vi" ? "vi-VN" : "en-US")}
                                     </p>
                                     {h.isSuspicious && (
-                                        <span className="px-2 py-1 bg-red-500 text-white text-[10px] font-black uppercase rounded-full">
+                                        <span className="px-2 py-1 bg-red-500 text-white text-[10px] font-extrabold uppercase rounded-full">
                                             {profileT('profile.suspicious', isVietnamese ? 'Đáng ngờ' : 'Suspicious')}
                                         </span>
                                     )}
@@ -550,9 +550,9 @@ export function SecuritySection({ session }: SecuritySectionProps) {
             </Card>
 
             {/* Danger Zone — Delete Account */}
-            <Card className="border-2 border-red-100 shadow-lg bg-red-50/30 rounded-[2.5rem]">
-                <CardContent className="p-8 md:p-10">
-                    <h2 className="text-2xl font-black uppercase tracking-tighter mb-2 flex items-center gap-3 text-red-700">
+            <Card className="border border-red-100 shadow-sm bg-red-50/30 rounded-2xl">
+                <CardContent className="p-5 md:p-6">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-2 flex items-center gap-3 text-red-700">
                         <AlertTriangle className="w-6 h-6" />
                         {profileT('profile.dangerZone', isVietnamese ? 'Xóa tài khoản' : 'Delete account')}
                     </h2>
@@ -561,7 +561,7 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                     </p>
                     <button
                         onClick={() => setShowDeleteModal(true)}
-                        className="flex items-center gap-2 px-6 py-3 rounded-full border-2 border-red-200 text-red-600 font-bold text-sm hover:bg-red-500 hover:text-white hover:border-red-500 transition-all"
+                        className="flex items-center gap-2 h-10 px-4 rounded-xl border border-red-200 text-red-600 font-bold text-sm hover:bg-red-500 hover:text-white hover:border-red-500 transition-all"
                     >
                         <Trash2 className="w-4 h-4" /> {profileT('profile.deleteAccountPermanently', isVietnamese ? 'Xóa tài khoản vĩnh viễn' : 'Delete account permanently')}
                     </button>
@@ -573,12 +573,12 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                 {showDeleteModal && (
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                         className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-                        <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                            className="bg-white rounded-[2rem] p-10 max-w-sm w-full shadow-2xl">
-                            <div className="w-16 h-16 rounded-2xl bg-red-100 flex items-center justify-center mx-auto mb-6">
+                        <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }}
+                            className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-lg">
+                            <div className="w-12 h-12 rounded-2xl bg-red-100 flex items-center justify-center mx-auto mb-4">
                                 <Trash2 className="w-8 h-8 text-red-500" />
                             </div>
-                            <h3 className="text-xl font-black uppercase text-center text-red-700 mb-2">
+                            <h3 className="text-lg font-extrabold text-center text-red-700 mb-2">
                                 {profileT('profile.deleteAccount', isVietnamese ? 'Xóa tài khoản' : 'Delete account')}
                             </h3>
                             <p className="text-slate-500 text-sm text-center font-medium mb-6">
@@ -586,13 +586,13 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                             </p>
                             <div className="space-y-4">
                                 <div>
-                                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                                         {profileT('profile.enterPasswordToConfirm', isVietnamese ? 'Nhập mật khẩu để xác nhận' : 'Enter password to confirm')}
                                     </label>
                                     <input
                                         type="password" value={deletePassword}
                                         onChange={e => setDeletePassword(e.target.value)}
-                                        className="w-full bg-slate-50 ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-red-200 font-medium text-sm"
+                                        className="w-full h-10 bg-white ring-1 ring-slate-200 rounded-xl px-3.5 outline-none focus:ring-2 focus:ring-red-200 font-medium text-sm"
                                         placeholder={profileT('profile.yourPassword', isVietnamese ? 'Mật khẩu của bạn' : 'Your password')}
                                     />
                                 </div>
@@ -607,12 +607,12 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                     <button
                                         onClick={handleDeleteAccount}
                                         disabled={!deleteConfirmed || !deletePassword || deleteLoading}
-                                        className="flex-1 py-3 rounded-2xl bg-red-500 text-white font-bold text-sm hover:bg-red-600 transition-all disabled:opacity-40"
+                                        className="flex-1 h-10 rounded-xl bg-red-500 text-white font-bold text-sm hover:bg-red-600 transition-all disabled:opacity-40"
                                     >
                                         {deleteLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : profileT('profile.deletePermanently', isVietnamese ? 'Xóa vĩnh viễn' : 'Delete permanently')}
                                     </button>
                                     <button onClick={() => { setShowDeleteModal(false); setDeletePassword(""); setDeleteConfirmed(false); }}
-                                        className="flex-1 py-3 rounded-2xl border-2 border-slate-100 text-slate-500 font-bold text-sm hover:bg-slate-50 transition-all">
+                                        className="flex-1 h-10 rounded-xl border border-slate-200 text-slate-500 font-bold text-sm hover:bg-slate-50 transition-all">
                                         {profileT('profile.cancel', isVietnamese ? 'Hủy' : 'Cancel')}
                                     </button>
                                 </div>
@@ -627,12 +627,12 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                 {show2FAModal && (
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                         className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-                        <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                            className="bg-white rounded-[2rem] p-10 max-w-sm w-full shadow-2xl">
-                            <div className="w-16 h-16 rounded-2xl bg-emerald-100 flex items-center justify-center mx-auto mb-6">
+                        <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }}
+                            className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-lg">
+                            <div className="w-12 h-12 rounded-2xl bg-emerald-100 flex items-center justify-center mx-auto mb-4">
                                 <Shield className="w-8 h-8 text-emerald-600" />
                             </div>
-                            <h3 className="text-xl font-black uppercase text-center text-slate-800 mb-2">
+                            <h3 className="text-lg font-extrabold text-center text-slate-800 mb-2">
                                 {profileT('profile.confirmOTP', isVietnamese ? 'Xác nhận mã OTP' : 'Confirm OTP code')}
                             </h3>
                             <p className="text-slate-500 text-sm text-center font-medium mb-6">
@@ -643,20 +643,20 @@ export function SecuritySection({ session }: SecuritySectionProps) {
                                     type="text" maxLength={6}
                                     value={otp2FA}
                                     onChange={e => setOtp2FA(e.target.value.toUpperCase())}
-                                    className="w-full text-center text-2xl font-black tracking-widest bg-slate-50 ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-emerald-500 uppercase"
+                                    className="w-full text-center text-2xl font-semibold bg-slate-50 ring-1 ring-slate-100 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
                                     placeholder="••••••"
                                 />
                                 <div className="flex gap-3 mt-6">
                                     <button
                                         onClick={handleConfirm2FA}
                                         disabled={otp2FA.length < 6 || otpLoading}
-                                        className="flex-1 py-3 rounded-2xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 transition-all disabled:opacity-40"
+                                        className="flex-1 h-10 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 transition-all disabled:opacity-40"
                                     >
                                         {otpLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : profileT('profile.otpConfirm', isVietnamese ? 'Xác nhận OTP' : 'Confirm OTP')}
                                     </button>
                                     <button onClick={() => { setShow2FAModal(false); setOtp2FA(""); }}
                                         disabled={otpLoading}
-                                        className="flex-1 py-3 rounded-2xl border-2 border-slate-100 text-slate-500 font-bold text-sm hover:bg-slate-50 transition-all">
+                                        className="flex-1 h-10 rounded-xl border border-slate-200 text-slate-500 font-bold text-sm hover:bg-slate-50 transition-all">
                                         {profileT('profile.cancel', isVietnamese ? 'Hủy' : 'Cancel')}
                                     </button>
                                 </div>

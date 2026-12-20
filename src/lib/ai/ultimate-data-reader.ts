@@ -112,7 +112,7 @@ async function getAllProductsDetailed(): Promise<string> {
         const stock = p.inventory <= 0 ? " ❌HẾT HÀNG" : p.inventory < 10 ? ` ⚠️Còn ${p.inventory} SP` : "";
         const rating = p.ratingAvg ? ` ⭐${p.ratingAvg.toFixed(1)}` : "";
         const brand = p.brand?.name ? ` 🏭${p.brand.name}` : "";
-        const link = `(Link: /product/${p.slug})`;
+        const link = `(Link: /products/${p.slug})`;
         
         lines.push(`• ${p.name}${brand} — **$${p.price}**${discount}${sale}${stock}${rating} ${link}`);
         
@@ -450,9 +450,9 @@ async function searchProductsContext(query: string): Promise<string> {
       where: {
         isDeleted: false,
         OR: keywords.flatMap(term => [
-          { name: { contains: term, mode: "insensitive" } },
-          { description: { contains: term, mode: "insensitive" } },
-          { category: { contains: term, mode: "insensitive" } },
+          { name: { contains: term } },
+          { description: { contains: term } },
+          { category: { contains: term } },
         ]),
       },
       include: {
@@ -474,7 +474,7 @@ async function searchProductsContext(query: string): Promise<string> {
       const brand = p.brand?.name ? ` 🏭${p.brand.name}` : "";
       
       lines.push(`\n📦 ${p.name}${brand}`);
-      lines.push(`   🔗 Link: /product/${p.slug}`);
+      lines.push(`   🔗 Link: /products/${p.slug}`);
       lines.push(`   💰 Giá: **$${p.price}**${sale}`);
       lines.push(`   📦 Kho: ${stock}`);
       lines.push(`   ⭐ ${rating}`);
@@ -589,7 +589,7 @@ export async function buildUltimateAIContext(
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📋 HƯỚNG DẪN TRẢ LỜI:
 • LUÔN sử dụng dữ liệu THẬT từ trên. Nếu khách hỏi thông tin không có trong DB, hãy lịch sự thông báo không biết.
-• Khi giới thiệu sản phẩm: nêu tên, giá, và LUÔN chèn link sản phẩm dưới dạng Markdown \`[Tên sản phẩm](/product/slug)\`.
+• Khi giới thiệu sản phẩm: nêu tên, giá, và LUÔN chèn link sản phẩm dưới dạng Markdown \`[Tên sản phẩm](/products/slug)\`.
 • Đọc kỹ Lịch sử Trò chuyện (CONVERSATION HISTORY) để nắm bắt ngữ cảnh, đại từ nhân xưng và luồng hội thoại.
 • TRẢ LỜI NGẮN GỌN, XÚC TÍCH, ẤM ÁP (Tối đa 2-4 câu). Không liệt kê dài dòng trừ khi khách yêu cầu.
 `);

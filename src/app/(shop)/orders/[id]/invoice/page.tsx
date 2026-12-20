@@ -87,7 +87,7 @@ export default function InvoicePage() {
 
  if (sessionStatus === "loading" || isLoading) {
  return (
- <div className="min-h-screen flex items-center justify-center bg-white">
+ <div className="min-h-screen flex items-center justify-center bg-slate-50 print:bg-white">
  <Loader2 className="w-8 h-8 animate-spin text-primary" />
  </div>
  );
@@ -98,21 +98,21 @@ export default function InvoicePage() {
  const isPaid = order.paymentStatus === "PAID" || order.status === "DELIVERED" || order.status === "SHIPPED";
 
  return (
- <div className="min-h-screen bg-white py-10 print:bg-white print:py-0">
+ <div className="min-h-screen bg-slate-50 pt-4 md:pt-6 pb-12 print:bg-white print:py-0">
  <div className="max-w-3xl mx-auto px-4">
 
  {/* Screen-only toolbar */}
  <div className="print:hidden mb-6 flex items-center justify-between">
  <Link
  href={`/orders/${params.id}`}
- className="inline-flex items-center gap-2 text-slate-500 hover:text-primary transition-colors text-sm font-bold"
+ className="inline-flex items-center gap-1.5 text-slate-500 hover:text-emerald-700 transition-colors text-sm font-medium"
  >
  <ArrowLeft className="w-4 h-4" />
  {t("invoice.backToOrder")}
  </Link>
  <button
  onClick={handlePrint}
- className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-black hover:bg-slate-800 transition-colors shadow"
+ className="inline-flex items-center gap-2 h-10 px-4 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary/90 transition-colors shadow-sm"
  >
  <Download className="w-4 h-4" />
  {t("invoice.printPdf")}
@@ -120,33 +120,33 @@ export default function InvoicePage() {
  </div>
 
  {/* Invoice Card */}
- <div className="bg-white shadow-2xl print:shadow-none relative overflow-hidden" style={{ borderRadius: "1rem" }}>
+ <div className="bg-white border border-slate-100 rounded-2xl shadow-sm print:shadow-none print:border-0 relative overflow-hidden">
 
  {/* PAID stamp */}
  {isPaid && (
  <div className="absolute top-8 right-8 rotate-[-15deg] z-10 print:block">
  <div className="border-4 border-emerald-500 rounded-lg px-4 py-1.5">
- <span className="text-2xl font-black tracking-widest text-emerald-500 uppercase opacity-80">PAID</span>
+ <span className="text-2xl font-extrabold tracking-wider text-emerald-500 uppercase opacity-80">PAID</span>
  </div>
  </div>
  )}
 
  {/* Top accent bar */}
- <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600" />
+ <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-emerald-500 to-emerald-600" />
 
  {/* Invoice Header */}
  <div className="px-8 pt-7 pb-6 border-b border-slate-100">
  <div className="flex justify-between items-start">
  <div>
  <div className="flex items-baseline gap-2 mb-1">
- <h1 className="text-3xl font-black uppercase tracking-tighter text-slate-900">LIKE</h1>
- <h1 className="text-3xl font-black uppercase tracking-tighter text-emerald-600">FOOD</h1>
+ <h1 className="text-3xl font-extrabold uppercase tracking-tighter text-slate-900">LIKE</h1>
+ <h1 className="text-3xl font-extrabold uppercase tracking-tighter text-emerald-600">FOOD</h1>
  </div>
- <p className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em]">{t("invoice.tagline")}</p>
+ <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{t("invoice.tagline")}</p>
  </div>
  <div className="text-right">
- <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400 mb-1">{t("invoice.invoiceLabel")}</p>
- <p className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+ <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">{t("invoice.invoiceLabel")}</p>
+ <p className="text-2xl font-extrabold text-slate-900 font-mono tracking-tight">
  #{String(order.id).toUpperCase()}
  </p>
  <p className="text-xs text-slate-400 mt-1.5 font-medium">
@@ -166,12 +166,12 @@ export default function InvoicePage() {
  {/* Customer & Shipping Info */}
  <div className="px-8 py-5 grid grid-cols-1 md:grid-cols-2 gap-6 border-b border-slate-100 bg-white">
  <div>
- <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400 mb-2">{t("invoice.customer")}</p>
- <p className="font-black text-slate-900 text-sm">{session?.user?.name || t("invoice.defaultCustomer")}</p>
+ <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">{t("invoice.customer")}</p>
+ <p className="font-extrabold text-slate-900 text-sm">{session?.user?.name || t("invoice.defaultCustomer")}</p>
  <p className="text-xs text-slate-500 mt-0.5">{session?.user?.email}</p>
  </div>
  <div>
- <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400 mb-2">{t("invoice.shipTo")}</p>
+ <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">{t("invoice.shipTo")}</p>
  {order.shippingAddress ? (
  <>
  <p className="font-bold text-slate-900 text-sm leading-relaxed">
@@ -192,12 +192,12 @@ export default function InvoicePage() {
  {/* Payment method badge */}
  {order.paymentMethod && (
  <div className="px-8 py-3 border-b border-slate-100 flex items-center gap-2">
- <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400">{t("invoice.payment")}</p>
- <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 uppercase tracking-wider">
+ <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">{t("invoice.payment")}</p>
+ <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 uppercase tracking-wider">
  {order.paymentMethod}
  </span>
  {isPaid && (
- <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 uppercase tracking-wider">
+ <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 uppercase tracking-wider">
  {t("invoice.paid")}
  </span>
  )}
@@ -209,10 +209,10 @@ export default function InvoicePage() {
  <table className="w-full border-collapse">
  <thead>
  <tr className="border-b border-slate-200">
- <th className="text-left pb-2 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400">{t("invoice.productCol")}</th>
- <th className="text-center pb-2 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 w-16">{t("invoice.qtyCol")}</th>
- <th className="text-right pb-2 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 w-28">{t("invoice.priceCol")}</th>
- <th className="text-right pb-2 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 w-28">{t("invoice.totalCol")}</th>
+ <th className="text-left pb-2 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">{t("invoice.productCol")}</th>
+ <th className="text-center pb-2 text-[9px] font-extrabold uppercase tracking-wider text-slate-400 w-16">{t("invoice.qtyCol")}</th>
+ <th className="text-right pb-2 text-[9px] font-extrabold uppercase tracking-wider text-slate-400 w-28">{t("invoice.priceCol")}</th>
+ <th className="text-right pb-2 text-[9px] font-extrabold uppercase tracking-wider text-slate-400 w-28">{t("invoice.totalCol")}</th>
  </tr>
  </thead>
  <tbody>
@@ -226,7 +226,7 @@ export default function InvoicePage() {
  </td>
  <td className="py-3 text-center text-slate-500 font-bold text-sm">{item.quantity}</td>
  <td className="py-3 text-right text-slate-500 font-medium text-sm">{formatPrice(item.price)}</td>
- <td className="py-3 text-right font-black text-slate-900 text-sm">{formatPrice(item.price * item.quantity)}</td>
+ <td className="py-3 text-right font-extrabold text-slate-900 text-sm">{formatPrice(item.price * item.quantity)}</td>
  </tr>
  ))}
  </tbody>
@@ -238,25 +238,25 @@ export default function InvoicePage() {
  <div className="max-w-xs ml-auto space-y-2">
  <div className="flex justify-between text-sm text-slate-500">
  <span className="font-bold">{t("invoice.subtotal")}</span>
- <span className="font-black text-slate-700">{formatPrice(order.subtotal ?? order.total)}</span>
+ <span className="font-extrabold text-slate-700">{formatPrice(order.subtotal ?? order.total)}</span>
  </div>
  {order.shippingFee && order.shippingFee > 0 && (
  <div className="flex justify-between text-sm text-slate-500">
  <span className="font-bold">{t("invoice.shipping")}</span>
- <span className="font-black text-slate-700">{formatPrice(order.shippingFee)}</span>
+ <span className="font-extrabold text-slate-700">{formatPrice(order.shippingFee)}</span>
  </div>
  )}
  {(order.discount ?? 0) > 0 && (
  <div className="flex justify-between text-sm text-emerald-600">
  <span className="font-bold">{t("invoice.discount")}</span>
- <span className="font-black">-{formatPrice(order.discount || 0)}</span>
+ <span className="font-extrabold">-{formatPrice(order.discount || 0)}</span>
  </div>
  )}
  {/* Total row */}
  <div className="mt-3 pt-3 border-t-2 border-slate-200">
  <div className="flex justify-between items-baseline">
- <span className="text-xs font-black uppercase tracking-widest text-slate-400">{t("invoice.grandTotal")}</span>
- <span className="text-2xl font-black text-slate-900 tracking-tight">
+ <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">{t("invoice.grandTotal")}</span>
+ <span className="text-2xl font-extrabold text-slate-900 tracking-tight">
  {formatPrice(order.total)}
  </span>
  </div>
@@ -266,7 +266,7 @@ export default function InvoicePage() {
 
  {/* Footer */}
  <div className="bg-white border-t border-slate-100 px-8 py-4 text-center">
- <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">
+ <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
  {t("invoice.thankYou")}
  </p>
  <p className="text-[9px] text-slate-300 font-medium">

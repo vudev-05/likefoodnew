@@ -6,6 +6,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
@@ -18,16 +19,17 @@ export async function GET(
     req: Request,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     try {
         const { slug } = await params;
 
         const product = await prisma.product.findFirst({
-            where: { OR: [...(Number.isFinite(Number()) ? [{ id: Number() }] : []), {  }] },
+            where: { isDeleted: false, OR: [...(/^\d+$/.test(slug) ? [{ id: Number(slug) }] : []), { slug }] },
             select: { id: true },
         });
 
         if (!product) {
-            return NextResponse.json({ error: "Product not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
         }
 
         const qas = await prisma.productqa.findMany({
@@ -47,7 +49,7 @@ export async function GET(
         return NextResponse.json(qas);
     } catch (error) {
         logger.error("Q&A fetch error", error as Error, { context: "products-slug-qa-api" });
-        return NextResponse.json({ error: "Failed to fetch Q&A" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải hỏi đáp", "Failed to fetch Q&A") }, { status: 500 });
     }
 }
 
@@ -56,9 +58,10 @@ export async function POST(
     req: NextRequest,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     if (!session?.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
 
     // Rate limit: 5 questions per 15 minutes per user
@@ -72,18 +75,18 @@ export async function POST(
 
         if (!question || question.trim().length < 5) {
             return NextResponse.json(
-                { error: "Câu hỏi phải có ít nhất 5 ký tự" },
+                { error: tr(lang, "Câu hỏi phải có ít nhất 5 ký tự", "Your question must be at least 5 characters") },
                 { status: 400 }
             );
         }
 
         const product = await prisma.product.findFirst({
-            where: { OR: [...(Number.isFinite(Number()) ? [{ id: Number() }] : []), {  }] },
+            where: { isDeleted: false, OR: [...(/^\d+$/.test(slug) ? [{ id: Number(slug) }] : []), { slug }] },
             select: { id: true },
         });
 
         if (!product) {
-            return NextResponse.json({ error: "Product not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
         }
 
         const qa = await prisma.productqa.create({
@@ -102,6 +105,6 @@ export async function POST(
         return NextResponse.json(qa, { status: 201 });
     } catch (error) {
         logger.error("Q&A create error", error as Error, { context: "products-slug-qa-api" });
-        return NextResponse.json({ error: "Failed to create question" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể gửi câu hỏi", "Failed to create question") }, { status: 500 });
     }
 }

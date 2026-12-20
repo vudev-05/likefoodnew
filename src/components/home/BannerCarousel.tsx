@@ -2,17 +2,19 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
+import { useLanguage } from "@/lib/i18n/context";
 
 const BANNERS = [
-  { src: "/banner-1.jpeg", alt: "Likefood - Đặc sản Việt Nam" },
-  { src: "/banner-2.jpeg", alt: "Likefood - Đặc sản Việt Nam" },
-  { src: "/banner-3.jpeg", alt: "Likefood - Ẩm thực khô Việt Nam" },
-  { src: "/banner-4.jpeg", alt: "Likefood - Đặc sản Việt Nam" },
+  { src: "/banner-1.jpeg", alt: "Likefood - Đặc sản Việt Nam", altEn: "Likefood - Vietnamese specialties" },
+  { src: "/banner-2.jpeg", alt: "Likefood - Đặc sản Việt Nam", altEn: "Likefood - Vietnamese specialties" },
+  { src: "/banner-3.jpeg", alt: "Likefood - Ẩm thực khô Việt Nam", altEn: "Likefood - Vietnamese dried foods" },
+  { src: "/banner-4.jpeg", alt: "Likefood - Đặc sản Việt Nam", altEn: "Likefood - Vietnamese specialties" },
 ];
 
 const AUTO_PLAY_INTERVAL = 5000; // 5 seconds
 
 export default function BannerCarousel() {
+  const { isVietnamese } = useLanguage();
   const [current, setCurrent] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -94,11 +96,11 @@ export default function BannerCarousel() {
       onDragStart={(e) => e.preventDefault()}
     >
       {/* Aspect ratio container */}
-      <div className="relative w-full bg-slate-200 h-full aspect-[16/9] lg:aspect-auto lg:min-h-[400px]">
+      <div className="relative w-full bg-slate-200 h-full aspect-[16/9] lg:aspect-auto lg:min-h-[340px]">
         {BANNERS.map((banner, index) => (
           <div
             key={index}
-            className="absolute inset-0 transition-all duration-600 ease-in-out"
+            className="absolute inset-0 transition-opacity duration-500 ease-out"
             style={{
               opacity: current === index ? 1 : 0,
               transform: `scale(${current === index ? 1 : 1.05})`,
@@ -108,7 +110,7 @@ export default function BannerCarousel() {
           >
             <Image
               src={banner.src}
-              alt={banner.alt}
+              alt={isVietnamese ? banner.alt : banner.altEn}
               fill
               priority={index === 0}
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 75vw, 70vw"
@@ -124,7 +126,7 @@ export default function BannerCarousel() {
       {/* Navigation Arrows */}
       <button
         onClick={prev}
-        aria-label="Banner trước"
+        aria-label={isVietnamese ? "Banner trước" : "Previous banner"}
         className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-30
           w-8 h-8 sm:w-10 sm:h-10 rounded-full 
           bg-white/80 backdrop-blur-sm shadow-md
@@ -150,7 +152,7 @@ export default function BannerCarousel() {
       </button>
       <button
         onClick={next}
-        aria-label="Banner tiếp theo"
+        aria-label={isVietnamese ? "Banner tiếp theo" : "Next banner"}
         className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-30
           w-8 h-8 sm:w-10 sm:h-10 rounded-full
           bg-white/80 backdrop-blur-sm shadow-md
@@ -181,7 +183,7 @@ export default function BannerCarousel() {
           <button
             key={index}
             onClick={() => goTo(index)}
-            aria-label={`Xem banner ${index + 1}`}
+            aria-label={isVietnamese ? `Xem banner ${index + 1}` : `Go to banner ${index + 1}`}
             className="relative group/dot"
           >
             <span
@@ -190,10 +192,7 @@ export default function BannerCarousel() {
                   : "w-2.5 sm:w-3 h-2.5 sm:h-3 bg-white/50 hover:bg-white/75"
                 }`}
             />
-            {/* Active indicator glow */}
-            {current === index && (
-              <span className="absolute inset-0 rounded-full bg-white/30 animate-ping" style={{ animationDuration: "2s" }} />
-            )}
+            
           </button>
         ))}
       </div>

@@ -5,12 +5,14 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { updateProductRating } from "@/lib/rating";
+import { recomputeProductRating } from "@/lib/reviews/stats";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { z } from "zod";
 
 const moderateSchema = z.object({
@@ -23,9 +25,10 @@ export async function PATCH(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session?.user || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
 
     const { id } = await params;
@@ -42,7 +45,7 @@ export async function PATCH(
 
         const review = await prisma.review.findUnique({ where: { id: Number(id) } });
         if (!review) {
-            return NextResponse.json({ error: "Review không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Đánh giá không tồn tại", "Review not found") }, { status: 404 });
         }
 
         const updated = await prisma.review.update({
@@ -57,7 +60,7 @@ export async function PATCH(
         });
 
         // Recalculate product rating after approval/rejection
-        await updateProductRating(review.productId);
+        await recomputeProductRating(review.productId);
 
         logger.info("Review moderated", {
             context: "admin-reviews-moderate",
@@ -69,7 +72,7 @@ export async function PATCH(
         return NextResponse.json(updated);
     } catch (error) {
         logger.error("Admin review moderate error", error as Error, { context: "admin-reviews-patch", reviewId: Number(id) });
-        return NextResponse.json({ error: "Failed to update review" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể cập nhật đánh giá", "Failed to update review") }, { status: 500 });
     }
 }
 
@@ -78,9 +81,10 @@ export async function DELETE(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session?.user || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
 
     const { id } = await params;
@@ -88,7 +92,7 @@ export async function DELETE(
     try {
         const review = await prisma.review.findUnique({ where: { id: Number(id) } });
         if (!review) {
-            return NextResponse.json({ error: "Review không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Đánh giá không tồn tại", "Review not found") }, { status: 404 });
         }
 
         // C-01: Soft delete — set status to REJECTED so the orderItemId unique constraint
@@ -99,7 +103,7 @@ export async function DELETE(
             data: { status: "REJECTED" },
         });
 
-        await updateProductRating(review.productId);
+        await recomputeProductRating(review.productId);
 
         logger.info("Review soft-deleted (REJECTED)", {
             context: "admin-reviews-delete",
@@ -110,6 +114,6 @@ export async function DELETE(
         return NextResponse.json({ success: true });
     } catch (error) {
         logger.error("Admin review delete error", error as Error, { context: "admin-reviews-delete", reviewId: Number(id) });
-        return NextResponse.json({ error: "Failed to delete review" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể xóa đánh giá", "Failed to delete review") }, { status: 500 });
     }
 }

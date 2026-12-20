@@ -14,7 +14,9 @@ import { useLanguage } from "@/lib/i18n/context";
 interface ProductVariant {
     id: number;
     weight?: string | null;
+    weightEn?: string | null;
     flavor?: string | null;
+    flavorEn?: string | null;
     priceAdjustment: number;
     stock: number;
     isActive: boolean;
@@ -36,6 +38,11 @@ export default function VariantSelector({
     const weights = [...new Set(variants.map(v => v.weight).filter((w): w is string => Boolean(w)))];
     const flavors = [...new Set(variants.map(v => v.flavor).filter((f): f is string => Boolean(f)))];
     const { isVietnamese } = useLanguage();
+    // Display labels: use the English column when available (values stay Vietnamese as keys)
+    const weightLabel = (w: string) =>
+        (!isVietnamese && variants.find(v => v.weight === w && v.weightEn)?.weightEn) || w;
+    const flavorLabel = (f: string) =>
+        (!isVietnamese && variants.find(v => v.flavor === f && v.flavorEn)?.flavorEn) || f;
 
     const [selectedWeight, setSelectedWeight] = useState<string | null>(
         selectedVariant?.weight || (weights.length > 0 ? weights[0]! : null)
@@ -72,22 +79,22 @@ export default function VariantSelector({
         if (lower.includes('cay') || lower.includes('매운')) return 'from-red-500 to-rose-500';
         if (lower.includes('ngọt') || lower.includes('달콤')) return 'from-amber-400 to-orange-500';
         if (lower.includes('mặn')) return 'from-sky-400 to-blue-500';
-        if (lower.includes('truyền thống') || lower.includes('original')) return 'from-emerald-400 to-teal-500';
+        if (lower.includes('truyền thống') || lower.includes('original')) return 'from-emerald-400 to-emerald-500';
         return 'from-slate-500 to-slate-600';
     };
 
     if (variants.length === 0) return null;
 
     return (
-        <div className="space-y-5 pt-5 border-t border-slate-100/80">
+        <div className="space-y-4">
             {/* Weight Selector */}
             {weights.length > 0 && (
                 <div>
-                    <label className="text-[10px] font-black uppercase tracking-[0.15em] text-slate-400 mb-3 block px-1">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2 block">
                         <Package className="w-3.5 h-3.5 inline mr-1.5 -mt-0.5" />
-                        Khối lượng
+                        {isVietnamese ? "Khối lượng" : "Weight"}
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {weights.map((weight) => {
                             const variant = findVariant(weight, selectedFlavor);
                             const isSelected = weight === selectedWeight;
@@ -99,16 +106,16 @@ export default function VariantSelector({
                                     key={weight}
                                     onClick={() => !isOutOfStock && handleWeightChange(weight)}
                                     disabled={isOutOfStock}
-                                    className={`relative p-3.5 rounded-2xl border-2 transition-all duration-200 group ${isSelected
-                                        ? "border-emerald-400 bg-emerald-50/50 shadow-md shadow-emerald-500/10"
+                                    className={`relative p-3 rounded-xl border transition-all duration-200 group ${isSelected
+                                        ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500"
                                         : isOutOfStock
                                             ? "border-slate-100 bg-slate-50 opacity-40 cursor-not-allowed"
-                                            : "border-slate-100 hover:border-slate-300 bg-white hover:shadow-sm"
+                                            : "border-slate-200 hover:border-emerald-300 bg-white"
                                         }`}
                                 >
                                     <div className="text-left">
-                                        <div className={`font-black text-base ${isSelected ? "text-emerald-700" : "text-slate-900"}`}>
-                                            {weight}
+                                        <div className={`font-bold text-sm ${isSelected ? "text-emerald-700" : "text-slate-900"}`}>
+                                            {weightLabel(weight)}
                                         </div>
                                         <div className={`text-xs font-bold mt-0.5 ${isSelected ? "text-emerald-600" : "text-slate-500"}`}>
                                             ${(price || 0).toFixed(2)}
@@ -120,7 +127,7 @@ export default function VariantSelector({
                                         )}
                                     </div>
                                     {isSelected && (
-                                        <div className="absolute top-2 right-2 w-5 h-5 rounded-lg bg-emerald-500 flex items-center justify-center shadow-sm">
+                                        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center shadow-sm">
                                             <Check className="w-3 h-3 text-white" strokeWidth={3} />
                                         </div>
                                     )}
@@ -134,10 +141,10 @@ export default function VariantSelector({
             {/* Flavor Selector */}
             {flavors.length > 0 && (
                 <div>
-                    <label className="text-[10px] font-black uppercase tracking-[0.15em] text-slate-400 mb-3 block px-1">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2 block">
                         {isVietnamese ? "🌶️ Hương vị" : "🌶️ Flavor"}
                     </label>
-                    <div className="flex flex-wrap gap-2.5">
+                    <div className="flex flex-wrap gap-2">
                         {flavors.map((flavor) => {
                             const variant = findVariant(selectedWeight, flavor);
                             const isSelected = flavor === selectedFlavor;
@@ -149,14 +156,14 @@ export default function VariantSelector({
                                     key={flavor}
                                     onClick={() => !isOutOfStock && handleFlavorChange(flavor)}
                                     disabled={isOutOfStock}
-                                    className={`relative px-5 py-2.5 rounded-2xl font-bold text-sm transition-all duration-200 ${isSelected
-                                        ? `bg-gradient-to-r ${gradient} text-white shadow-lg shadow-slate-900/10 scale-[1.03]`
+                                    className={`relative h-10 px-4 rounded-xl font-semibold text-sm transition-all duration-200 ${isSelected
+                                        ? `bg-gradient-to-r ${gradient} text-white shadow-sm`
                                         : isOutOfStock
                                             ? "bg-slate-50 text-slate-400 cursor-not-allowed opacity-40 border border-slate-100"
-                                            : "bg-white border-2 border-slate-150 text-slate-700 hover:border-slate-300 hover:shadow-sm"
+                                            : "bg-white border border-slate-200 text-slate-700 hover:border-emerald-300"
                                         }`}
                                 >
-                                    {flavor}
+                                    {flavorLabel(flavor)}
                                     {isOutOfStock && (
                                         <span className="ml-1.5 text-[10px] opacity-70">({isVietnamese ? "Hết" : "Out"})</span>
                                     )}
@@ -172,14 +179,14 @@ export default function VariantSelector({
 
             {/* Summary pill */}
             {currentVariant && (
-                <div className="flex items-center justify-between p-4 bg-gradient-to-r from-slate-50 to-emerald-50/50 rounded-2xl border border-slate-100/80">
+                <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
                     <div>
-                        <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{isVietnamese ? "Giá đã chọn" : "Selected Price"}</div>
-                        <div className="text-2xl font-black text-emerald-600">${(finalPrice || 0).toFixed(2)}</div>
+                        <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{isVietnamese ? "Giá đã chọn" : "Selected Price"}</div>
+                        <div className="text-xl font-extrabold text-rose-600">${(finalPrice || 0).toFixed(2)}</div>
                     </div>
                     <div className="text-right">
-                        <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{isVietnamese ? "Trạng thái" : "Status"}</div>
-                        <div className={`text-lg font-black ${currentVariant.stock > 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                        <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{isVietnamese ? "Trạng thái" : "Status"}</div>
+                        <div className={`text-sm font-bold ${currentVariant.stock > 0 ? "text-emerald-600" : "text-rose-600"}`}>
                             {currentVariant.stock > 0 ? (isVietnamese ? "Còn hàng" : "In Stock") : (isVietnamese ? "Hết hàng" : "Out of Stock")}
                         </div>
                     </div>

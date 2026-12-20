@@ -8,6 +8,7 @@
  */
 
 import { motion } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import ImageWithFallback from "@/components/shared/ImageWithFallback";
 import FeaturedProductFrame from "./FeaturedProductFrame";
 
@@ -25,8 +26,8 @@ const previewVariants = {
         // PREV (dir=-1): everything enters from LEFT (-x)
         return {
             opacity: 0,
-            x: direction > 0 ? 80 : -80,
-            scale: 0.85,
+            x: direction > 0 ? 16 : -16,
+            scale: 0.96,
         };
     },
     center: {
@@ -40,8 +41,8 @@ const previewVariants = {
         // PREV (dir=-1): everything exits to RIGHT (+x)
         return {
             opacity: 0,
-            x: direction > 0 ? -80 : 80,
-            scale: 0.85,
+            x: direction > 0 ? -16 : 16,
+            scale: 0.96,
         };
     },
 };
@@ -57,7 +58,7 @@ export default function FeaturedProductPreview({ image, onClick, side, direction
             transition={{
                 type: "tween",
                 duration: 0.4,
-                ease: [0.25, 0.46, 0.45, 0.94],
+                ease: EASE_OUT,
                 opacity: { duration: 0.3 },
             }}
             className="hidden lg:flex absolute top-1/2 -translate-y-1/2 z-0"
@@ -72,25 +73,12 @@ export default function FeaturedProductPreview({ image, onClick, side, direction
                 <FeaturedProductFrame>
                     {/* Product Image */}
                     <motion.div
-                        animate={{
-                            y: [0, -15, 0],
-                            rotate: [0, 1.5, -1.5, 0]
-                        }}
-                        transition={{
-                            duration: 8,
-                            repeat: Infinity,
-                            ease: [0.4, 0, 0.6, 1]
-                        }}
                         className="relative w-full h-full flex items-center justify-center z-10"
                         style={{ willChange: 'transform' }}
                     >
                         <motion.div
-                            whileHover={{ scale: 1.08 }}
-                            transition={{
-                                type: "spring",
-                                stiffness: 300,
-                                damping: 20
-                            }}
+                            whileHover={{ scale: 1.03 }}
+                            transition={{ duration: 0.3, ease: EASE_OUT }}
                             className="relative w-full h-full overflow-hidden shadow-2xl"
                             style={{
                                 borderRadius: '1.5rem',

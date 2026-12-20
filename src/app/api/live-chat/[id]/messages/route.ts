@@ -1,6 +1,6 @@
 /**
  * LIKEFOOD - Live Chat Messages API
- * GET  → Lấy messages của chat (polling support)
+ * GET  → Lấy messages của chat (polling: ?afterId=<last message id>)
  * POST → Gửi message mới (user/admin)
  */
 
@@ -10,22 +10,28 @@ import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
 import { notifyOwnerNewMessage } from "@/lib/chat/owner-notification";
+import { getUserRole, isAdminRole, LIVE_CHAT_ERROR } from "@/lib/chat/live-chat-service";
+import { applyRateLimit, liveChatMessageRateLimit, LIVE_CHAT_RATE_LIMITS } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 type RouteParams = { params: Promise<{ id: string }> };
+
+const MAX_MESSAGE_LENGTH = 2000;
 
 // ─── GET: Lấy messages (polling support) ─────────────────────
 
 export async function GET(req: NextRequest, context: RouteParams) {
+  const lang = getRequestLanguage(req);
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: tr(lang, "Bạn chưa đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     const { id } = await context.params;
     const chatId = Number(id);
-    if (isNaN(chatId)) {
-      return NextResponse.json({ error: "Invalid chat ID" }, { status: 400 });
+    if (!Number.isInteger(chatId) || chatId <= 0) {
+      return NextResponse.json({ error: tr(lang, "Mã phiên chat không hợp lệ", "Invalid chat ID") }, { status: 400 });
     }
 
     const userId = Number(session.user.id);
@@ -37,50 +43,71 @@ export async function GET(req: NextRequest, context: RouteParams) {
     });
 
     if (!chat) {
-      return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+      return NextResponse.json({ error: tr(lang, "Không tìm thấy phiên chat", "Chat not found") }, { status: 404 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-
-    const isAdmin = user && ["ADMIN", "SUPER_ADMIN"].includes(user.role);
-    if (chat.userId !== userId && !isAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const isOwner = chat.userId === userId;
+    const isAdmin = isAdminRole(await getUserRole(userId));
+    if (!isOwner && !isAdmin) {
+      return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Forbidden") }, { status: 403 });
     }
+    // The owner of the chat always reads it as the customer (same rule as POST)
+    const actAsAdmin = isAdmin && !isOwner;
 
-    // For customer side, once chat is closed, do not return old history anymore.
-    if (chat.status === "CLOSED" && !isAdmin) {
+    // Cursor: id of the last message the client already has (ids are monotonic,
+    // unlike createdAt, so no message can be skipped). `since` kept for old clients.
+    const afterIdParam = req.nextUrl.searchParams.get("afterId");
+    const afterId = afterIdParam !== null && /^\d{1,10}$/.test(afterIdParam) ? Number(afterIdParam) : undefined;
+    const sinceParam = req.nextUrl.searchParams.get("since");
+    const sinceDate = !afterId && sinceParam ? new Date(sinceParam) : undefined;
+    const since = sinceDate && !isNaN(sinceDate.getTime()) ? sinceDate : undefined;
+    const hasCursor = afterId !== undefined || since !== undefined;
+    const limit = Math.min(Number(req.nextUrl.searchParams.get("limit")) || 100, 200);
+
+    // Customer side: a closed chat no longer returns its old history (initial load),
+    // but a poll with a cursor still gets what arrived since (last staff reply + close notice).
+    if (chat.status === "CLOSED" && !actAsAdmin && !hasCursor) {
       return NextResponse.json({
         messages: [],
         chatStatus: "CLOSED",
+        lastId: null,
         serverTime: new Date().toISOString(),
       });
     }
 
-    // Polling: get messages since timestamp
-    const sinceParam = req.nextUrl.searchParams.get("since");
-    const since = sinceParam ? new Date(sinceParam) : undefined;
-    const limit = Math.min(Number(req.nextUrl.searchParams.get("limit")) || 100, 200);
-
     const messages = await prisma.livechatmessage.findMany({
       where: {
         chatId,
-        ...(since ? { createdAt: { gt: since } } : {}),
+        ...(afterId !== undefined ? { id: { gt: afterId } } : since ? { createdAt: { gt: since } } : {}),
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: { id: "asc" },
       take: limit,
     });
 
     // Auto-mark messages as read
-    const readerType = isAdmin ? "ADMIN" : "USER";
+    const readerType = actAsAdmin ? "ADMIN" : "USER";
     const otherSenderType = readerType === "USER" ? "ADMIN" : "USER";
     if (messages.some(m => m.senderType === otherSenderType && !m.isRead)) {
       await prisma.livechatmessage.updateMany({
-        where: { chatId, senderType: { in: [otherSenderType, "AI"] }, isRead: false },
+        where: {
+          chatId,
+          senderType: { in: readerType === "USER" ? ["ADMIN", "AI"] : ["USER"] },
+          isRead: false,
+          id: { lte: messages[messages.length - 1].id },
+        },
         data: { isRead: true },
       });
+    }
+
+    // Staff view: highest staff/system message id the customer has read (for the ✓✓ marks,
+    // since incremental polls do not resend older messages)
+    let readThroughId: number | null = null;
+    if (actAsAdmin) {
+      const agg = await prisma.livechatmessage.aggregate({
+        where: { chatId, senderType: { in: ["ADMIN", "AI"] }, isRead: true },
+        _max: { id: true },
+      });
+      readThroughId = agg._max.id ?? null;
     }
 
     return NextResponse.json({
@@ -89,44 +116,47 @@ export async function GET(req: NextRequest, context: RouteParams) {
         chatId: msg.chatId,
         senderType: msg.senderType,
         senderId: msg.senderId,
-        senderName: msg.senderType === "AI" ? "LIKEFOOD AI" : msg.senderType === "ADMIN" ? "Nhân viên" : "Bạn",
+        senderName: msg.senderType === "AI" ? "LIKEFOOD AI" : msg.senderType === "ADMIN" ? tr(lang, "Nhân viên", "Staff") : tr(lang, "Bạn", "You"),
         content: msg.content,
         isRead: msg.isRead,
         createdAt: msg.createdAt.toISOString(),
       })),
       chatStatus: chat.status,
+      lastId: messages.length > 0 ? messages[messages.length - 1].id : (afterId ?? null),
+      readThroughId,
       serverTime: new Date().toISOString(),
     });
   } catch (error) {
     logger.error("[LIVE_CHAT] Get messages error", error as Error, { context: "live-chat-id-messages-api" });
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    return NextResponse.json({ error: tr(lang, "Lỗi máy chủ", "Server error") }, { status: 500 });
   }
 }
 
 // ─── POST: Gửi message mới ──────────────────────────────────
 
 export async function POST(req: NextRequest, context: RouteParams) {
+  const lang = getRequestLanguage(req);
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: tr(lang, "Bạn chưa đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     const { id } = await context.params;
     const chatId = Number(id);
-    if (isNaN(chatId)) {
-      return NextResponse.json({ error: "Invalid chat ID" }, { status: 400 });
+    if (!Number.isInteger(chatId) || chatId <= 0) {
+      return NextResponse.json({ error: tr(lang, "Mã phiên chat không hợp lệ", "Invalid chat ID") }, { status: 400 });
     }
 
     const body = await req.json().catch(() => ({}));
-    const { message } = body;
+    const { message } = (body ?? {}) as { message?: unknown };
 
-    if (!message || typeof message !== "string" || !message.trim()) {
-      return NextResponse.json({ error: "Tin nhắn không được để trống." }, { status: 400 });
+    if (typeof message !== "string" || !message.trim()) {
+      return NextResponse.json({ error: tr(lang, "Tin nhắn không được để trống.", "Message cannot be empty.") }, { status: 400 });
     }
 
-    if (message.trim().length > 2000) {
-      return NextResponse.json({ error: "Tin nhắn không được quá 2000 ký tự." }, { status: 400 });
+    if (message.trim().length > MAX_MESSAGE_LENGTH) {
+      return NextResponse.json({ error: tr(lang, "Tin nhắn không được quá 2000 ký tự.", "Message cannot exceed 2000 characters.") }, { status: 400 });
     }
 
     const userId = Number(session.user.id);
@@ -138,11 +168,7 @@ export async function POST(req: NextRequest, context: RouteParams) {
     });
 
     if (!chat) {
-      return NextResponse.json({ error: "Chat not found" }, { status: 404 });
-    }
-
-    if (chat.status === "CLOSED") {
-      return NextResponse.json({ error: "Phiên chat đã được đóng." }, { status: 400 });
+      return NextResponse.json({ error: tr(lang, "Không tìm thấy phiên chat", "Chat not found") }, { status: 404 });
     }
 
     const user = await prisma.user.findUnique({
@@ -150,14 +176,32 @@ export async function POST(req: NextRequest, context: RouteParams) {
       select: { role: true, name: true },
     });
 
-    const isAdmin = user && ["ADMIN", "SUPER_ADMIN"].includes(user.role);
-    // BUG FIX: If this user is the OWNER of the chat, they are always "USER" 
+    const isAdmin = isAdminRole(user?.role);
+    // If this user is the OWNER of the chat, they are always "USER"
     // (even if they have admin role). Only admins responding to OTHER users' chats are "ADMIN".
     const isChatOwner = chat.userId === userId;
     const senderType = (isAdmin && !isChatOwner) ? "ADMIN" : "USER";
 
     if (!isAdmin && !isChatOwner) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Forbidden") }, { status: 403 });
+    }
+
+    if (chat.status === "CLOSED") {
+      return NextResponse.json({
+        error: tr(lang, "Phiên chat đã được đóng.", "This chat has been closed."),
+        code: LIVE_CHAT_ERROR.CLOSED,
+      }, { status: 409 });
+    }
+
+    // Each customer message pings Telegram: cap per user
+    if (senderType === "USER") {
+      const limited = await applyRateLimit(`user:${userId}`, liveChatMessageRateLimit, LIVE_CHAT_RATE_LIMITS.message);
+      if (!limited.success) {
+        return NextResponse.json(
+          { error: tr(lang, "Bạn gửi tin nhắn quá nhanh. Vui lòng đợi một chút.", "You are sending messages too fast. Please wait a moment."), code: "RATE_LIMITED" },
+          { status: 429, headers: limited.error?.headers }
+        );
+      }
     }
 
     // Create message
@@ -173,12 +217,16 @@ export async function POST(req: NextRequest, context: RouteParams) {
     // Update chat timestamp
     await prisma.livechat.update({
       where: { id: chatId },
-      data: {
-        updatedAt: new Date(),
-        // Auto-assign admin if they're responding to someone else's chat
-        ...(isAdmin && !isChatOwner && !chat.adminId ? { adminId: userId, status: "ASSIGNED" } : {}),
-      },
+      data: { updatedAt: new Date() },
     });
+
+    // Auto-assign the admin replying to a waiting chat (never reopens a closed one)
+    if (senderType === "ADMIN" && !chat.adminId) {
+      await prisma.livechat.updateMany({
+        where: { id: chatId, status: "OPEN", adminId: null },
+        data: { adminId: userId, status: "ASSIGNED" },
+      });
+    }
 
     // Telegram notify if user sends message
     if (senderType === "USER") {
@@ -195,7 +243,7 @@ export async function POST(req: NextRequest, context: RouteParams) {
         chatId: msg.chatId,
         senderType: msg.senderType,
         senderId: msg.senderId,
-        senderName: (isAdmin && !isChatOwner) ? (user?.name ?? "Nhân viên") : "Bạn",
+        senderName: senderType === "ADMIN" ? (user?.name ?? tr(lang, "Nhân viên", "Staff")) : tr(lang, "Bạn", "You"),
         content: msg.content,
         isRead: msg.isRead,
         createdAt: msg.createdAt.toISOString(),
@@ -203,6 +251,6 @@ export async function POST(req: NextRequest, context: RouteParams) {
     }, { status: 201 });
   } catch (error) {
     logger.error("[LIVE_CHAT] Send message error", error as Error, { context: "live-chat-id-messages-api" });
-    return NextResponse.json({ error: "Không thể gửi tin nhắn." }, { status: 500 });
+    return NextResponse.json({ error: tr(lang, "Không thể gửi tin nhắn.", "Could not send the message.") }, { status: 500 });
   }
 }

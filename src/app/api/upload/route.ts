@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -12,6 +13,7 @@ import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // Allowed file signatures (magic bytes) for image types
 const ALLOWED_MAGIC_BYTES: { signature: number[]; ext: string }[] = [
@@ -48,11 +50,12 @@ function getSafeExtension(originalName: string): string | null {
 }
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     let files: File[] = [];
 
-    if (!session || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn chưa đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -60,7 +63,7 @@ export async function POST(req: Request) {
         files = formData.getAll("file") as File[];
 
         if (!files || files.length === 0) {
-            return NextResponse.json({ error: "No files uploaded" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Chưa có file nào được tải lên", "No files uploaded") }, { status: 400 });
         }
 
         // Validate files
@@ -68,7 +71,7 @@ export async function POST(req: Request) {
             // Validate declared MIME type
             if (!file.type.startsWith("image/")) {
                 return NextResponse.json({ 
-                    error: "File must be an image",
+                    error: tr(lang, "File phải là hình ảnh", "File must be an image"),
                     fileName: file.name
                 }, { status: 400 });
             }
@@ -76,7 +79,7 @@ export async function POST(req: Request) {
             // Validate file size (max 10MB)
             if (file.size > 10 * 1024 * 1024) {
                 return NextResponse.json({ 
-                    error: "File size must be less than 10MB",
+                    error: tr(lang, "Kích thước file phải nhỏ hơn 10MB", "File size must be less than 10MB"),
                     fileName: file.name,
                     fileSize: file.size
                 }, { status: 400 });
@@ -86,7 +89,7 @@ export async function POST(req: Request) {
             const ext = getSafeExtension(file.name);
             if (!ext) {
                 return NextResponse.json({
-                    error: "Định dạng file không được hỗ trợ. Chỉ chấp nhận: jpg, jpeg, png, gif, webp, avif",
+                    error: tr(lang, "Định dạng file không được hỗ trợ. Chỉ chấp nhận: jpg, jpeg, png, gif, webp, avif", "Unsupported file format. Allowed: jpg, jpeg, png, gif, webp, avif"),
                     fileName: file.name,
                 }, { status: 400 });
             }
@@ -102,7 +105,7 @@ export async function POST(req: Request) {
                     magicHex: headerBuffer.toString("hex").slice(0, 16),
                 });
                 return NextResponse.json({
-                    error: "File không hợp lệ. Nội dung file không khớp với định dạng ảnh.",
+                    error: tr(lang, "File không hợp lệ. Nội dung file không khớp với định dạng ảnh.", "Invalid file. The file content does not match an image format."),
                     fileName: file.name,
                 }, { status: 400 });
             }
@@ -134,7 +137,7 @@ export async function POST(req: Request) {
 
         return NextResponse.json({
             urls: uploadedUrls,
-            message: "Upload thành công"
+            message: tr(lang, "Upload thành công", "Upload successful")
         });
 
     } catch (error) {
@@ -144,7 +147,7 @@ export async function POST(req: Request) {
             fileCount: files?.length || 0
         });
         return NextResponse.json({
-            error: "Failed to upload file",
+            error: tr(lang, "Tải file lên thất bại", "Failed to upload file"),
             details: error instanceof Error ? error.message : "Unknown error"
         }, { status: 500 });
     }

@@ -18,6 +18,8 @@ import PriceDisplay from "@/components/ui/price-display";
 type ViewedProduct = {
     id: number;
     name: string;
+    nameEn?: string | null;
+    categoryRel?: { name: string; nameEn?: string | null } | null;
     slug?: string | null;
     price: number;
     salePrice?: number | null;
@@ -31,8 +33,8 @@ type ViewedProduct = {
     isOnSale?: boolean;
 };
 
-export default function RecentlyViewed() {
-    const { t } = useLanguage();
+export default function RecentlyViewed({ excludeId, embedded = false }: { excludeId?: number; embedded?: boolean } = {}) {
+    const { t, language } = useLanguage();
     const [products, setProducts] = useState<ViewedProduct[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -47,7 +49,9 @@ export default function RecentlyViewed() {
             }
 
             try {
-                const ids = [...new Set(JSON.parse(viewed) as string[])].slice(0, 8);
+                const ids = [...new Set(JSON.parse(viewed) as string[])]
+                    .filter((id) => excludeId == null || String(id) !== String(excludeId))
+                    .slice(0, 8);
                 if (ids.length === 0) {
                     if (isMounted) setLoading(false);
                     return;
@@ -97,27 +101,27 @@ export default function RecentlyViewed() {
             isMounted = false;
             cancelAnimationFrame(frame);
         };
-    }, []);
+    }, [excludeId]);
 
     if (loading || products.length === 0) return null;
 
     return (
-        <section className="py-5 border-t border-slate-100">
-            <div className="w-full mx-auto px-6 sm:px-10 lg:px-[8%]">
+        <section className={embedded ? "" : "py-5 border-t border-slate-100"}>
+            <div className={embedded ? "" : "w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8"}>
                 {/* Compact header */}
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-lg bg-violet-50 flex items-center justify-center">
-                            <Clock className="w-3.5 h-3.5 text-violet-500" />
+                        <div className="w-7 h-7 rounded-xl bg-emerald-50 flex items-center justify-center">
+                            <Clock className="w-4 h-4 text-emerald-600" />
                         </div>
-                        <span className="text-xs font-black uppercase tracking-widest text-slate-600">{t("shop.recentlyViewed")}</span>
+                        <span className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800">{t("shop.recentlyViewed")}</span>
                         <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-full">
                             {products.length}
                         </span>
                     </div>
                     <button
                         onClick={() => { localStorage.removeItem("recentlyViewed"); setProducts([]); }}
-                        className="flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-rose-500 transition-colors px-2 py-1 rounded-lg hover:bg-rose-50"
+                        className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-rose-600 transition-colors px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-rose-200"
                     >
                         <X className="w-3 h-3" />
                         {t("shop.clearHistory")}
@@ -126,7 +130,7 @@ export default function RecentlyViewed() {
 
                 {/* Horizontal scroll strip */}
                 <div
-                    className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1"
+                    className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1"
                     style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
                 >
                     {products.map((product, idx) => {
@@ -145,7 +149,7 @@ export default function RecentlyViewed() {
                             <Link
                                 key={product.id}
                                 href={url}
-                                className="flex-none w-[130px] sm:w-[148px] group animate-in fade-in slide-in-from-bottom-2"
+                                className="flex-none w-[140px] sm:w-[160px] group animate-in fade-in slide-in-from-bottom-2"
                                 style={{ animationDelay: `${idx * 50}ms`, animationFillMode: "both" }}
                             >
                                 <div className="rounded-2xl border border-slate-100 bg-white shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
@@ -154,10 +158,10 @@ export default function RecentlyViewed() {
                                         {product.image ? (
                                             <ImageWithFallback
                                                 src={product.image}
-                                                alt={product.name}
+                                                alt={(language === "en" && product.nameEn ? product.nameEn : product.name)}
                                                 fill
-                                                sizes="148px"
-                                                className="object-cover group-hover:scale-105 transition-transform duration-500"
+                                                sizes="160px"
+                                                className="object-cover group-hover:scale-[1.03] transition-transform duration-500"
                                             />
                                         ) : (
                                             <div className="w-full h-full flex items-center justify-center">
@@ -169,12 +173,12 @@ export default function RecentlyViewed() {
                                     {/* Info */}
                                     <div className="p-2">
                                         {product.category && (
-                                            <p className="text-[8px] font-black text-primary uppercase tracking-widest mb-0.5 truncate">
-                                                {product.category}
+                                            <p className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wider mb-0.5 truncate">
+                                                {(language === "en" && product.categoryRel?.nameEn) || product.category}
                                             </p>
                                         )}
-                                        <p className="text-[11px] font-bold text-slate-800 line-clamp-2 leading-tight mb-1.5 min-h-[2.5em]">
-                                            {product.name}
+                                        <p className="text-xs font-semibold text-slate-800 line-clamp-2 leading-tight mb-1.5 min-h-[2.5em]">
+                                            {(language === "en" && product.nameEn ? product.nameEn : product.name)}
                                         </p>
                                         <div className="mt-auto">
                                             <PriceDisplay

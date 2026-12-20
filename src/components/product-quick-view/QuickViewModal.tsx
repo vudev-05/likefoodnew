@@ -17,17 +17,21 @@ import { useWishlist } from "@/hooks/useWishlist";
 import { toast } from "sonner";
 import { useLanguage } from "@/lib/i18n/context";
 import PriceDisplay from "@/components/ui/price-display";
+import { analytics } from "@/lib/analytics/sdk";
 
 interface Product {
     id: number;
     slug: string;
     name: string;
+    nameEn?: string | null;
     price: number;
     originalPrice?: number | null;
     salePrice?: number | null;
     description?: string | null;
+    descriptionEn?: string | null;
     image?: string | null;
     inventory?: number;
+    category?: string;
     avgRating?: number;
     reviewCount?: number;
 }
@@ -82,6 +86,7 @@ export function QuickViewModal({ isOpen, onClose, productId }: QuickViewModalPro
         const added = addItem({
             productId: product.id,
             name: product.name,
+            nameEn: product.nameEn || null,
             price: currentPrice,
             originalPrice: comparePrice,
             salePrice: comparePrice ? currentPrice : undefined,
@@ -100,6 +105,8 @@ export function QuickViewModal({ isOpen, onClose, productId }: QuickViewModalPro
         if (!product) return;
 
         const isNowInWishlist = await toggleWishlist(product.id);
+        if (isNowInWishlist) analytics.trackAddToWishlist(product.id, product.name, product.category);
+        else analytics.trackRemoveFromWishlist(product.id, product.name, product.category);
         if (isNowInWishlist) {
             toast.success(t('shop.addedToWishlist'));
         } else {
@@ -128,7 +135,7 @@ export function QuickViewModal({ isOpen, onClose, productId }: QuickViewModalPro
             />
 
             {/* Modal */}
-            <div className="relative w-full max-w-4xl max-h-[90vh] overflow-auto bg-white rounded-3xl shadow-2xl m-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="relative w-full max-w-4xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl m-4 animate-in fade-in zoom-in-95 duration-200">
                 <button
                     onClick={onClose}
                     className="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/80 hover:bg-white flex items-center justify-center shadow-lg transition-all"
@@ -147,14 +154,14 @@ export function QuickViewModal({ isOpen, onClose, productId }: QuickViewModalPro
                             {selectedImage ? (
                                 <Image
                                     src={selectedImage}
-                                    alt={product.name}
+                                    alt={!isVietnamese && product.nameEn ? product.nameEn : product.name}
                                     fill
                                     className="object-cover"
                                     sizes="(max-width: 768px) 90vw, 50vw"
                                 />
                             ) : (
                                 <div className="flex items-center justify-center h-full text-slate-400">
-                                    <span className="text-4xl font-black">{product.name[0]}</span>
+                                    <span className="text-4xl font-extrabold">{product.name[0]}</span>
                                 </div>
                             )}
 
@@ -171,8 +178,8 @@ export function QuickViewModal({ isOpen, onClose, productId }: QuickViewModalPro
                                     {t('shopPage.viewDetails')}
                                 </Link>
 
-                                <h2 className="text-2xl font-black uppercase tracking-tight mb-2">
-                                    {product.name}
+                                <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900 mb-2">
+                                    {!isVietnamese && product.nameEn ? product.nameEn : product.name}
                                 </h2>
 
                                 {/* Rating */}
@@ -210,7 +217,7 @@ export function QuickViewModal({ isOpen, onClose, productId }: QuickViewModalPro
                                 {/* Description */}
                                 {product.description && (
                                     <p className="text-sm text-slate-500 line-clamp-3 mb-4">
-                                        {product.description}
+                                        {!isVietnamese && product.descriptionEn ? product.descriptionEn : product.description}
                                     </p>
                                 )}
 
@@ -256,7 +263,7 @@ export function QuickViewModal({ isOpen, onClose, productId }: QuickViewModalPro
                                 <Button
                                     onClick={handleAddToCart}
                                     disabled={!product.inventory || product.inventory <= 0}
-                                    className="flex-1 h-14 rounded-full bg-primary hover:bg-primary/90 font-black uppercase tracking-widest gap-2"
+                                    className="flex-1 h-11 px-5 rounded-xl bg-primary text-white hover:bg-primary/90 text-base font-semibold gap-2"
                                 >
                                     <ShoppingCart className="w-5 h-5" />
                                     {t('shop.addToCart')}

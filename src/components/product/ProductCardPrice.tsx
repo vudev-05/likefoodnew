@@ -21,6 +21,7 @@ interface ProductCardPriceProps {
         id: number;
         slug?: string;
         name: string;
+        nameEn?: string | null;
         price: number;
         originalPrice?: number | null;
         salePrice?: number | null;
@@ -51,11 +52,11 @@ function ProductCardPriceComponent({
                 <div className="flex items-center gap-1.5 h-4">
                     {isDiscounted && (
                         <>
-                            <span className="text-[11px] font-semibold text-slate-400 line-through leading-none">
+                            <span className="text-[11px] font-semibold text-slate-500 line-through leading-none">
                                 ${defaultPrice}
                             </span>
                             {discountPercent > 0 && (
-                                <span className="text-[9px] font-black text-rose-600 bg-rose-50 px-1 rounded-sm leading-none flex items-center h-full border border-rose-100">
+                                <span className="text-[9px] font-extrabold text-rose-600 bg-rose-50 px-1 rounded-sm leading-none flex items-center h-full border border-rose-100">
                                     -{discountPercent}%
                                 </span>
                             )}
@@ -64,7 +65,7 @@ function ProductCardPriceComponent({
                 </div>
 
                 {/* 2. Current Price */}
-                <span className="font-black text-[16px] sm:text-[18px] text-rose-600 leading-none tracking-tight">
+                <span className="font-extrabold text-[16px] sm:text-[18px] text-rose-600 leading-none tracking-tight">
                     ${currentPrice}
                 </span>
             </div>

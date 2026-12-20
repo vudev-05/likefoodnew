@@ -5,19 +5,24 @@ import Image from "next/image";
 import Link from "next/link";
 import { Calendar, ArrowRight, BookOpen, FileText } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
+import { pickLang } from "@/lib/i18n/localized";
 
 interface Post {
     id: number;
     title: string;
+    titleEn?: string | null;
     slug: string;
     summary?: string;
+    summaryEn?: string | null;
     image?: string;
     category?: string;
+    categoryEn?: string | null;
     publishedAt: string;
 }
 
 function VerticalPostCard({ post, language, isHiddenOnMobile }: { post: Post; language: string; isHiddenOnMobile: boolean }) {
     const [imgError, setImgError] = useState(false);
+    const title = pickLang(post.title, post.titleEn, language);
     
     return (
         <Link
@@ -28,7 +33,7 @@ function VerticalPostCard({ post, language, isHiddenOnMobile }: { post: Post; la
                 {post.image && !imgError ? (
                     <Image
                         src={post.image}
-                        alt={post.title}
+                        alt={title}
                         fill
                         className="object-cover group-hover:scale-105 transition-transform duration-500"
                         sizes="(max-width: 1024px) 33vw, 20vw"
@@ -42,14 +47,14 @@ function VerticalPostCard({ post, language, isHiddenOnMobile }: { post: Post; la
                 {post.category && (
                     <div className="absolute top-2 left-2 z-10">
                         <span className="bg-white/95 backdrop-blur-sm text-emerald-700 text-[9px] sm:text-[10px] font-bold px-2.5 py-1 rounded-md shadow-sm">
-                            {post.category}
+                            {pickLang(post.category, post.categoryEn, language)}
                         </span>
                     </div>
                 )}
             </div>
             <div className="p-2.5 sm:p-3 flex flex-col flex-1 bg-white">
                 <h3 className="text-[11px] sm:text-xs md:text-sm font-bold text-slate-800 line-clamp-2 leading-snug group-hover:text-emerald-600 transition-colors mb-2">
-                    {post.title}
+                    {title}
                 </h3>
                 <div className="mt-auto flex items-center text-[10px] sm:text-xs text-slate-400">
                     <Calendar className="w-3.5 h-3.5 mr-1.5" />
@@ -87,7 +92,7 @@ export default function HomeNewsSection() {
 
     if (isLoading) {
         return (
-            <section className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto mt-4 mb-8">
+            <section className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] mx-auto mt-4 mb-8">
                 <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm p-4 sm:p-5">
                     <div className="flex items-center justify-between py-2 border-b border-slate-100 mb-4">
                         <div className="w-32 h-6 bg-slate-100 rounded animate-pulse" />
@@ -110,13 +115,13 @@ export default function HomeNewsSection() {
     if (posts.length === 0) return null;
 
     return (
-        <section className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto mt-4 mb-10">
+        <section className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] mx-auto mt-4 mb-10">
             <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm hidden-scrollbar">
                 
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 sm:px-5 py-4 border-b border-slate-100">
                     <div className="flex items-center gap-2 sm:gap-3">
-                        <h2 className="text-sm sm:text-lg font-black text-slate-800 uppercase tracking-tight">
+                        <h2 className="text-base md:text-xl font-extrabold text-slate-800 uppercase tracking-wide">
                             {language === 'vi' ? 'Tin Tức & Bài Viết' : 'News & Posts'}
                         </h2>
                     </div>

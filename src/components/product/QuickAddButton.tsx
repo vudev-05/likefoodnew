@@ -18,6 +18,7 @@ interface QuickAddButtonProps {
         id: number;
         slug?: string;
         name: string;
+        nameEn?: string | null;
         price: number;
         originalPrice?: number | null;
         salePrice?: number | null;
@@ -50,6 +51,7 @@ export default function QuickAddButton({ product, fullWidth = false }: QuickAddB
             productId: product.id,
             slug: product.slug,
             name: product.name,
+            nameEn: product.nameEn || null,
             price: product.price,
             originalPrice: product.originalPrice ?? undefined,
             salePrice: product.salePrice ?? undefined,
@@ -70,14 +72,14 @@ export default function QuickAddButton({ product, fullWidth = false }: QuickAddB
             aria-label={isAdded ? t('shop.addedToCartAria') : t('shop.addToCartAria')}
             className={`
                 relative flex items-center justify-center transition-all duration-300 font-bold overflow-hidden
-                ${fullWidth ? 'w-full py-2 rounded-xl text-[12px] uppercase tracking-wide gap-2' : 'w-9 h-9 rounded-xl p-2'}
+                ${fullWidth ? 'w-full h-9 rounded-xl text-[13px] font-semibold gap-2' : 'w-9 h-9 rounded-xl p-2'}
                 ${product.inventory <= 0
                     ? "bg-slate-50 text-slate-400 border border-slate-100 cursor-not-allowed"
                     : isAdded
                         ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
                         : fullWidth
-                            ? "bg-[#DFF0E0] hover:bg-[#d0ebd1] text-emerald-800 border border-[#DFF0E0]/50 hover:border-[#cbe8ce]"
-                            : "bg-slate-100 text-slate-600 hover:bg-[#DFF0E0] hover:text-emerald-800"
+                            ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-100"
+                            : "bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
                 }
             `}
         >
@@ -85,9 +87,9 @@ export default function QuickAddButton({ product, fullWidth = false }: QuickAddB
                 {isAdded ? (
                     <motion.span
                         key="added"
-                        initial={{ opacity: 0, scale: 0.5, rotate: -45 }}
-                        animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                        exit={{ opacity: 0, scale: 0.5, rotate: 45 }}
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.8 }}
                         className="flex items-center justify-center gap-1.5"
                     >
                         <Check className={fullWidth ? 'w-4 h-4' : 'w-3.5 h-3.5'} />

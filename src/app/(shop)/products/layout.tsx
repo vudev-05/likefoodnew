@@ -44,11 +44,6 @@ export async function generateMetadata(): Promise<Metadata> {
  ],
  alternates: {
  canonical: canonicalPath,
- languages: {
- 'vi': '/products?lang=vi',
- 'en': '/products?lang=en',
- 'x-default': '/products',
- },
  },
  openGraph: {
  title,

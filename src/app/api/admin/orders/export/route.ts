@@ -3,16 +3,18 @@
  * Export orders as CSV for reporting
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { decryptForDisplay } from "@/lib/encryption";
+import { toCsv } from "@/lib/csv";
 
 export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -40,9 +42,8 @@ export async function GET(req: Request) {
             return NextResponse.json({ orders, total: orders.length });
         }
 
-        // CSV format
-        const csvRows: string[] = [];
-        csvRows.push([
+        // CSV format (escaped + formula-injection safe)
+        const headers = [
             "Order ID",
             "Date",
             "Customer Name",
@@ -58,33 +59,26 @@ export async function GET(req: Request) {
             "Products",
             "Shipping Address",
             "Notes",
-        ].join(","));
+        ];
+        const rows = orders.map((order) => [
+            order.id,
+            order.createdAt.toISOString(),
+            order.user?.name || decryptForDisplay(order.shippingPhone) || "Guest",
+            order.user?.email || "",
+            order.status,
+            order.paymentMethod || "",
+            order.paymentStatus || "",
+            order.subtotal ?? 0,
+            order.shippingFee ?? 0,
+            order.discount ?? 0,
+            order.total,
+            order.orderItems.length,
+            order.orderItems.map((item) => `${item.product?.name || "Unknown"} x${item.quantity}`).join(" | "),
+            decryptForDisplay(order.shippingAddress) || "",
+            order.notes || "",
+        ]);
 
-        for (const order of orders) {
-            const products = order.orderItems
-                .map((item) => `${item.product?.name || "Unknown"} x${item.quantity}`)
-                .join(" | ");
-
-            csvRows.push([
-                `"${order.id}"`,
-                `"${order.createdAt.toISOString()}"`,
-                `"${order.user?.name || order.shippingPhone || "Guest"}"`,
-                `"${order.user?.email || ""}"`,
-                `"${order.status}"`,
-                `"${order.paymentMethod || ""}"`,
-                `"${order.paymentStatus || ""}"`,
-                order.subtotal?.toString() || "0",
-                order.shippingFee?.toString() || "0",
-                order.discount?.toString() || "0",
-                order.total.toString(),
-                order.orderItems.length.toString(),
-                `"${products.replace(/"/g, '""')}"`,
-                `"${(decryptForDisplay(order.shippingAddress) || "").replace(/"/g, '""')}"`,
-                `"${(order.notes || "").replace(/"/g, '""')}"`,
-            ].join(","));
-        }
-
-        const csv = csvRows.join("\n");
+        const csv = toCsv(headers, rows);
         const response = new NextResponse(csv);
         response.headers.set("Content-Type", "text/csv; charset=utf-8");
         response.headers.set("Content-Disposition", `attachment; filename="likefood-orders-${days}d.csv"`);

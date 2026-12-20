@@ -35,6 +35,8 @@ import {
   BarChart3,
   MessageSquare,
   Paintbrush,
+  Undo2,
+  Wallet,
   LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -70,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Vận hành",
     items: [
       { id: "orders", label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList },
+      { id: "refunds", label: "Yêu cầu hoàn tiền", href: "/admin/refunds", icon: Undo2 },
       { id: "inventory", label: "Kho hàng", href: "/admin/inventory", icon: Package },
       { id: "live-chat", label: "Trò chuyện", href: "/admin/live-chat", icon: MessageSquare },
       { id: "contact-messages", label: "Tin nhắn liên hệ", href: "/admin/contact-messages", icon: Inbox },
@@ -98,6 +101,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Tiếp thị",
     items: [
       { id: "coupons", label: "Mã giảm giá", href: "/admin/coupons", icon: Ticket },
+      { id: "referrals", label: "Rút tiền giới thiệu", href: "/admin/referrals", icon: Wallet },
       { id: "flash-sales", label: "Flash Sale", href: "/admin/flash-sales", icon: Zap },
       { id: "newsletter", label: "Email đăng ký", href: "/admin/newsletter", icon: Newspaper },
     ],

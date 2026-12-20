@@ -19,18 +19,30 @@ import { toast } from "sonner";
 type PostFormData = {
     id?: number;
     title: string;
+    titleEn: string;
     summary: string;
+    summaryEn: string;
     content: string;
+    contentEn: string;
     image: string;
     galleryImages: string[];
     authorName: string;
     category: string;
+    categoryEn: string;
     isPublished: boolean;
     publishedAt: string;
 };
 
+/** Gợi ý tên danh mục tiếng Anh tương ứng với danh mục tiếng Việt */
+const CATEGORY_EN_SUGGESTIONS: Record<string, string> = {
+    "Tin tức": "News",
+    "Cẩm nang": "Guides",
+    "Ưu đãi": "Promotions",
+    "Tuyển dụng": "Careers",
+};
+
 interface PostFormProps {
-    initialData?: Partial<PostFormData> & {
+    initialData?: Partial<{ [K in keyof PostFormData]: PostFormData[K] | null }> & {
         images?: Array<{ imageUrl: string; order: number }>;
     };
 }
@@ -40,12 +52,16 @@ export default function PostForm({ initialData }: PostFormProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState<PostFormData>({
         title: initialData?.title || "",
+        titleEn: initialData?.titleEn || "",
         summary: initialData?.summary || "",
+        summaryEn: initialData?.summaryEn || "",
         content: initialData?.content || "",
+        contentEn: initialData?.contentEn || "",
         image: initialData?.image || "",
         galleryImages: initialData?.images?.map((img) => img.imageUrl) || initialData?.galleryImages || [],
         authorName: initialData?.authorName || "LIKEFOOD",
         category: initialData?.category || "Tin tức",
+        categoryEn: initialData?.categoryEn ?? CATEGORY_EN_SUGGESTIONS[initialData?.category || "Tin tức"] ?? "",
         isPublished: initialData?.isPublished ?? true,
         publishedAt: initialData?.publishedAt ? new Date(initialData.publishedAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
     });
@@ -61,7 +77,13 @@ export default function PostForm({ initialData }: PostFormProps) {
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(formData),
+                body: JSON.stringify({
+                    ...formData,
+                    titleEn: formData.titleEn.trim() || null,
+                    summaryEn: formData.summaryEn.trim() || null,
+                    contentEn: formData.contentEn.trim() || null,
+                    categoryEn: formData.categoryEn.trim() || null,
+                }),
             });
 
             if (res.ok) {
@@ -116,6 +138,20 @@ export default function PostForm({ initialData }: PostFormProps) {
 
                             <div className="md:col-span-2 space-y-2">
                                 <label className="text-xs font-black uppercase tracking-widest text-zinc-300">
+                                    Tiêu đề bài viết (tiếng Anh)
+                                </label>
+                                <input
+                                    type="text"
+                                    maxLength={191}
+                                    value={formData.titleEn}
+                                    onChange={(e) => setFormData({ ...formData, titleEn: e.target.value })}
+                                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-zinc-100 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-medium"
+                                    placeholder="Ví dụ: How to choose the best dried snakehead fish — để trống = dùng bản tiếng Việt"
+                                />
+                            </div>
+
+                            <div className="md:col-span-2 space-y-2">
+                                <label className="text-xs font-black uppercase tracking-widest text-zinc-300">
                                     Tóm tắt ngắn gọn
                                 </label>
                                 <textarea
@@ -124,6 +160,19 @@ export default function PostForm({ initialData }: PostFormProps) {
                                     onChange={(e) => setFormData({ ...formData, summary: e.target.value })}
                                     className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-zinc-100 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-medium resize-none"
                                     placeholder="Mô tả ngắn gọn về nội dung bài viết..."
+                                />
+                            </div>
+
+                            <div className="md:col-span-2 space-y-2">
+                                <label className="text-xs font-black uppercase tracking-widest text-zinc-300">
+                                    Tóm tắt ngắn gọn (tiếng Anh)
+                                </label>
+                                <textarea
+                                    rows={3}
+                                    value={formData.summaryEn}
+                                    onChange={(e) => setFormData({ ...formData, summaryEn: e.target.value })}
+                                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-zinc-100 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-medium resize-none"
+                                    placeholder="Short English summary — để trống = dùng bản tiếng Việt"
                                 />
                             </div>
 
@@ -138,6 +187,19 @@ export default function PostForm({ initialData }: PostFormProps) {
                                     onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                                     className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-zinc-100 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-medium resize-none font-mono text-sm"
                                     placeholder="Nhập nội dung bài viết (hỗ trợ Markdown)..."
+                                />
+                            </div>
+
+                            <div className="md:col-span-2 space-y-2">
+                                <label className="text-xs font-black uppercase tracking-widest text-zinc-300">
+                                    Nội dung chi tiết (tiếng Anh)
+                                </label>
+                                <textarea
+                                    rows={15}
+                                    value={formData.contentEn}
+                                    onChange={(e) => setFormData({ ...formData, contentEn: e.target.value })}
+                                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-zinc-100 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-medium resize-none font-mono text-sm"
+                                    placeholder="English content (Markdown supported) — để trống = dùng bản tiếng Việt"
                                 />
                             </div>
 
@@ -159,7 +221,17 @@ export default function PostForm({ initialData }: PostFormProps) {
                                 </label>
                                 <select
                                     value={formData.category}
-                                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                                    onChange={(e) => {
+                                        const nextCategory = e.target.value;
+                                        const prevSuggestion = CATEGORY_EN_SUGGESTIONS[formData.category] ?? "";
+                                        // Chỉ tự điền tên tiếng Anh nếu admin chưa tự nhập giá trị khác
+                                        const shouldAutoFill = !formData.categoryEn.trim() || formData.categoryEn === prevSuggestion;
+                                        setFormData({
+                                            ...formData,
+                                            category: nextCategory,
+                                            categoryEn: shouldAutoFill ? (CATEGORY_EN_SUGGESTIONS[nextCategory] ?? "") : formData.categoryEn,
+                                        });
+                                    }}
                                     className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-zinc-100 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-semibold"
                                 >
                                     <option value="Tin tức">Tin tức</option>
@@ -167,6 +239,20 @@ export default function PostForm({ initialData }: PostFormProps) {
                                     <option value="Ưu đãi">Ưu đãi</option>
                                     <option value="Tuyển dụng">Tuyển dụng</option>
                                 </select>
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-xs font-black uppercase tracking-widest text-zinc-300">
+                                    Danh mục (tiếng Anh)
+                                </label>
+                                <input
+                                    type="text"
+                                    maxLength={191}
+                                    value={formData.categoryEn}
+                                    onChange={(e) => setFormData({ ...formData, categoryEn: e.target.value })}
+                                    className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-zinc-100 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all font-medium"
+                                    placeholder="News — để trống = dùng bản tiếng Việt"
+                                />
                             </div>
 
                             <div className="space-y-2">
@@ -238,7 +324,7 @@ export default function PostForm({ initialData }: PostFormProps) {
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    className="w-full h-14 rounded-lg border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 hover:text-white"
+                                    className="w-full h-14 rounded-xl border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700 hover:text-white"
                                 >
                                     Hủy
                                 </Button>
@@ -246,7 +332,7 @@ export default function PostForm({ initialData }: PostFormProps) {
                             <Button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="flex-[2] h-14 rounded-lg bg-teal-500 hover:bg-teal-400 text-white font-semibold shadow-lg shadow-teal-500/20"
+                                className="flex-[2] h-14 rounded-xl bg-teal-500 hover:bg-teal-400 text-white font-semibold shadow-lg shadow-teal-500/20"
                             >
                                 {isSubmitting ? (
                                     <Loader2 className="w-6 h-6 animate-spin" />

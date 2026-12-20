@@ -10,17 +10,19 @@ import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // GET user's wishlist
 export async function GET(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     const rateLimitId = session?.user?.id ? `user:${session.user.id}` : getRateLimitIdentifier(req);
     const rl = await applyRateLimit(rateLimitId, apiRateLimit, { windowMs: 60000, maxRequests: 30 });
     if (!rl.success) return rl.error!;
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     const isEn = req.cookies.get("language")?.value === "en";
@@ -82,23 +84,24 @@ export async function GET(req: NextRequest) {
         }));
     } catch (error) {
         logger.error("Wishlist fetch error", error as Error, { context: "user-wishlist-api-get", userId: String(Number(session?.user?.id))});
-        return NextResponse.json({ error: "Failed to fetch wishlist" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải danh sách yêu thích", "Failed to fetch wishlist") }, { status: 500 });
     }
 }
 
 // POST add to wishlist
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
         const { productId } = await req.json();
 
         if (!productId) {
-            return NextResponse.json({ error: "Product ID is required" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Thiếu mã sản phẩm", "Product ID is required") }, { status: 400 });
         }
 
         // Check if product exists
@@ -107,7 +110,7 @@ export async function POST(req: Request) {
         });
 
         if (!product) {
-            return NextResponse.json({ error: "Product not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
         }
 
         // Check if already in wishlist
@@ -121,7 +124,7 @@ export async function POST(req: Request) {
         });
 
         if (existing) {
-            return NextResponse.json({ error: "Product already in wishlist" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Sản phẩm đã có trong danh sách yêu thích", "Product already in wishlist") }, { status: 400 });
         }
 
         // Add to wishlist
@@ -138,16 +141,17 @@ export async function POST(req: Request) {
         return NextResponse.json(wishlistItem.product, { status: 201 });
     } catch (error) {
         logger.error("Wishlist add error", error as Error, { context: "user-wishlist-api-post", userId: String(Number(session?.user?.id))});
-        return NextResponse.json({ error: "Failed to add to wishlist" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể thêm vào danh sách yêu thích", "Failed to add to wishlist") }, { status: 500 });
     }
 }
 
 // DELETE remove from wishlist
 export async function DELETE(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -155,7 +159,7 @@ export async function DELETE(req: Request) {
         const productId = searchParams.get("productId");
 
         if (!productId) {
-            return NextResponse.json({ error: "Product ID is required" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Thiếu mã sản phẩm", "Product ID is required") }, { status: 400 });
         }
 
         await prisma.wishlist.delete({
@@ -167,9 +171,9 @@ export async function DELETE(req: Request) {
             },
         });
 
-        return NextResponse.json({ message: "Removed from wishlist" });
+        return NextResponse.json({ message: tr(lang, "Đã xóa khỏi danh sách yêu thích", "Removed from wishlist") });
     } catch (error) {
         logger.error("Wishlist remove error", error as Error, { context: "user-wishlist-api-delete", userId: String(Number(session?.user?.id))});
-        return NextResponse.json({ error: "Failed to remove from wishlist" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể xóa khỏi danh sách yêu thích", "Failed to remove from wishlist") }, { status: 500 });
     }
 }

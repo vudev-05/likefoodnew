@@ -5,19 +5,22 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
 import { decryptForDisplay } from "@/lib/encryption";
+import { NON_PURCHASE_ORDER_STATUSES } from "@/lib/ai/catalog";
+import { normalizeOrderStatus } from "@/lib/commerce";
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getServerSession(authOptions);
-  if (!session || (session.user.role !== "ADMIN")) {
+  if (!session || (!isAdminRole(session.user.role))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -65,12 +68,14 @@ export async function GET(
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }
 
-    const [orders, orderAggregate, completedOrders] = await Promise.all([
+    const [orders, orderCount, purchaseAggregate, completedOrders] = await Promise.all([
       prisma.order.findMany({
         where: { userId: Number(id) },
         select: {
           id: true,
           status: true,
+          paymentStatus: true,
+          paymentMethod: true,
           total: true,
           createdAt: true,
           orderItems: {
@@ -83,8 +88,10 @@ export async function GET(
         orderBy: { createdAt: "desc" },
         take: 20,
       }),
+      prisma.order.count({ where: { userId: Number(id) } }),
+      // Spend counts real purchases only (not cancelled / refunded / failed)
       prisma.order.aggregate({
-        where: { userId: Number(id) },
+        where: { userId: Number(id), status: { notIn: NON_PURCHASE_ORDER_STATUSES } },
         _sum: { total: true },
         _count: { id: true },
       }),
@@ -96,9 +103,9 @@ export async function GET(
       }),
     ]);
 
-    const totalSpent = orderAggregate._sum.total || 0;
-    const orderCount = orderAggregate._count.id || 0;
-    const avgOrderValue = orderCount > 0 ? totalSpent / orderCount : 0;
+    const totalSpent = purchaseAggregate._sum.total || 0;
+    const purchaseCount = purchaseAggregate._count.id || 0;
+    const avgOrderValue = purchaseCount > 0 ? totalSpent / purchaseCount : 0;
 
     return NextResponse.json({
       ...customer,
@@ -110,9 +117,11 @@ export async function GET(
       })),
       orders: orders.map((order) => ({
         ...order,
+        status: normalizeOrderStatus(order.status),
         items: order.orderItems,
       })),
       totalSpent,
+      purchaseCount,
       completedOrders,
       avgOrderValue,
       _count: {

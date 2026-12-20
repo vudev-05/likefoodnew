@@ -1,28 +1,28 @@
 /**
- * LIKEFOOD - Vietnamese Specialty Marketplace
- * Copyright (c) 2026 LIKEFOOD Team
- * Licensed under the MIT License
- * https://github.com/tranquocvu-3011/likefood
+ * LIKEFOOD - Storefront route loading state.
+ * Shown inside the shop layout while a page loads: the navbar stays visible and
+ * a light skeleton (same container/grid as real pages) fades in — no full-screen
+ * overlay, no spinner flash.
  */
 
-import { cookies } from "next/headers";
-import { Loader2 } from "lucide-react";
-
-export default async function Loading() {
- const cookieStore = await cookies();
- const lang = cookieStore.get("language")?.value === "en" ? "en" : "vi";
- const text = lang === "en" ? "Loading..." : "Đang tải...";
-
+export default function Loading() {
  return (
- <div className="min-h-screen flex items-center justify-center bg-white/95  z-50 fixed inset-0">
- <div className="text-center flex flex-col items-center justify-center">
-  <div className="relative">
-  <Loader2 className="w-12 h-12 md:w-16 md:h-16 animate-spin text-primary" />
-  <div className="absolute inset-0 blur-xl bg-primary/20 animate-pulse rounded-full" />
-  </div>
-  <p className="text-slate-500 font-bold tracking-[0.2em] uppercase text-[10px] md:text-xs mt-8 animate-pulse">
-  {text}
-  </p>
+ <div className="min-h-screen bg-slate-50 pb-12" aria-busy="true" aria-live="polite">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6 lf-fade">
+ <div className="lf-skeleton h-3 w-40 mb-4" />
+ <div className="lf-skeleton h-8 w-72 max-w-full mb-2" />
+ <div className="lf-skeleton h-4 w-96 max-w-full mb-6" />
+ <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+ {Array.from({ length: 12 }).map((_, i) => (
+ <div key={i} className="rounded-2xl border border-slate-100 bg-white p-2.5">
+ <div className="lf-skeleton aspect-square w-full rounded-xl" />
+ <div className="lf-skeleton h-3 w-2/3 mt-3" />
+ <div className="lf-skeleton h-4 w-full mt-2" />
+ <div className="lf-skeleton h-5 w-1/2 mt-3" />
+ </div>
+ ))}
+ </div>
+ <span className="sr-only">Loading…</span>
  </div>
  </div>
  );

@@ -5,6 +5,7 @@
  */
 
 import prisma from "@/lib/prisma";
+import { DEFAULT_CONTACT } from "@/lib/contact-defaults";
 
 export interface ContactInfo {
   email: string;
@@ -12,11 +13,7 @@ export interface ContactInfo {
   address: string;
 }
 
-const DEFAULTS: ContactInfo = {
-  email: "tranquocvu3011@gmail.com",
-  phone: "+1 402-315-8105",
-  address: "Omaha, NE 68136, United States",
-};
+const DEFAULTS: ContactInfo = { ...DEFAULT_CONTACT };
 
 let cachedInfo: ContactInfo | null = null;
 let cacheTimestamp = 0;

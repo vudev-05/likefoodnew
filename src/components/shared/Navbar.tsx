@@ -15,7 +15,8 @@ import { useCartState } from "@/contexts/CartContext";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import MiniCart from "@/components/cart/MiniCart";
 import UserDropdown from "@/components/navbar/UserDropdown";
 import LanguageToggle from "@/components/navbar/LanguageToggle";
@@ -27,6 +28,7 @@ import { useNavbarConfig } from "@/hooks/useNavbarConfig";
 import { useWishlistCount } from "@/hooks/useWishlistCount";
 import { useSearchHints } from "@/hooks/useSearchHints";
 import { analytics } from "@/lib/analytics/sdk";
+import { isAdminRole } from "@/lib/roles";
 
 // ── Mobile inline search — expands in-header on tap, no drawer required
 // ─────────────────────────────────────────────────────────────────────────────
@@ -38,8 +40,7 @@ import { analytics } from "@/lib/analytics/sdk";
 // Main Navbar content (must be inside Suspense for useSearchParams)
 // ─────────────────────────────────────────────────────────────────────────────
 function NavbarContent() {
-    const { t, dict } = useLanguage();
-    const reduceMotion = useReducedMotion();
+    const { t, dict, isVietnamese } = useLanguage();
 
     // ── Custom hooks (replaces 15+ inline states) ─────────────────────────
     const { isScrolled, isHidden } = useNavbarScroll();
@@ -90,12 +91,39 @@ function NavbarContent() {
     const { suggestions, isLoading: isLoadingHints } = useSearchHints(searchQuery, showSuggestions || mobileSearchActive);
 
     const desktopSearchRef = useRef<HTMLInputElement>(null);
+    const navRef = useRef<HTMLElement>(null);
+
+    // Publish how much of the viewport the navbar covers (0 once it has scrolled away) as
+    // --lf-navbar-offset, so sticky page elements (e.g. product section tabs) sit below it.
+    useEffect(() => {
+        const el = navRef.current;
+        if (!el) return;
+        let frame = 0;
+        const update = () => {
+            frame = 0;
+            const bottom = Math.max(0, Math.round(el.getBoundingClientRect().bottom));
+            document.documentElement.style.setProperty("--lf-navbar-offset", `${bottom}px`);
+        };
+        const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+        update();
+        window.addEventListener("scroll", schedule, { passive: true });
+        window.addEventListener("resize", schedule);
+        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+        ro?.observe(el);
+        return () => {
+            if (frame) cancelAnimationFrame(frame);
+            window.removeEventListener("scroll", schedule);
+            window.removeEventListener("resize", schedule);
+            ro?.disconnect();
+            document.documentElement.style.removeProperty("--lf-navbar-offset");
+        };
+    }, []);
     const { totalItems, lastAddedId } = useCartState();
     const { data: session } = useSession();
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
-    const isAdminUser = session?.user?.role === "ADMIN";
+    const isAdminUser = isAdminRole(session?.user?.role);
 
     // Close MegaMenu when navigating
     useEffect(() => {
@@ -235,7 +263,7 @@ function NavbarContent() {
                 onClick={() => setIsOpen(false)}
                 className="group flex items-center gap-3.5 p-3 rounded-2xl transition-all border bg-slate-50 border-transparent hover:border-emerald-200 hover:bg-emerald-50 hover:shadow-sm"
             >
-                <div className="w-9 h-9 rounded-2xl bg-white shadow-sm flex items-center justify-center transition-transform text-emerald-600 group-hover:scale-110">
+                <div className="w-9 h-9 rounded-2xl bg-white shadow-sm flex items-center justify-center transition-transform text-emerald-600 group-hover:scale-[1.03]">
                     {item.icon}
                 </div>
                 <span className="text-[13px] font-bold text-slate-700 group-hover:text-emerald-800 transition-colors">{item.label}</span>
@@ -248,7 +276,8 @@ function NavbarContent() {
     return (
         <>
             <nav
-                className="sticky top-0 z-[100] bg-white backdrop-blur-lg shadow-[0_4px_30px_rgba(0,0,0,0.06)]"
+                ref={navRef}
+                className="sticky top-0 z-[100] bg-white shadow-[0_4px_30px_rgba(0,0,0,0.06)]"
             >
                 {/* Skip to Content Link for Accessibility */}
                 <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-[9999] focus:p-4 focus:bg-white/10 focus:text-slate-900 focus:font-bold focus:rounded-br-2xl focus:shadow-xl top-0 left-0 transition-transform">
@@ -256,16 +285,12 @@ function NavbarContent() {
                 </a>
 
                 {announcementEnabled && (
-                    <div className="w-full border-b border-emerald-800/10 bg-[#DFF0E0] h-8" role="region" aria-label="Store announcements">
-                        <div className="w-full px-4 sm:px-6 lg:px-[6%] flex items-center justify-between h-full">
-                            <span className="sr-only">{announcementItems.join(" | ")}</span>
+                    <div className="w-full border-b border-emerald-800/10 bg-[#DFF0E0] h-8" role="region" aria-label={isVietnamese ? "Thông báo cửa hàng" : "Store announcements"}>
+                        <div className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] flex items-center justify-between h-full mx-auto">
+                            <span className="sr-only">{announcementItems.map((msg) => (t(msg as any) === msg && !msg.includes(".") ? msg : t(msg as any))).join(" | ")}</span>
                             <div className="flex-1 overflow-hidden relative mr-4 h-full flex items-center">
-                                <motion.div
-                                    className="flex w-max whitespace-nowrap"
-                                    aria-hidden="true"
-                                    animate={reduceMotion ? { x: 0 } : { x: ["0%", "-50%"] }}
-                                    transition={reduceMotion ? { duration: 0 } : { duration: 40, ease: "linear", repeat: Infinity }}
-                                >
+                                {/* CSS marquee (compositor-only, no per-frame JavaScript); paused by reduced motion */}
+                                <div className="lf-marquee flex w-max whitespace-nowrap" aria-hidden="true">
                                     {/* Repeat content to create smooth marquee loop. */}
                                     {[...Array(4)].map((_, groupIdx) => (
                                         <div key={groupIdx} className="flex items-center">
@@ -279,11 +304,11 @@ function NavbarContent() {
                                             ))}
                                         </div>
                                     ))}
-                                </motion.div>
+                                </div>
                             </div>
                             
                             {/* Auth links mapped to Topbar */}
-                            <div className="flex flex-shrink-0 items-center justify-end gap-3 text-[10px] font-black text-emerald-900/70 tracking-wider">
+                            <div className="flex flex-shrink-0 items-center justify-end gap-3 text-[10px] font-extrabold text-emerald-900/70 tracking-wider">
                                 {!session && (
                                     <Link href="/login" className="hover:text-emerald-900 transition-colors uppercase">
                                         {t("common.login")}
@@ -295,13 +320,13 @@ function NavbarContent() {
                 )}
 
                 {/* ========== MAIN HEADER ========== */}
-                <div className={`w-full px-4 sm:px-6 lg:px-[6%] bg-white border-b border-slate-100/60 transition-all duration-150 ease-out py-3 relative z-[70]`}>
+                <div className={`w-full px-4 sm:px-6 lg:px-[max(2rem,calc((100%_-_1320px)/2_+_2rem))] bg-white border-b border-slate-100/60 transition-all duration-150 ease-out py-3 relative z-[70]`}>
                     <div className="flex items-center justify-between gap-4 lg:gap-8">
                         {/* Logo */}
                         <Link href="/" className="flex-shrink-0">
                             <motion.img
-                                src="/logo.png?v=2"
-                                alt="LIKEFOOD - Đặc sản Việt Nam tại Mỹ"
+                                src="/logo-header.webp" width={379} height={96}
+                                alt={isVietnamese ? "LIKEFOOD - Đặc sản Việt Nam tại Mỹ" : "LIKEFOOD - Vietnamese specialties in the USA"}
                                 className={`w-auto object-contain transition-all duration-300 h-7 xs:h-9 sm:h-10`}
                                 whileHover={{ scale: 1.03 }}
                             />
@@ -353,7 +378,7 @@ function NavbarContent() {
                                             initial={{ opacity: 0, y: 10, scale: 0.98 }}
                                             animate={{ opacity: 1, y: 0, scale: 1 }}
                                             exit={{ opacity: 0, y: 10, scale: 0.98 }}
-                                            className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-100 rounded-[1.5rem] shadow-[0_20px_60px_rgba(0,0,0,0.12)] overflow-hidden z-[60]"
+                                            className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-100 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.12)] overflow-hidden z-[60]"
                                         >
                                             <SearchSuggestions
                                                 query={searchQuery}
@@ -380,7 +405,7 @@ function NavbarContent() {
                                 onClick={() => setIsOpen(true)}
                                 aria-label="Menu"
                                 className="p-2 xs:p-2.5 text-slate-800 hover:bg-slate-100 rounded-xl transition-colors bg-slate-50 border border-slate-200 shadow-sm"
-                                whileTap={{ scale: 0.9 }}
+                                whileTap={{ scale: 0.95 }}
                             >
                                 <MoreHorizontal className="w-5 h-5 text-emerald-700" />
                             </motion.button>
@@ -397,11 +422,11 @@ function NavbarContent() {
                             <Link href="/profile/wishlist" aria-label={t("navbar.wishlist")} className="flex">
                                 <motion.div
                                     whileHover={{
-                                        y: -4,
+                                        y: -2,
                                         backgroundColor: "#f43f5e0d", // rgba(244, 63, 94, 0.05)
                                         borderColor: "#f43f5e33"      // rgba(244, 63, 94, 0.2)
                                     }}
-                                    whileTap={{ scale: 0.9 }}
+                                    whileTap={{ scale: 0.95 }}
                                     className="p-3 bg-slate-50/50 hover:bg-white/70 border border-transparent rounded-2xl transition-all group relative"
                                 >
                                     <Heart className="w-5 h-5 text-slate-600 group-hover:text-rose-500 transition-colors" />
@@ -409,7 +434,7 @@ function NavbarContent() {
                                         <motion.span
                                             initial={{ scale: 0 }}
                                             animate={{ scale: 1 }}
-                                            className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-lg"
+                                            className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center border-2 border-white shadow-lg"
                                         >
                                             {wishlistCount > 99 ? "99+" : wishlistCount}
                                         </motion.span>
@@ -428,20 +453,20 @@ function NavbarContent() {
                                     } : {}}
                                     transition={{ duration: 0.4 }}
                                     whileHover={{
-                                        y: -4,
+                                        y: -2,
                                         backgroundColor: "#10b9810d", // rgba(16, 185, 129, 0.05)
                                         borderColor: "#10b98133"      // rgba(16, 185, 129, 0.2)
                                     }}
-                                    whileTap={{ scale: 0.9 }}
-                                    className="p-3 bg-slate-50/50 hover:bg-white/70 border border-transparent rounded-2xl transition-all group relative"
+                                    whileTap={{ scale: 0.95 }}
+                                    className="p-3 bg-slate-50/50 hover:bg-white/70 border border-transparent rounded-xl transition-all group relative"
                                 >
                                     <ShoppingCart className="w-5 h-5 text-slate-600 group-hover:text-primary transition-colors" />
                                     {isMounted && totalItems > 0 && (
                                         <motion.span
-                                            className="absolute -top-2 -right-2 bg-primary text-white text-[9px] font-black w-5 h-5 flex items-center justify-center rounded-full border-2 border-white shadow-xl"
-                                            initial={{ scale: 0, y: 10 }}
-                                            animate={{ scale: 1, y: 0 }}
-                                            transition={{ type: "spring", stiffness: 500, damping: 15 }}
+                                            className="absolute -top-2 -right-2 bg-primary text-white text-[9px] font-extrabold w-5 h-5 flex items-center justify-center rounded-full border-2 border-white shadow-xl"
+                                            initial={{ scale: 0.6, opacity: 0 }}
+                                            animate={{ scale: 1, opacity: 1 }}
+                                            transition={{ duration: 0.2, ease: EASE_OUT }}
                                             key={totalItems} // Trigger re-animation on count change
                                         >
                                             {totalItems > 99 ? "99+" : totalItems}
@@ -456,10 +481,10 @@ function NavbarContent() {
                                 <Link
                                     href="/admin/dashboard"
                                     className="hidden lg:flex items-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition-all shadow-md shadow-amber-500/30 hover:shadow-amber-500/50 group"
-                                    title="Trang quản trị"
+                                    title={isVietnamese ? "Trang quản trị" : "Admin dashboard"}
                                 >
                                     <Crown className="w-4 h-4" />
-                                    <span className="text-[11px] font-black uppercase tracking-wider">Admin</span>
+                                    <span className="text-[11px] font-extrabold uppercase tracking-wider">Admin</span>
                                 </Link>
                             )}
 
@@ -470,7 +495,7 @@ function NavbarContent() {
                                         onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                                         aria-label={t("navbar.accountSettings")}
                                         aria-expanded={isUserMenuOpen}
-                                        className="relative w-10 h-10 bg-slate-50 hover:bg-white rounded-2xl flex items-center justify-center overflow-hidden border-2 border-transparent hover:border-primary/30 transition-all shadow-sm"
+                                        className="relative w-10 h-10 bg-slate-50 hover:bg-white rounded-xl flex items-center justify-center overflow-hidden border-2 border-transparent hover:border-primary/30 transition-all shadow-sm"
                                         whileHover={{ y: -2 }}
                                     >
                                         {session.user.image ? (
@@ -498,14 +523,14 @@ function NavbarContent() {
 
                             {/* Mobile Menu Toggle (Glassmorphism style) */}
                             <motion.button
-                                className={`lg:hidden p-2.5 rounded-2xl transition-all shadow-md ${isOpen
+                                className={`lg:hidden p-2.5 rounded-xl transition-all shadow-md ${isOpen
                                     ? "bg-primary text-white shadow-primary/20"
                                     : "bg-white/40 backdrop-blur-md text-slate-800 border border-slate-200/50"}`}
                                 onClick={() => setIsOpen(!isOpen)}
                                 aria-label={isOpen ? t("common.close") : t("common.categories")}
                                 aria-expanded={isOpen}
                                 aria-controls="mobile-drawer"
-                                whileTap={{ scale: 0.9 }}
+                                whileTap={{ scale: 0.95 }}
                             >
                                 <AnimatePresence mode="wait">
                                     {isOpen ? <X key="x" className="w-5 h-5" /> : <Menu key="m" className="w-6 h-6" />}
@@ -517,7 +542,7 @@ function NavbarContent() {
 
                 {/* ========== QUICK NAV ROW ========== */}
                 <div className="block bg-white z-[60] relative border-b border-slate-100">
-                    <div className="w-full px-4 sm:px-6 lg:px-[6%] bg-white flex justify-between items-center py-2 lg:py-0">
+                    <div className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] bg-white flex justify-between items-center py-2 lg:py-0 mx-auto">
                         {/* Category Button aligned to Sidebar */}
                                 <div className="block w-full lg:w-[240px] xl:w-[260px] flex-shrink-0 relative group">
                                     <motion.button
@@ -525,11 +550,11 @@ function NavbarContent() {
                                             if (window.innerWidth >= 1024 && pathname === "/") return;
                                             setIsMegaMenuOpen(!isMegaMenuOpen);
                                         }}
-                                        className={`w-full rounded-lg lg:rounded-none h-[40px] md:h-[46px] flex items-center justify-between px-3 md:px-4 bg-[#7D9A6E] text-white hover:bg-[#728F63] transition-colors font-bold uppercase tracking-wider text-[12px] md:text-[13px] ${pathname !== "/" ? "cursor-pointer" : "cursor-pointer lg:cursor-default"}`}
+                                        className={`w-full rounded-xl lg:rounded-none h-[40px] md:h-[46px] flex items-center justify-between px-3 md:px-4 bg-[#7D9A6E] text-white hover:bg-[#728F63] transition-colors font-bold uppercase tracking-wider text-[12px] md:text-[13px] ${pathname !== "/" ? "cursor-pointer" : "cursor-pointer lg:cursor-default"}`}
                                     >
                                         <div className="flex items-center gap-2 md:gap-2.5">
                                             <Menu className="w-4 h-4 md:w-5 md:h-5 opacity-90"/>
-                                            <span className="truncate">{t("navbar.categoryBtn") || "Danh mục"}</span>
+                                            <span className="truncate">{t("navbar.categoryBtn") || (isVietnamese ? "Danh mục" : "Categories")}</span>
                                         </div>
                                         <ChevronDown className={`w-4 h-4 md:w-4 md:h-4 transition-transform duration-300 ${isMegaMenuOpen ? 'rotate-180' : ''} ${pathname === "/" ? "lg:hidden" : ""}`} />
                                     </motion.button>
@@ -575,7 +600,7 @@ function NavbarContent() {
                                     <div className="w-full flex items-center justify-between px-2 xl:px-4 py-1">
                                         {navLinks.map((item) => (
                                             <Link key={item.href} href={item.href} className={`relative block px-2 py-2.5 text-[11px] lg:text-[12px] font-bold uppercase tracking-wider transition-colors group ${item.highlight ? "text-red-600 hover:text-red-700" : pathname === item.href ? "text-slate-900" : "text-slate-800 hover:text-slate-900"}`}>
-                                                <span className="relative">{t(item.label as any) === item.label && !item.label.includes('.') ? item.label : t(item.label as any)}<span className={`absolute -bottom-0.5 left-0 h-[2px] bg-slate-700/30 rounded-full transition-all duration-300 ${pathname === item.href ? "w-full" : "w-0 group-hover:w-full"}`} /></span>
+                                                <span className="relative">{!isVietnamese && (item as { labelEn?: string }).labelEn ? (item as { labelEn?: string }).labelEn : t(item.label as any) === item.label && !item.label.includes('.') ? item.label : t(item.label as any)}<span className={`absolute -bottom-0.5 left-0 h-[2px] bg-slate-700/30 rounded-full transition-all duration-300 ${pathname === item.href ? "w-full" : "w-0 group-hover:w-full"}`} /></span>
                                             </Link>
                                         ))}
                                     </div>
@@ -650,18 +675,18 @@ function NavbarContent() {
                                 <div className="sticky top-0 bg-white/95 backdrop-blur-xl px-5 py-4 flex items-center justify-between border-b border-emerald-800/10 z-10">
                                     <Link href="/" onClick={() => setIsOpen(false)}>
                                         <motion.img
-                                            src="/logo.png?v=2"
-                                            alt="LIKEFOOD - Đặc sản Việt Nam tại Mỹ"
+                                            src="/logo-header.webp" width={379} height={96}
+                                            alt={isVietnamese ? "LIKEFOOD - Đặc sản Việt Nam tại Mỹ" : "LIKEFOOD - Vietnamese specialties in the USA"}
                                             className="h-7 xs:h-8 sm:h-9 w-auto"
-                                            initial={{ opacity: 0, x: -20 }}
+                                            initial={{ opacity: 0, x: -12 }}
                                             animate={{ opacity: 1, x: 0 }}
                                         />
                                     </Link>
                                     <motion.button
                                         onClick={() => setIsOpen(false)}
                                         aria-label={t("common.close")}
-                                        className="p-2.5 bg-slate-50 hover:bg-slate-100 rounded-2xl transition-colors"
-                                        whileTap={{ scale: 0.9 }}
+                                        className="p-2.5 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors"
+                                        whileTap={{ scale: 0.95 }}
                                     >
                                         <X className="w-5 h-5 text-slate-800" />
                                     </motion.button>
@@ -671,7 +696,7 @@ function NavbarContent() {
 
                                     {/* Primary navigation synced with desktop */}
                                     <div className="space-y-3">
-                                        <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 px-1">{t("navbar.discover")}</h3>
+                                        <h3 className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-slate-400 px-1">{t("navbar.discover")}</h3>
                                         <div className="grid grid-cols-1 gap-2">
                                             {mobilePrimaryLinks.map((item, idx) => renderMobileNavLink(item, idx, 0.3))}
                                         </div>
@@ -680,7 +705,7 @@ function NavbarContent() {
                                     {/* Account shortcuts */}
                                     {session && (
                                         <div className="space-y-3">
-                                            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 px-1">{t("navbar.member")}</h3>
+                                            <h3 className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-slate-400 px-1">{t("navbar.member")}</h3>
                                             <div className="grid grid-cols-1 gap-2">
                                                 {mobileAccountLinks.map((item, idx) => renderMobileNavLink(item, idx, 0.45))}
                                             </div>
@@ -692,18 +717,18 @@ function NavbarContent() {
                                         <motion.div
                                             initial={{ opacity: 0, y: 8 }}
                                             animate={{ opacity: 1, y: 0 }}
-                                            transition={{ delay: 0.58 }}
+                                            transition={{ delay: 0.23 }}
                                         >
                                             <Link
                                                 href="/admin/dashboard"
                                                 onClick={() => setIsOpen(false)}
-                                                className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 shadow-sm"
+                                                className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-emerald-50 shadow-sm"
                                             >
                                                 <div className="w-9 h-9 rounded-2xl bg-emerald-500 text-white shadow-sm flex items-center justify-center">
                                                     <Settings className="w-4.5 h-4.5" />
                                                 </div>
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="text-[12px] font-black uppercase tracking-wider text-emerald-700">{t("navbar.adminPortal")}</p>
+                                                    <p className="text-[12px] font-extrabold uppercase tracking-wider text-emerald-700">{t("navbar.adminPortal")}</p>
                                                     <p className="text-[11px] font-semibold text-emerald-600/90">{t("navbar.dashboard") || "Dashboard"}</p>
                                                 </div>
                                                 <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-emerald-500" />
@@ -713,7 +738,7 @@ function NavbarContent() {
 
                                     {/* Language toggle for mobile */}
                                     <div className="flex items-center justify-between py-3 px-1 border-t border-slate-100">
-                                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">{t("navbar.language")}</span>
+                                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{t("navbar.language")}</span>
                                         <LanguageToggle />
                                     </div>
 
@@ -722,14 +747,14 @@ function NavbarContent() {
                                         href={`tel:${supportPhone}`}
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
-                                        transition={{ delay: 0.55 }}
+                                        transition={{ delay: 0.22 }}
                                         className="flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-100 rounded-2xl"
                                     >
                                         <div className="w-9 h-9 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-sm">
                                             <Phone className="w-4 h-4" />
                                         </div>
                                         <div>
-                                            <p className="text-[10px] font-black uppercase tracking-wider text-emerald-600">{t("footer.hotline") || "Hotline 24/7"}</p>
+                                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">{t("footer.hotline") || "Hotline 24/7"}</p>
                                             <p className="text-[13px] font-bold text-emerald-800">{supportPhone}</p>
                                         </div>
                                     </motion.a>
@@ -740,15 +765,15 @@ function NavbarContent() {
                                             className="pt-6 border-t border-slate-100 space-y-3"
                                             initial={{ opacity: 0 }}
                                             animate={{ opacity: 1 }}
-                                            transition={{ delay: 0.6 }}
+                                            transition={{ delay: 0.24 }}
                                         >
                                             <Link href="/login" onClick={() => setIsOpen(false)}>
-                                                <Button className="w-full h-11 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-black text-[12px] uppercase tracking-wider shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 transition-all border-none">
+                                                <Button className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-extrabold text-[12px] uppercase tracking-wider shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 transition-all border-none">
                                                     {t("navbar.loginNow")}
                                                 </Button>
                                             </Link>
                                             <Link href="/register" onClick={() => setIsOpen(false)}>
-                                                <Button variant="outline" className="w-full h-11 rounded-2xl border-2 border-emerald-500 text-emerald-600 font-bold text-[12px] uppercase tracking-wider hover:bg-emerald-50 transition-all">
+                                                <Button variant="outline" className="w-full h-11 rounded-xl border-2 border-emerald-500 text-emerald-600 font-bold text-[12px] uppercase tracking-wider hover:bg-emerald-50 transition-all">
                                                     {t("navbar.createAccount")}
                                                 </Button>
                                             </Link>
@@ -758,10 +783,10 @@ function NavbarContent() {
                                     {/* Session Info if Logged In */}
                                     {session && (
                                         <motion.div
-                                            className="p-4 bg-primary/5 rounded-3xl border border-primary/10 flex items-center gap-4"
+                                            className="p-4 bg-primary/5 rounded-2xl border border-primary/10 flex items-center gap-4"
                                             initial={{ opacity: 0 }}
                                             animate={{ opacity: 1 }}
-                                            transition={{ delay: 0.6 }}
+                                            transition={{ delay: 0.24 }}
                                         >
                                             <div className="w-12 h-12 rounded-2xl bg-white/10 shadow-sm overflow-hidden p-0.5 relative">
                                                 <Image
@@ -774,11 +799,11 @@ function NavbarContent() {
                                                 />
                                             </div>
                                             <div>
-                                                <p className="text-[10px] font-black text-primary uppercase tracking-widest">{t("navbar.member")}</p>
+                                                <p className="text-[10px] font-extrabold text-primary uppercase tracking-widest">{t("navbar.member")}</p>
                                                 <p className="text-[14px] font-bold text-slate-800 truncate max-w-[150px]">{session.user.name}</p>
                                             </div>
                                             <Link href="/profile" className="ml-auto" onClick={() => setIsOpen(false)}>
-                                                <Button size="sm" variant="ghost" className="p-2 text-primary hover:bg-primary/10 rounded-2xl">
+                                                <Button size="sm" variant="ghost" className="p-2 text-primary hover:bg-primary/10 rounded-xl">
                                                     <Settings className="w-5 h-5" />
                                                 </Button>
                                             </Link>
@@ -798,7 +823,7 @@ export default function Navbar() {
     return (
         <Suspense fallback={
             <nav className="sticky top-0 z-[100] bg-[#DFF0E0] shadow-sm">
-                <div className="w-full px-4 sm:px-6 lg:px-[8%]">
+                <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="flex h-16 items-center justify-between">
                         <div className="flex items-center gap-4">
                             <div className="w-24 h-8 bg-white/20 animate-pulse rounded-lg" />

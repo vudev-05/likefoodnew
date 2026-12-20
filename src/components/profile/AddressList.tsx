@@ -49,10 +49,10 @@ export function AddressList({
     const { language } = useLanguage();
 
     return (
-        <Card className="border-none shadow-lg shadow-slate-200/50 rounded-[2.5rem]">
-            <CardContent className="p-8 md:p-10">
+        <Card className="border border-slate-100 shadow-sm rounded-2xl">
+            <CardContent className="p-5 md:p-6">
                 <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-2xl font-black uppercase tracking-tighter flex items-center gap-3">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 flex items-center gap-3">
                         <MapPin className="w-6 h-6 text-primary" />
                         {language === "vi" ? "Địa chỉ giao hàng" : "Shipping Addresses"}
                     </h2>
@@ -61,7 +61,7 @@ export function AddressList({
                             onEditAddress(null);
                             onShowForm(true);
                         }}
-                        className="rounded-full bg-primary hover:bg-primary/90 text-white font-black uppercase tracking-widest text-xs gap-2"
+                        className="h-9 px-3 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-sm gap-2"
                     >
                         <Plus className="w-4 h-4" />
                         {language === "vi" ? "Thêm địa chỉ" : "Add address"}
@@ -78,16 +78,16 @@ export function AddressList({
                         {addresses.map((address) => (
                             <div
                                 key={address.id}
-                                className="p-6 rounded-3xl bg-slate-50 border-2 border-slate-100 hover:border-primary/30 transition-colors"
+                                className="p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-emerald-200 transition-colors"
                             >
                                 <div className="flex items-start justify-between">
                                     <div className="flex-1">
                                         {address.isDefault && (
-                                            <span className="inline-block px-3 py-1 bg-primary text-white text-[10px] font-black uppercase tracking-widest rounded-full mb-2">
+                                            <span className="inline-block px-3 py-1 bg-primary text-white text-[10px] font-extrabold uppercase tracking-wider rounded-full mb-2">
                                                 {language === "vi" ? "Mặc định" : "Default"}
                                             </span>
                                         )}
-                                        <p className="font-black text-lg text-slate-900 mb-1">{address.fullName}</p>
+                                        <p className="font-bold text-base text-slate-900 mb-1">{address.fullName}</p>
                                         <p className="text-slate-600 font-medium">{address.address}</p>
                                         <p className="text-slate-600 font-medium">
                                             {address.city}{address.state ? `, ${address.state}` : ""} {address.zipCode}
@@ -100,13 +100,13 @@ export function AddressList({
                                                 onEditAddress(address);
                                                 onShowForm(true);
                                             }}
-                                            className="p-2 hover:bg-white rounded-2xl transition-colors text-slate-400 hover:text-primary"
+                                            className="p-2 hover:bg-white rounded-xl transition-colors text-slate-400 hover:text-primary"
                                         >
                                             <Edit className="w-4 h-4" />
                                         </button>
                                         <button
                                             onClick={() => onDelete(String(address.id))}
-                                            className="p-2 hover:bg-white rounded-2xl transition-colors text-slate-400 hover:text-red-500"
+                                            className="p-2 hover:bg-white rounded-xl transition-colors text-slate-400 hover:text-red-500"
                                         >
                                             <X className="w-4 h-4" />
                                         </button>
@@ -150,7 +150,7 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
         <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                         {language === "vi" ? "Họ và tên *" : "Full name *"}
                     </label>
                     <input
@@ -158,11 +158,11 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
                         required
                         value={formData.fullName}
                         onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                        className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                        className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                     />
                 </div>
                 <div>
-                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                         {language === "vi" ? "Số điện thoại *" : "Phone number *"}
                     </label>
                     <input
@@ -170,12 +170,12 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
                         required
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                        className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                        className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                     />
                 </div>
             </div>
             <div>
-                <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                     {language === "vi" ? "Địa chỉ *" : "Address *"}
                 </label>
                 <input
@@ -183,12 +183,12 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
                     required
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                    className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                 />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                         {language === "vi" ? "Thành phố *" : "City *"}
                     </label>
                     <input
@@ -196,22 +196,22 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
                         required
                         value={formData.city}
                         onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                        className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                        className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                     />
                 </div>
                 <div>
-                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                         {language === "vi" ? "Bang/Tiểu bang" : "State"}
                     </label>
                     <input
                         type="text"
                         value={formData.state}
                         onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                        className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                        className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                     />
                 </div>
                 <div>
-                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 block">
+                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2 block">
                         {language === "vi" ? "Mã ZIP *" : "Zip code *"}
                     </label>
                     <input
@@ -219,7 +219,7 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
                         required
                         value={formData.zipCode}
                         onChange={(e) => setFormData({ ...formData, zipCode: e.target.value })}
-                        className="w-full bg-slate-50 border-none ring-1 ring-slate-100 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                        className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                     />
                 </div>
             </div>
@@ -239,7 +239,7 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
                 <Button
                     type="submit"
                     disabled={isLoading}
-                    className="flex-1 h-12 rounded-full bg-primary hover:bg-primary/90 text-white font-black uppercase tracking-widest"
+                    className="flex-1 h-11 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-sm"
                 >
                     {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : (language === "vi" ? "Lưu địa chỉ" : "Save address")}
                 </Button>
@@ -247,7 +247,7 @@ export function AddressForm({ address, isLoading, onSave, onCancel }: AddressFor
                     type="button"
                     onClick={onCancel}
                     variant="outline"
-                    className="flex-1 h-12 rounded-full"
+                    className="flex-1 h-11 rounded-xl"
                 >
                     {language === "vi" ? "Hủy" : "Cancel"}
                 </Button>

@@ -11,15 +11,17 @@ import { sendVerificationEmail } from "@/lib/mail";
 import crypto from "crypto";
 import { loginRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
 import { verifyTurnstileToken } from "@/lib/captcha";
-import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // POST /api/auth/magic-link — Gửi Magic Link đăng nhập
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         const { email, turnstileToken } = await req.json();
 
         if (!email || typeof email !== "string") {
-            return NextResponse.json({ error: "Email không hợp lệ" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Email không hợp lệ", "Invalid email") }, { status: 400 });
         }
 
         // Tích hợp chống Bruteforce/Spam Rate Limiting cho riêng Magic Link/OTP
@@ -41,7 +43,7 @@ export async function POST(req: NextRequest) {
 
         // Anti-enumeration: luôn trả về thành công
         if (!user || !user.emailVerified) {
-            return NextResponse.json({ message: "Nếu email tồn tại, link đăng nhập đã được gửi." });
+            return NextResponse.json({ message: tr(lang, "Nếu email tồn tại, link đăng nhập đã được gửi.", "If the email exists, a sign-in link has been sent.") });
         }
 
         // Tạo token an toàn
@@ -67,17 +69,17 @@ export async function POST(req: NextRequest) {
         if (!emailResult.success) {
             logger.error(`[magic-link] Failed to send email: ${emailResult.error}`);
             return NextResponse.json(
-                { error: "Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP." },
+                { error: tr(lang, "Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP.", "Could not send the email. Please try again later.") },
                 { status: 500 }
             );
         }
 
-        return NextResponse.json({ message: "Link đăng nhập đã được gửi vào email của bạn." });
+        return NextResponse.json({ message: tr(lang, "Link đăng nhập đã được gửi vào email của bạn.", "A sign-in link has been sent to your email.") });
     } catch (error) {
         const _message = error instanceof Error ? error.message : String(error);
         logger.error("[magic-link] Error", error as Error, { context: "auth-magic-link" });
         return NextResponse.json(
-            { error: "Lỗi server. Kiểm tra cấu hình SMTP và env." },
+            { error: tr(lang, "Lỗi server. Kiểm tra cấu hình SMTP và env.", "Server error. Please try again later.") },
             { status: 500 }
         );
     }

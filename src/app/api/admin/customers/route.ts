@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -12,12 +13,13 @@ import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { Prisma } from "../../../../generated/client";
 import { decryptForDisplay } from "@/lib/encryption";
+import { NON_PURCHASE_ORDER_STATUSES } from "@/lib/ai/catalog";
 
 // GET all customers (admin)
 export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -69,21 +71,32 @@ export async function GET(req: Request) {
             }),
         ]);
 
-        // Get order stats in a single query (avoid N+1)
-        const orderStats = await prisma.order.groupBy({
-            by: ["userId"],
-            where: { userId: { in: customers.map((c) => c.id) } },
-            _count: { _all: true },
-            _sum: { total: true },
-        });
-        const statsMap = new Map(
-            orderStats.map((s) => [s.userId, { count: s._count._all, total: s._sum.total ?? 0 }])
+        // Get order stats in a single query each (avoid N+1).
+        // orderCount = all orders; totalSpent / purchaseCount exclude cancelled/refunded/failed orders.
+        const ids = customers.map((c) => c.id);
+        const [orderCounts, purchaseStats] = await Promise.all([
+            prisma.order.groupBy({
+                by: ["userId"],
+                where: { userId: { in: ids } },
+                _count: { _all: true },
+            }),
+            prisma.order.groupBy({
+                by: ["userId"],
+                where: { userId: { in: ids }, status: { notIn: NON_PURCHASE_ORDER_STATUSES } },
+                _count: { _all: true },
+                _sum: { total: true },
+            }),
+        ]);
+        const countMap = new Map(orderCounts.map((s) => [s.userId, s._count._all]));
+        const spendMap = new Map(
+            purchaseStats.map((s) => [s.userId, { count: s._count._all, total: s._sum.total ?? 0 }])
         );
         const customersWithStats = customers.map((customer) => ({
             ...customer,
             phone: decryptForDisplay(customer.phone),
-            totalSpent: statsMap.get(customer.id)?.total ?? 0,
-            orderCount: statsMap.get(customer.id)?.count ?? 0,
+            totalSpent: spendMap.get(customer.id)?.total ?? 0,
+            purchaseCount: spendMap.get(customer.id)?.count ?? 0,
+            orderCount: countMap.get(customer.id) ?? 0,
         }));
 
         return NextResponse.json({

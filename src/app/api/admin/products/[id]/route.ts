@@ -5,11 +5,19 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
+import {
+    parseOptionalDate,
+    parseOptionalNumber,
+    validateExistingVariants,
+    validateProductPricing,
+} from "@/lib/products/price-rules";
 
 // GET /api/admin/products/[id] - Lấy chi tiết sản phẩm cho trang admin (không include reviews/flash sale nặng)
 export async function GET(
@@ -19,7 +27,7 @@ export async function GET(
     try {
         const session = await getServerSession(authOptions);
 
-        if (!session || (session.user.role !== "ADMIN")) {
+        if (!session || (!isAdminRole(session.user.role))) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
@@ -60,10 +68,11 @@ export async function PUT(
 ) {
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const lang = getRequestLanguage(request);
     try {
         const { id } = await params;
         const body = await request.json();
@@ -103,7 +112,40 @@ export async function PUT(
 
         const priceNumber = normalizeNumber(price);
         const originalPriceNumber = normalizeNumber(originalPrice);
-        const salePriceNumber = normalizeNumber(salePrice);
+
+        // ── Price rules: validate the RESULTING pricing (new values merged over stored ones) ──
+        const existing = await prisma.product.findUnique({
+            where: { id: Number(id) },
+            select: { price: true, salePrice: true, saleStartAt: true, saleEndAt: true },
+        });
+        if (!existing) {
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
+        }
+        const parsedPrice = parseOptionalNumber(price);
+        const parsedSale = parseOptionalNumber(salePrice);
+        const parsedStart = parseOptionalDate(body.saleStartAt);
+        const parsedEnd = parseOptionalDate(body.saleEndAt);
+        if (parsedPrice === "invalid" || parsedSale === "invalid") {
+            return NextResponse.json({ error: tr(lang, "Giá không hợp lệ", "Invalid price") }, { status: 400 });
+        }
+        if (parsedStart === "invalid" || parsedEnd === "invalid") {
+            return NextResponse.json({ error: tr(lang, "Thời gian khuyến mãi không hợp lệ", "Invalid sale time") }, { status: 400 });
+        }
+        if (parsedPrice === null) {
+            return NextResponse.json({ error: tr(lang, "Giá bán phải lớn hơn 0", "Price must be greater than 0") }, { status: 400 });
+        }
+        const nextPricing = {
+            price: parsedPrice ?? existing.price,
+            // 0 means "no sale price"
+            salePrice: parsedSale === undefined ? existing.salePrice : (parsedSale === 0 ? null : parsedSale),
+            saleStartAt: parsedStart === undefined ? existing.saleStartAt : parsedStart,
+            saleEndAt: parsedEnd === undefined ? existing.saleEndAt : parsedEnd,
+        };
+        const pricingError = validateProductPricing(nextPricing, lang)
+            || await validateExistingVariants(Number(id), nextPricing, lang);
+        if (pricingError) {
+            return NextResponse.json({ error: pricingError }, { status: 400 });
+        }
 
         let inventoryNumber: number | null = null;
         if (typeof inventory === "number" && Number.isFinite(inventory)) {
@@ -160,10 +202,13 @@ export async function PUT(
                     ...(descriptionEn !== undefined && { descriptionEn: descriptionEn || null }),
                     ...(priceNumber !== null && { price: priceNumber }),
                     ...(originalPrice !== undefined && { originalPrice: originalPriceNumber }),
-                    ...(salePrice !== undefined && { salePrice: salePriceNumber }),
-                    ...(typeof isOnSale !== "undefined" && {
-                        isOnSale: !!isOnSale && !!salePriceNumber,
-                    }),
+                    ...(salePrice !== undefined && { salePrice: nextPricing.salePrice }),
+                    ...(parsedStart !== undefined && { saleStartAt: parsedStart }),
+                    ...(parsedEnd !== undefined && { saleEndAt: parsedEnd }),
+                    // A product without a sale price can never be "on sale"
+                    ...(typeof isOnSale !== "undefined"
+                        ? { isOnSale: !!isOnSale && nextPricing.salePrice !== null }
+                        : nextPricing.salePrice === null ? { isOnSale: false } : {}),
                     ...(badgeText !== undefined && { badgeText: badgeText || null }),
                     ...(badgeTextEn !== undefined && { badgeTextEn: badgeTextEn || null }),
                     ...(tags !== undefined && { tags: typeof tags === "string" ? tags : (tagInputs.length ? tagInputs.join(",") : null) }),
@@ -234,9 +279,61 @@ export async function PUT(
             context: "admin-product-put",
         });
         return NextResponse.json(
-            { error: "Failed to update product" },
+            { error: tr(lang, "Không thể cập nhật sản phẩm", "Failed to update product") },
             { status: 500 }
         );
+    }
+}
+
+// PATCH /api/admin/products/[id] - Partial update for list/bulk actions
+// Body: { isFeatured?: boolean, featured?: boolean, isVisible?: boolean }
+export async function PATCH(
+    request: NextRequest,
+    { params }: { params: Promise<{ id: string }> }
+) {
+    const lang = getRequestLanguage(request);
+    const session = await getServerSession(authOptions);
+    if (!session || !isAdminRole(session.user.role)) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    try {
+        const { id } = await params;
+        const productId = Number(id);
+        if (!Number.isInteger(productId) || productId <= 0) {
+            return NextResponse.json({ error: tr(lang, "Mã sản phẩm không hợp lệ", "Invalid product ID") }, { status: 400 });
+        }
+        const body = await request.json().catch(() => ({}));
+        const featured = body?.isFeatured ?? body?.featured;
+        const data: { featured?: boolean; isVisible?: boolean } = {};
+        if (featured !== undefined) {
+            if (typeof featured !== "boolean") {
+                return NextResponse.json({ error: tr(lang, "isFeatured phải là true/false", "isFeatured must be a boolean") }, { status: 400 });
+            }
+            data.featured = featured;
+        }
+        if (body?.isVisible !== undefined) {
+            if (typeof body.isVisible !== "boolean") {
+                return NextResponse.json({ error: tr(lang, "isVisible phải là true/false", "isVisible must be a boolean") }, { status: 400 });
+            }
+            data.isVisible = body.isVisible;
+        }
+        if (Object.keys(data).length === 0) {
+            return NextResponse.json({ error: tr(lang, "Không có trường nào để cập nhật", "No fields to update") }, { status: 400 });
+        }
+
+        const updated = await prisma.product.updateMany({ where: { id: productId, isDeleted: false }, data });
+        if (updated.count === 0) {
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
+        }
+        const product = await prisma.product.findUnique({
+            where: { id: productId },
+            select: { id: true, featured: true, isVisible: true },
+        });
+        return NextResponse.json({ success: true, product: product ? { ...product, isFeatured: product.featured } : null });
+    } catch (error) {
+        logger.error("Admin product patch error", error as Error, { context: "admin-product-patch" });
+        return NextResponse.json({ error: tr(lang, "Không thể cập nhật sản phẩm", "Failed to update product") }, { status: 500 });
     }
 }
 

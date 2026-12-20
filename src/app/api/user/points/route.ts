@@ -10,14 +10,16 @@ import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { Prisma } from "@/generated/client";
+import { Prisma } from "@/generated/client";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // GET - List user's point transactions
 export async function GET(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui lòng đăng nhập" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     try {
@@ -25,7 +27,7 @@ export async function GET(req: Request) {
         const VALID_POINT_TYPES = new Set(["EARN"]);
         const rawType = url.searchParams.get("type");
         if (rawType && rawType !== "all" && !VALID_POINT_TYPES.has(rawType)) {
-            return NextResponse.json({ error: "Loại giao dịch không hợp lệ" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Loại giao dịch không hợp lệ", "Invalid transaction type") }, { status: 400 });
         }
         const type = rawType;
         let page = parseInt(url.searchParams.get("page") || "1");
@@ -64,6 +66,6 @@ export async function GET(req: Request) {
         });
     } catch (error) {
         logger.error("Points history error", error as Error, { context: "user-points-api" });
-        return NextResponse.json({ error: "Lỗi khi tải lịch sử điểm" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi tải lịch sử điểm", "Error loading points history") }, { status: 500 });
     }
 }

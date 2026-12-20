@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 const normalizeMediaPath = (value?: string | null): string | null => {
     if (!value) return null;
@@ -22,6 +23,7 @@ export async function GET(
     req: Request,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     try {
         const { slug } = await params;
         const post = await prisma.post.findUnique({
@@ -37,7 +39,7 @@ export async function GET(
         });
 
         if (!post) {
-            return NextResponse.json({ error: "Post not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy bài viết", "Post not found") }, { status: 404 });
         }
 
         const normalizedPost = {
@@ -52,6 +54,6 @@ export async function GET(
         return NextResponse.json(normalizedPost);
     } catch (error) {
         logger.error("Failed to fetch public post detail", error as Error);
-        return NextResponse.json({ error: "Failed to fetch post" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải bài viết", "Failed to fetch post") }, { status: 500 });
     }
 }

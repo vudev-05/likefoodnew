@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { Prisma } from "@/generated/client";
+import { SELLABLE_PRODUCT_WHERE, effectivePrice, getActiveFlashPrices } from "@/lib/ai/catalog";
 import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
 
 // GET /api/search/suggestions?q=abc — Returns product name suggestions for autocomplete
@@ -29,63 +29,30 @@ export async function GET(request: NextRequest) {
 
 
 
-        const like = `%${q}%`;
-        const likeLower = `%${q.toLowerCase()}%`;
-
-        // Detect if query contains Vietnamese diacritics
-        const hasDiacritics = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]/.test(q);
-
-        // Primary: accent-sensitive + case-insensitive
-        // LOWER() + utf8mb4_bin: "Cá" → "cá" matches "CÁ" → "cá" but NOT "CA" → "ca"
-        let rawProducts = await prisma.$queryRaw<Array<{
-            id: number;
-            name: string;
-            slug: string | null;
-            category: string | null;
-            price: number;
-            salePrice: number | null;
-            image: string | null;
-        }>>(Prisma.sql`
-            SELECT id, name, slug, category, price, salePrice, image
-            FROM product
-            WHERE LOWER(name) COLLATE utf8mb4_bin LIKE ${likeLower}
-            AND inventory > 0
-            AND isDeleted = 0
-            AND isVisible = 1
-            ORDER BY soldCount DESC
-            LIMIT 8
-        `);
-
-        // Fuzzy fallback: only when query has NO diacritics (e.g. "ca kho" → "Cá khô")
-        if (rawProducts.length === 0 && !hasDiacritics) {
-            rawProducts = await prisma.$queryRaw<Array<{
-                id: number;
-                name: string;
-                slug: string | null;
-                category: string | null;
-                price: number;
-                salePrice: number | null;
-                image: string | null;
-            }>>(Prisma.sql`
-                SELECT id, name, slug, category, price, salePrice, image
-                FROM product
-                WHERE name COLLATE utf8mb4_general_ci LIKE ${like}
-                AND inventory > 0
-                AND isDeleted = 0
-                AND isVisible = 1
-                ORDER BY soldCount DESC
-                LIMIT 8
-            `);
-        }
-
-        const products = rawProducts;
+        // Prisma `contains` uses the column collation (case/accent-insensitive), so
+        // "ca kho" also matches "Cá khô". Visible, in-stock products only.
+        const now = new Date();
+        const products = await prisma.product.findMany({
+            where: {
+                ...SELLABLE_PRODUCT_WHERE,
+                OR: [{ name: { contains: q } }, { nameEn: { contains: q } }],
+            },
+            orderBy: { soldCount: "desc" },
+            take: 8,
+            select: {
+                id: true, name: true, nameEn: true, slug: true, category: true, image: true,
+                price: true, salePrice: true, isOnSale: true, saleStartAt: true, saleEndAt: true,
+            },
+        });
+        const flash = await getActiveFlashPrices(products.map((p) => p.id), now);
 
         const suggestions = products.map((p) => ({
             id: p.id,
             name: p.name,
+            nameEn: p.nameEn,
             slug: p.slug,
             category: p.category,
-            price: p.salePrice ?? p.price,
+            price: effectivePrice(p, flash.get(p.id), now),
             image: p.image || null,
         }));
 

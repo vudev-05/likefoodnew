@@ -85,7 +85,7 @@ export function useAIChatStream({ isVietnamese = true }: UseAIChatStreamOptions 
                     fullContent = evt.data.content;
                     onChunk?.(fullContent);
                   } else if (evt.event === "error") {
-                    throw new Error(evt.data?.message || "Unknown error");
+                    throw new Error(evt.data?.message || (isVietnamese ? "Lỗi không xác định." : "Unknown error."));
                   }
                 } catch {
                   // Skip invalid JSON

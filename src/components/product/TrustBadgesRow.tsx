@@ -29,10 +29,10 @@ const BADGES = [
         labelKey: "shop.qualityGuarantee",
         descKey: "shop.authentic",
         from: "from-emerald-50",
-        to: "to-teal-50",
+        to: "to-emerald-50",
         border: "border-emerald-100",
         iconFrom: "from-emerald-400",
-        iconTo: "to-teal-500",
+        iconTo: "to-emerald-500",
         shadow: "shadow-emerald-500/20",
     },
     {

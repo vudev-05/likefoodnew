@@ -2,12 +2,17 @@
 
 /**
  * LIKEFOOD - Contact Launcher
- * Beautiful floating contact buttons with app-like icons and fan-out animation.
- * Positioned on the LEFT side, same horizontal line as ChatbotAI on the RIGHT.
+ * Floating contact button (bottom-left) that opens a short stack of contact
+ * channels. Same size, radius, shadow and bottom offset as the AI chat
+ * launcher on the right, so both read as one family.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { DEFAULT_CONTACT, telHref } from "@/lib/contact-defaults";
+import { useLanguage } from "@/lib/i18n/context";
+import { DURATION, EASE_OUT } from "@/lib/motion";
+import { LAUNCHER_BOTTOM, LAUNCHER_SHAPE, useFloatingVisibility } from "@/components/chat/useFloatingVisibility";
 
 /* ── SVG Icons (app-authentic style) ─────────────────── */
 
@@ -79,7 +84,7 @@ const CONTACTS = [
   },
   {
     label: "Hotline",
-    href: "tel:+14023158105",
+    href: telHref(DEFAULT_CONTACT.phone),
     Icon: PhoneIcon,
     ringColor: "#FF3B30",
   },
@@ -100,140 +105,123 @@ const CONTACTS = [
 /* ── Component ────────────────────────────────────────── */
 
 export default function ContactLauncher() {
+  const { isVietnamese } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
-  const [isVisible, setIsVisible] = useState(true);
-  const [lastScrollY, setLastScrollY] = useState(0);
+  const { visible } = useFloatingVisibility(400);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
-  // Hide on scroll down, show on scroll up
+  const close = useCallback((restoreFocus = false) => {
+    setIsOpen(false);
+    if (restoreFocus) buttonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // Collapse when the launcher scrolls away
   useEffect(() => {
-    const handleScroll = () => {
-      const y = window.scrollY;
-      setIsVisible(y <= lastScrollY || y < 120);
-      setLastScrollY(y);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [lastScrollY]);
+    if (!visible) setIsOpen(false);
+  }, [visible]);
 
-  // Close when clicking outside
+  // Close when clicking outside / pressing Escape
   useEffect(() => {
     if (!isOpen) return;
     const handleClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest("[data-contact-launcher]")) {
-        setIsOpen(false);
-      }
+      if (!rootRef.current?.contains(e.target as Node)) close();
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close(true);
     };
     document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
-  }, [isOpen]);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("click", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [isOpen, close]);
+
+  const toggleLabel = isOpen
+    ? (isVietnamese ? "Đóng liên hệ" : "Close contact options")
+    : (isVietnamese ? "Mở liên hệ" : "Contact us");
 
   return (
-    <AnimatePresence>
-      {isVisible && (
         <motion.div
+          ref={rootRef}
           data-contact-launcher
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 20 }}
-          transition={{ duration: 0.3 }}
-          className="fixed z-[95] flex flex-col items-center bottom-[5.5rem] left-3 lg:bottom-6 lg:left-6"
+          initial={false}
+          animate={visible ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.9, y: 8 }}
+          transition={{ duration: DURATION.base, ease: EASE_OUT }}
+          style={{ pointerEvents: visible ? "auto" : "none" }}
+          aria-hidden={!visible}
+          className={`fixed left-3 z-[90] flex flex-col items-center lg:left-6 ${LAUNCHER_BOTTOM}`}
         >
-          {/* Expanded Icons — Fan-out animation */}
+          {/* Contact channels */}
           <AnimatePresence>
             {isOpen && (
-              <motion.div className="flex flex-col-reverse gap-3 mb-3">
+              <motion.ul
+                id="likefood-contact-list"
+                className="mb-3 flex flex-col-reverse items-center gap-2.5"
+                aria-label={isVietnamese ? "Kênh liên hệ" : "Contact channels"}
+              >
                 {CONTACTS.map((contact, index) => (
-                  <motion.a
+                  <motion.li
                     key={contact.label}
-                    href={contact.href}
-                    target={contact.href.startsWith("tel:") || contact.href.startsWith("mailto:") ? "_self" : "_blank"}
-                    rel="noreferrer"
-                    initial={{ opacity: 0, scale: 0.2, y: 30 }}
+                    initial={{ opacity: 0, y: 8, scale: 0.9 }}
                     animate={{
                       opacity: 1,
-                      scale: 1,
                       y: 0,
-                      transition: {
-                        delay: index * 0.06,
-                        type: "spring",
-                        stiffness: 500,
-                        damping: 22,
-                      },
+                      scale: 1,
+                      transition: { duration: DURATION.base, ease: EASE_OUT, delay: index * 0.04 },
                     }}
                     exit={{
                       opacity: 0,
-                      scale: 0.2,
-                      y: 20,
-                      transition: {
-                        delay: (CONTACTS.length - 1 - index) * 0.04,
-                        duration: 0.15,
-                      },
+                      y: 6,
+                      scale: 0.9,
+                      transition: { duration: DURATION.fast, ease: EASE_OUT, delay: (CONTACTS.length - 1 - index) * 0.02 },
                     }}
-                    whileHover={{ scale: 1.18, rotate: 5 }}
-                    whileTap={{ scale: 0.88 }}
-                    className="relative group"
-                    aria-label={contact.label}
+                    className="group relative"
                   >
-                    {/* Outer ring glow */}
-                    <span
-                      className="absolute inset-[-3px] rounded-full opacity-40 group-hover:opacity-70 transition-opacity"
-                      style={{ 
-                        background: `conic-gradient(from 0deg, ${contact.ringColor}66, ${contact.ringColor}22, ${contact.ringColor}66)`,
-                      }}
-                    />
-                    {/* White ring */}
-                    <span className="absolute inset-[-2px] rounded-full bg-white shadow-md" />
-                    {/* Icon circle */}
-                    <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-lg overflow-hidden">
+                    <a
+                      href={contact.href}
+                      target={contact.href.startsWith("tel:") || contact.href.startsWith("mailto:") ? "_self" : "_blank"}
+                      rel="noreferrer"
+                      aria-label={contact.label}
+                      onClick={() => close()}
+                      className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-white shadow-md shadow-slate-900/10 ring-1 ring-black/5 transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/30"
+                    >
                       <contact.Icon />
-                    </span>
-                    {/* Tooltip */}
-                    <span className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-gray-900/90 px-2.5 py-1 text-xs font-medium text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none backdrop-blur-sm">
+                    </a>
+                    {/* Label */}
+                    <span className="pointer-events-none absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
                       {contact.label}
                     </span>
-                  </motion.a>
+                  </motion.li>
                 ))}
-              </motion.div>
+              </motion.ul>
             )}
           </AnimatePresence>
 
-          {/* Main Toggle Button */}
-          <motion.button
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.9 }}
+          {/* Main toggle button */}
+          <button
+            ref={buttonRef}
+            type="button"
             onClick={() => setIsOpen((prev) => !prev)}
-            className="relative flex h-[52px] w-[52px] items-center justify-center rounded-full shadow-xl"
-            aria-label={isOpen ? "Đóng liên hệ" : "Mở liên hệ"}
-          >
-            {/* Ping animation when closed */}
-            {!isOpen && (
-              <>
-                <span className="absolute inset-0 rounded-full animate-ping bg-sky-400/25" />
-                <span className="absolute inset-[-2px] rounded-full bg-gradient-to-br from-blue-400 via-cyan-400 to-blue-500 opacity-30 animate-pulse" />
-              </>
-            )}
-
-            {/* Button background */}
-            <span
-              className={`absolute inset-0 rounded-full transition-all duration-300 ${
-                isOpen
-                  ? "bg-gradient-to-br from-red-500 via-orange-500 to-amber-500"
-                  : "bg-gradient-to-br from-blue-500 via-cyan-500 to-blue-600"
+            tabIndex={visible ? 0 : -1}
+            aria-expanded={isOpen}
+            aria-controls="likefood-contact-list"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            className={`${LAUNCHER_SHAPE} ${isOpen
+              ? "bg-slate-900 text-white hover:bg-slate-800"
+              : "bg-white text-primary hover:bg-emerald-50"
               }`}
-            />
-
-            {/* Glossy overlay */}
-            <span className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.35),transparent_55%)]" />
-
-            {/* White ring */}
-            <span className="absolute inset-[-2px] rounded-full border-[2.5px] border-white/80" />
-
-            {/* Icon */}
+          >
+            <AnimatePresence initial={false} mode="wait">
             <motion.span
-              className="relative text-white"
-              animate={{ rotate: isOpen ? 180 : 0 }}
-              transition={{ type: "spring", stiffness: 300, damping: 20 }}
+              key={isOpen ? "close" : "phone"}
+              className="flex"
+              initial={{ opacity: 0, rotate: isOpen ? -45 : 0, scale: 0.8 }}
+              animate={{ opacity: 1, rotate: 0, scale: 1 }}
+              exit={{ opacity: 0, rotate: isOpen ? 0 : 45, scale: 0.8 }}
+              transition={{ duration: DURATION.fast, ease: EASE_OUT }}
             >
               {isOpen ? (
                 <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
@@ -246,9 +234,8 @@ export default function ContactLauncher() {
                 </svg>
               )}
             </motion.span>
-          </motion.button>
+            </AnimatePresence>
+          </button>
         </motion.div>
-      )}
-    </AnimatePresence>
   );
 }

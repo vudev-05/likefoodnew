@@ -13,13 +13,15 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useCart } from "@/contexts/CartContext";
 import { useSession } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 // Stripe Checkout Sessions: no client-side SDK needed (redirect flow)
 import { tracking } from "@/lib/tracking";
 import { analytics } from "@/lib/analytics/sdk";
 import { logger } from "@/lib/logger";
 import { toast } from "sonner";
 import { getShippingFeeUsd } from "@/lib/commerce";
+import type { CartItemPriceUpdate } from "@/contexts/CartContext";
+import { useCartReprice } from "@/hooks/useCartReprice";
 
 // ─── Types ───────────────────────────────────────────────────────────────
 
@@ -67,12 +69,12 @@ export interface CheckoutFormData {
 // ─── Hook ────────────────────────────────────────────────────────────────
 
 export function useCheckout(language: string) {
-    const router = useRouter();
     const searchParams = useSearchParams();
     const isBuyNow = searchParams.get("buyNow") === "true";
     const { data: session } = useSession();
-    const { items: cartItems, totalPrice: cartTotalPrice, clearCart } = useCart();
+    const { items: cartItems, totalPrice: cartTotalPrice, clearCart, applyItemUpdates } = useCart();
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [buyNowItems, setBuyNowItems] = useState<any[]>([]);
 
     useEffect(() => {
@@ -80,7 +82,10 @@ export function useCheckout(language: string) {
             const savedItem = sessionStorage.getItem("buyNowItem");
             if (savedItem) {
                 try {
-                    setBuyNowItems([JSON.parse(savedItem)]);
+                    const parsed = JSON.parse(savedItem);
+                    // Buy-now items carry no cart id; derive one the same way CartContext does
+                    const id = parsed.id ?? (parsed.variantId ? `${parsed.productId}_${parsed.variantId}` : parsed.productId);
+                    setBuyNowItems([{ ...parsed, id }]);
                 } catch (e) {
                     console.error("Failed to parse buyNowItem", e);
                 }
@@ -90,6 +95,26 @@ export function useCheckout(language: string) {
 
     const items = isBuyNow ? buyNowItems : cartItems;
     const totalPrice = isBuyNow ? buyNowItems.reduce((sum, item) => sum + item.price * item.quantity, 0) : cartTotalPrice;
+
+    // Buy-now lines live in sessionStorage, cart lines in CartContext: patch whichever is shown
+    const applyRepriceUpdates = useCallback((updates: Record<string, CartItemPriceUpdate>) => {
+        if (!isBuyNow) {
+            applyItemUpdates(updates);
+            return;
+        }
+        setBuyNowItems(prev => {
+            const next = prev.map(item => {
+                const patch = updates[String(item.id)];
+                return patch ? { ...item, ...patch } : item;
+            });
+            if (next[0]) sessionStorage.setItem("buyNowItem", JSON.stringify(next[0]));
+            return next;
+        });
+    }, [isBuyNow, applyItemUpdates]);
+
+    // Server-confirmed prices/availability so the summary matches what checkout charges
+    const { notice: repriceNotice, dismissNotice: dismissRepriceNotice } = useCartReprice(items, applyRepriceUpdates, language);
+    const hasUnavailableItems = items.some(item => typeof item.inventory === "number" && item.inventory <= 0);
 
 
 
@@ -320,6 +345,14 @@ export function useCheckout(language: string) {
     const handleOrder = useCallback(async () => {
         if (isSubmitting) return;
         if (!validateForm()) return;
+        if (hasUnavailableItems) {
+            toast.error(
+                language === "vi"
+                    ? "Một số sản phẩm không còn bán hoặc đã hết hàng. Vui lòng cập nhật giỏ hàng."
+                    : "Some items are no longer available or out of stock. Please update your cart."
+            );
+            return;
+        }
         setIsSubmitting(true);
         try {
             // Stock check
@@ -445,8 +478,8 @@ export function useCheckout(language: string) {
             setIsSubmitting(false);
         }
     }, [
-        validateForm, totalPrice, items, formData,
-        selectedVoucher, usePoints, pointsToUse, saveInfo, clearCart, language, orderNotes, router, paymentMethod,
+        isSubmitting, isBuyNow, hasUnavailableItems, validateForm, totalPrice, items, formData,
+        selectedVoucher, usePoints, pointsToUse, saveInfo, clearCart, language, orderNotes, paymentMethod,
     ]);
 
     return {
@@ -455,6 +488,7 @@ export function useCheckout(language: string) {
         isLoadingAddresses, selectedAddressId, selectedVoucher, showVoucherModal,
         userPoints, usePoints, pointsToUse, paymentMethod, setPaymentMethod,
         items, totalPrice, isCartEmpty, session,
+        repriceNotice, dismissRepriceNotice, hasUnavailableItems,
 
         // Computed
         shippingFee, pointsDiscount, finalTotal, isPickup,

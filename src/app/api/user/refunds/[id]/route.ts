@@ -10,16 +10,18 @@ import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 
-import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 // GET - Get single refund request detail
 export async function GET(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui lòng đăng nhập" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     try {
@@ -59,13 +61,13 @@ export async function GET(
         });
 
         if (!refund) {
-            return NextResponse.json({ error: "Yêu cầu hoàn tiền không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Yêu cầu hoàn tiền không tồn tại", "Refund request not found") }, { status: 404 });
         }
 
         return NextResponse.json({ refund });
     } catch (error) {
         logger.error("Refund detail error", error as Error, { context: "user-refunds-id-api" });
-        return NextResponse.json({ error: "Lỗi khi tải chi tiết hoàn tiền" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi tải chi tiết hoàn tiền", "Error loading refund details") }, { status: 500 });
     }
 }
 
@@ -74,10 +76,11 @@ export async function DELETE(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui lòng đăng nhập" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     try {
@@ -91,11 +94,11 @@ export async function DELETE(
         });
 
         if (!refund) {
-            return NextResponse.json({ error: "Yêu cầu hoàn tiền không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Yêu cầu hoàn tiền không tồn tại", "Refund request not found") }, { status: 404 });
         }
 
         if (refund.status !== "PENDING") {
-            return NextResponse.json({ error: "Chỉ có thể hủy yêu cầu đang chờ xử lý" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Chỉ có thể hủy yêu cầu đang chờ xử lý", "Only pending requests can be cancelled") }, { status: 400 });
         }
 
         // Update refund status
@@ -113,9 +116,9 @@ export async function DELETE(
             },
         });
 
-        return NextResponse.json({ message: "Đã hủy yêu cầu hoàn tiền" });
+        return NextResponse.json({ message: tr(lang, "Đã hủy yêu cầu hoàn tiền", "Refund request cancelled") });
     } catch (error) {
         logger.error("Cancel refund error", error as Error, { context: "user-refunds-id-api" });
-        return NextResponse.json({ error: "Lỗi khi hủy yêu cầu hoàn tiền" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi hủy yêu cầu hoàn tiền", "Error cancelling the refund request") }, { status: 500 });
     }
 }

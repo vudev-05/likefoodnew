@@ -11,6 +11,7 @@ import {
     Search, Percent, DollarSign,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatPrice } from "@/lib/currency";
 
 interface Coupon {
     id: number;
@@ -21,13 +22,26 @@ interface Coupon {
     maxDiscount?: number | null;
     startDate: string;
     endDate: string;
-    usageLimit: number;
+    usageLimit: number | null;
     usedCount: number;
     isActive: boolean;
     createdAt: string;
 }
 
-const EMPTY_FORM = {
+type CouponForm = {
+    code: string;
+    discountType: string;
+    discountValue: number;
+    minOrderValue: number;
+    maxDiscount: number;
+    startDate: string;
+    endDate: string;
+    /** "" = không giới hạn (gửi null) */
+    usageLimit: number | "";
+    isActive: boolean;
+};
+
+const EMPTY_FORM: CouponForm = {
     code: "",
     discountType: "PERCENTAGE",
     discountValue: 0,
@@ -35,16 +49,21 @@ const EMPTY_FORM = {
     maxDiscount: 0,
     startDate: "",
     endDate: "",
-    usageLimit: 100,
+    usageLimit: "",
     isActive: true,
 };
+
+const PAGE_SIZE = 20;
 
 export default function AdminCouponsPage() {
     const [coupons, setCoupons] = useState<Coupon[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
-    const [form, setForm] = useState(EMPTY_FORM);
+    const [form, setForm] = useState<CouponForm>(EMPTY_FORM);
+    const [page, setPage] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
     const [saving, setSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<number | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
@@ -53,21 +72,30 @@ export default function AdminCouponsPage() {
     const fetchCoupons = useCallback(async () => {
         try {
             setIsLoading(true);
-            const params = new URLSearchParams();
+            const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
             if (filter !== "all") params.set("status", filter);
             const res = await fetch(`/api/admin/coupons?${params}`);
-            const data = await res.json();
-            setCoupons(Array.isArray(data) ? data : (data.coupons || []));
-        } catch {
-            toast.error("Không thể tải danh sách mã giảm giá");
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data?.error || "Không thể tải danh sách mã giảm giá");
+            const list: Coupon[] = Array.isArray(data) ? data : (data.coupons || []);
+            setCoupons(list);
+            const pg = data?.pagination;
+            setTotal(typeof pg?.total === "number" ? pg.total : list.length);
+            setTotalPages(Math.max(1, typeof pg?.totalPages === "number" ? pg.totalPages : 1));
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Không thể tải danh sách mã giảm giá");
         } finally {
             setIsLoading(false);
         }
-    }, [filter]);
+    }, [filter, page]);
 
     useEffect(() => {
         fetchCoupons();
     }, [fetchCoupons]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [filter]);
 
     const filteredCoupons = coupons.filter(c =>
         c.code.toLowerCase().includes(searchQuery.toLowerCase())
@@ -88,9 +116,11 @@ export default function AdminCouponsPage() {
                 body: JSON.stringify({
                     ...form,
                     discountValue: Number(form.discountValue),
-                    minOrderValue: Number(form.minOrderValue),
+                    // 0 = không yêu cầu đơn tối thiểu (server lưu null/0 là 0)
+                    minOrderValue: Number(form.minOrderValue) > 0 ? Number(form.minOrderValue) : null,
                     maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : null,
-                    usageLimit: Number(form.usageLimit),
+                    // Để trống = không giới hạn lượt dùng
+                    usageLimit: form.usageLimit === "" || Number(form.usageLimit) <= 0 ? null : Math.floor(Number(form.usageLimit)),
                 }),
             });
 
@@ -123,11 +153,11 @@ export default function AdminCouponsPage() {
             code: coupon.code,
             discountType: coupon.discountType,
             discountValue: coupon.discountValue,
-            minOrderValue: coupon.minOrderValue,
+            minOrderValue: coupon.minOrderValue ?? 0,
             maxDiscount: coupon.maxDiscount || 0,
             startDate: coupon.startDate ? new Date(coupon.startDate).toISOString().split("T")[0] : "",
             endDate: coupon.endDate ? new Date(coupon.endDate).toISOString().split("T")[0] : "",
-            usageLimit: coupon.usageLimit,
+            usageLimit: coupon.usageLimit ?? "",
             isActive: coupon.isActive,
         });
         setShowForm(true);
@@ -171,7 +201,7 @@ export default function AdminCouponsPage() {
                 </div>
                 <button
                     onClick={() => { setShowForm(true); setEditingId(null); setForm(EMPTY_FORM); }}
-                    className="px-3.5 py-2 rounded-md bg-emerald-600 text-sm font-medium text-white hover:bg-emerald-500 transition-colors flex items-center gap-2"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 text-sm font-medium text-white hover:bg-emerald-500 transition-colors flex items-center gap-2"
                 >
                     <Plus className="h-4 w-4" />
                     Tạo mã mới
@@ -182,7 +212,7 @@ export default function AdminCouponsPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="rounded-lg border border-slate-200/50 bg-white p-4">
                     <p className="text-xs font-medium text-slate-400 uppercase">Tổng mã</p>
-                    <p className="text-2xl font-bold text-slate-800 mt-1">{coupons.length}</p>
+                    <p className="text-2xl font-bold text-slate-800 mt-1">{total}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200/50 bg-white p-4">
                     <p className="text-xs font-medium text-slate-400 uppercase">Đang hoạt động</p>
@@ -213,7 +243,7 @@ export default function AdminCouponsPage() {
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Tìm mã giảm giá..."
+                            placeholder="Tìm mã trong trang hiện tại..."
                             className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-8 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
                         />
                         {searchQuery && (
@@ -248,7 +278,7 @@ export default function AdminCouponsPage() {
                             <h2 className="text-lg font-semibold text-slate-800">
                                 {editingId ? "Sửa mã giảm giá" : "Tạo mã giảm giá mới"}
                             </h2>
-                            <button onClick={() => setShowForm(false)} className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white">
+                            <button onClick={() => setShowForm(false)} className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white">
                                 <X className="h-5 w-5" />
                             </button>
                         </div>
@@ -302,8 +332,9 @@ export default function AdminCouponsPage() {
                                     <input
                                         type="number"
                                         value={form.minOrderValue}
-                                        onChange={(e) => setForm({ ...form, minOrderValue: Number(e.target.value) })}
+                                        onChange={(e) => setForm({ ...form, minOrderValue: Math.max(0, Number(e.target.value) || 0) })}
                                         min={0}
+                                        step="0.01"
                                         className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                                     />
                                 </div>
@@ -349,10 +380,11 @@ export default function AdminCouponsPage() {
                                     <input
                                         type="number"
                                         value={form.usageLimit}
-                                        onChange={(e) => setForm({ ...form, usageLimit: Number(e.target.value) })}
+                                        onChange={(e) => setForm({ ...form, usageLimit: e.target.value === "" ? "" : Number(e.target.value) })}
                                         min={1}
-                                        required
-                                        className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                                        step={1}
+                                        placeholder="Để trống = không giới hạn"
+                                        className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
                                     />
                                 </div>
                                 <div className="flex items-end pb-1">
@@ -371,7 +403,7 @@ export default function AdminCouponsPage() {
                             <button
                                 type="submit"
                                 disabled={saving}
-                                className="w-full py-2.5 bg-emerald-500 text-white rounded-md font-medium text-sm hover:bg-emerald-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                                className="w-full py-2.5 bg-emerald-500 text-white rounded-xl font-medium text-sm hover:bg-emerald-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                             >
                                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : editingId ? "Cập nhật" : "Tạo mã giảm giá"}
                             </button>
@@ -445,7 +477,7 @@ export default function AdminCouponsPage() {
                                                 {coupon.discountType === "PERCENTAGE" ? `${coupon.discountValue}%` : `$${coupon.discountValue}`}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-4 text-sm text-slate-500">${coupon.minOrderValue}</td>
+                                        <td className="px-4 py-4 text-sm text-slate-500">{coupon.minOrderValue ? formatPrice(coupon.minOrderValue) : "Không"}</td>
                                         <td className="px-4 py-4">
                                             <div className="text-xs text-slate-400">
                                                 <p>{new Date(coupon.startDate).toLocaleDateString("vi-VN")}</p>
@@ -454,7 +486,7 @@ export default function AdminCouponsPage() {
                                         </td>
                                         <td className="px-4 py-4">
                                             <span className="text-sm font-medium text-slate-600">
-                                                {coupon.usedCount} / {coupon.usageLimit}
+                                                {coupon.usedCount} / {coupon.usageLimit ?? "∞"}
                                             </span>
                                         </td>
                                         <td className="px-4 py-4">
@@ -466,7 +498,7 @@ export default function AdminCouponsPage() {
                                             <div className="flex items-center gap-1">
                                                 <button
                                                     onClick={() => handleEdit(coupon)}
-                                                    className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
+                                                    className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
                                                     title="Sửa"
                                                 >
                                                     <Edit2 className="h-4 w-4" />
@@ -474,7 +506,7 @@ export default function AdminCouponsPage() {
                                                 <button
                                                     onClick={() => handleDelete(coupon.id)}
                                                     disabled={deletingId === coupon.id}
-                                                    className="p-2 rounded-md text-slate-400 hover:text-red-600 hover:bg-white transition-colors disabled:opacity-50"
+                                                    className="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-white transition-colors disabled:opacity-50"
                                                     title="Xóa"
                                                 >
                                                     {deletingId === coupon.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
@@ -487,6 +519,29 @@ export default function AdminCouponsPage() {
                         </tbody>
                     </table>
                 </div>
+                {totalPages > 1 && (
+                    <div className="flex items-center justify-between border-t border-slate-200/50 px-4 py-3">
+                        <p className="text-xs text-slate-400">
+                            Trang {page}/{totalPages} · {total} mã
+                        </p>
+                        <div className="flex items-center gap-1">
+                            <button
+                                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                disabled={page <= 1 || isLoading}
+                                className="h-8 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500 hover:text-slate-700 disabled:opacity-40"
+                            >
+                                ← Trước
+                            </button>
+                            <button
+                                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                disabled={page >= totalPages || isLoading}
+                                className="h-8 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500 hover:text-slate-700 disabled:opacity-40"
+                            >
+                                Sau →
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

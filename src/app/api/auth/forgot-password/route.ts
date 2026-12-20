@@ -11,9 +11,11 @@ import { sendVerificationEmail } from "@/lib/mail";
 import { isValidEmailFormat } from "@/lib/validation";
 import { loginRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
 import { logger } from "@/lib/logger";
-import { verifyTurnstileToken } from "@/lib/captcha";
+import { verifyTurnstileToken } from "@/lib/captcha";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const identifier = getRateLimitIdentifier(req);
         const rateResult = await applyRateLimit(identifier, loginRateLimit);
@@ -25,14 +27,14 @@ export async function POST(req: Request) {
 
         if (!email) {
             return NextResponse.json(
-                { error: "Vui lòng cung cấp email." },
+                { error: tr(lang, "Vui lòng cung cấp email.", "Please enter your email.") },
                 { status: 400 }
             );
         }
 
         if (!isValidEmailFormat(email)) {
             return NextResponse.json(
-                { error: "Định dạng email không hợp lệ." },
+                { error: tr(lang, "Định dạng email không hợp lệ.", "Invalid email format.") },
                 { status: 400 }
             );
         }
@@ -49,7 +51,7 @@ export async function POST(req: Request) {
         if (!user) {
             // Anti-enumeration: Luôn báo thành công
             return NextResponse.json(
-                { message: "Nếu email tồn tại, hướng dẫn khôi phục đã được gửi." },
+                { message: tr(lang, "Nếu email tồn tại, hướng dẫn khôi phục đã được gửi.", "If the email exists, recovery instructions have been sent.") },
                 { status: 200 }
             );
         }
@@ -88,19 +90,19 @@ export async function POST(req: Request) {
                 { context: "forgot-password", email }
             );
             return NextResponse.json(
-                { error: "Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP." },
+                { error: tr(lang, "Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP.", "Could not send the email. Please try again later.") },
                 { status: 500 }
             );
         }
 
         return NextResponse.json(
-            { message: "Mã xác minh khôi phục mật khẩu đã được gửi đến email của bạn." },
+            { message: tr(lang, "Mã xác minh khôi phục mật khẩu đã được gửi đến email của bạn.", "A password reset code has been sent to your email.") },
             { status: 200 }
         );
     } catch (error) {
         logger.error("Forgot password error", error as Error, { context: "forgot-password" });
         return NextResponse.json(
-            { error: "Đã có lỗi xảy ra." },
+            { error: tr(lang, "Đã có lỗi xảy ra.", "Something went wrong.") },
             { status: 500 }
         );
     }

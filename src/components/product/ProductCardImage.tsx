@@ -18,6 +18,9 @@ import { useLanguage } from "@/lib/i18n/context";
 interface ProductCardImageProps {
     productId: number;
     name: string;
+    /** Canonical (Vietnamese) name + category, used for behavior tracking. */
+    trackName?: string;
+    category?: string;
     image?: string | null;
     inventory: number;
     onQuickView: (e: React.MouseEvent) => void;
@@ -31,28 +34,30 @@ interface ProductCardImageProps {
 function ProductCardImageComponent({
     productId,
     name,
+    trackName,
+    category,
     image,
     inventory,
     lastAddedId,
 }: ProductCardImageProps) {
-    const { t } = useLanguage();
+    const { t, isVietnamese } = useLanguage();
     const [imageLoaded, setImageLoaded] = useState(false);
     const [imgError, setImgError] = useState(false);
 
     return (
-        <div className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-white to-teal-50/20">
+        <div className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-white to-emerald-50/20">
             <div className="p-0 relative aspect-[4/3] sm:aspect-square overflow-hidden group/img">
 
                 {/* Wishlist Button (Top Right) */}
                 <div className="absolute top-2 right-2 z-20 opacity-0 group-hover/img:opacity-100 transition-opacity duration-300">
-                    <WishlistButton productId={productId} />
+                    <WishlistButton productId={productId} productName={trackName || name} category={category} />
                 </div>
 
                 {/* Out of Stock Overlay */}
                 {inventory <= 0 && (
                     <div className="absolute inset-0 z-10 bg-white/60 backdrop-blur-[2px] flex items-center justify-center">
                         <div className="bg-slate-900/90 backdrop-blur-sm px-6 py-3 rounded-full">
-                            <span className="text-sm font-black text-white uppercase tracking-wider">
+                            <span className="text-sm font-extrabold text-white uppercase tracking-wider">
                                 {t("shop.outOfStock")}
                             </span>
                         </div>
@@ -69,13 +74,13 @@ function ProductCardImageComponent({
                     )}
 
                     {/* Image with CSS-only hover */}
-                    <div className="relative w-full h-full transition-transform duration-700 ease-out group-hover/img:scale-105">
+                    <div className="relative w-full h-full transition-transform duration-500 ease-out group-hover/img:scale-[1.04]">
                         {image && !imgError ? (
                             <Image
                                 src={image}
                                 alt={name}
                                 fill
-                                className={`object-cover transition-all duration-700 ${imageLoaded ? "opacity-100" : "opacity-0"}`}
+                                className={`object-cover transition-opacity duration-300 ${imageLoaded ? "opacity-100" : "opacity-0"}`}
                                 onLoad={() => setImageLoaded(true)}
                                 onError={() => { setImgError(true); setImageLoaded(true); }}
                                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -83,7 +88,7 @@ function ProductCardImageComponent({
                         ) : (
                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 gap-3">
                                 <Package className="w-14 h-14 text-slate-300" />
-                                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">No image</span>
+                                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">{isVietnamese ? "Chưa có ảnh" : "No image"}</span>
                             </div>
                         )}
                     </div>

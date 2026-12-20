@@ -58,33 +58,31 @@ function MagicLoginSuccessContent() {
     }, [email, verified, router]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-violet-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+        <div className="min-h-screen flex items-center justify-center px-4 py-10 sm:py-14">
             <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
+                initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="bg-white rounded-[2.5rem] shadow-2xl p-10 w-full max-w-md text-center"
+                className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8 w-full max-w-md text-center"
             >
-                <div className="relative mx-auto w-24 h-24 mb-6">
-                    <div className="w-24 h-24 rounded-3xl bg-green-500 flex items-center justify-center shadow-2xl shadow-green-500/30">
-                        <CheckCircle2 className="w-12 h-12 text-white" />
+                <div className="relative mx-auto w-16 h-16 mb-6">
+                    <div className="w-16 h-16 rounded-2xl bg-emerald-500 flex items-center justify-center">
+                        <CheckCircle2 className="w-8 h-8 text-white" />
                     </div>
                     <motion.div
-                        animate={{ rotate: 360 }}
-                        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                        className="absolute -top-2 -right-2 w-8 h-8 bg-violet-500 rounded-full flex items-center justify-center"
+                        className="absolute -top-2 -right-2 w-8 h-8 bg-emerald-500 rounded-full flex items-center justify-center"
                     >
                         <Zap className="w-4 h-4 text-white" />
                     </motion.div>
                 </div>
 
-                <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900 mb-2">
+                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-2">
                     {t("auth.magicLoginAuthTitle")}
                 </h1>
                 <p className="text-slate-500 font-medium mb-6">
-                    {t("auth.signingInTo")} <strong className="text-violet-600">{email}</strong>...
+                    {t("auth.signingInTo")} <strong className="text-emerald-600">{email}</strong>...
                 </p>
                 <div className="flex justify-center">
-                    <Loader2 className="w-8 h-8 animate-spin text-violet-500" />
+                    <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
                 </div>
             </motion.div>
         </div>
@@ -93,7 +91,7 @@ function MagicLoginSuccessContent() {
 
 export default function MagicLoginSuccessPage() {
     return (
-        <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-violet-500" /></div>}>
+        <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-emerald-500" /></div>}>
             <MagicLoginSuccessContent />
         </Suspense>
     );

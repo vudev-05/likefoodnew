@@ -5,6 +5,7 @@
 
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { getContactInfo } from "@/lib/contact-info";
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
 
@@ -28,11 +29,6 @@ export async function generateMetadata(): Promise<Metadata> {
  ],
  alternates: {
  canonical: "/contact",
- languages: {
- 'vi': '/contact?lang=vi',
- 'en': '/contact?lang=en',
- 'x-default': '/contact',
- },
  },
  openGraph: {
  title,
@@ -41,9 +37,10 @@ export async function generateMetadata(): Promise<Metadata> {
  locale: isEn ? "en_US" : "vi_VN",
  alternateLocale: isEn ? "vi_VN" : "en_US",
  url: `${BASE_URL}/contact`,
+ images: [{ url: `${BASE_URL}/og-image.png`, width: 1200, height: 630, alt: "LIKEFOOD" }],
  },
  twitter: {
- card: "summary",
+ card: "summary_large_image",
  title,
  description,
  },
@@ -51,6 +48,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ContactLayout({ children }: { children: React.ReactNode }) {
+ const contact = await getContactInfo();
  const cookieStore = await cookies();
  const isEn = cookieStore.get("language")?.value === "en";
 
@@ -66,8 +64,8 @@ export default async function ContactLayout({ children }: { children: React.Reac
  "@type": "Organization",
  name: "LIKEFOOD",
  url: BASE_URL,
- telephone: "+1-402-315-8105",
- email: "tranquocvu3011@gmail.com",
+ telephone: contact.phone,
+ email: contact.email,
  address: {
  "@type": "PostalAddress",
  addressLocality: "Omaha",
@@ -77,7 +75,7 @@ export default async function ContactLayout({ children }: { children: React.Reac
  },
  contactPoint: {
  "@type": "ContactPoint",
- telephone: "+1-402-315-8105",
+ telephone: contact.phone,
  contactType: "customer service",
  availableLanguage: ["Vietnamese", "English"],
  hoursAvailable: {

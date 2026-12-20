@@ -27,18 +27,18 @@ export default function VoucherAndPoints({
 }: VoucherAndPointsProps) {
     return (
         <>
-            <div className="mt-5 pt-5 border-t border-slate-100 uppercase tracking-widest text-[#64748b] font-bold text-[9px] mb-3">
+            <div className="mb-3 uppercase tracking-wider text-slate-500 font-semibold text-xs">
                 {t('checkout.offersAndDiscounts')}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {selectedVoucher ? (
-                    <div className="p-3 bg-green-50 border-2 border-green-200 rounded-xl flex items-center justify-between">
+                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <Ticket className="w-5 h-5 text-green-600" />
+                            <Ticket className="w-5 h-5 text-emerald-600" />
                             <div>
-                                <p className="font-black text-green-900 text-xs">{selectedVoucher.code}</p>
-                                <p className="text-[10px] text-green-700 font-bold">
+                                <p className="font-bold text-emerald-900 text-sm">{selectedVoucher.code}</p>
+                                <p className="text-[10px] text-emerald-700 font-bold">
                                     {selectedVoucher.discountType === "PERCENTAGE"
                                         ? `${selectedVoucher.discountValue}%`
                                         : <PriceDisplay currentPrice={selectedVoucher.discountValue} size="sm" showDiscountBadge={false} className="inline-block" />}
@@ -48,19 +48,19 @@ export default function VoucherAndPoints({
                         <button
                             type="button"
                             onClick={() => setSelectedVoucher(null)}
-                            className="p-2 hover:bg-green-100 rounded-full transition-colors"
+                            className="p-2 hover:bg-emerald-100 rounded-full transition-colors"
                         >
-                            <X className="w-4 h-4 text-green-600" />
+                            <X className="w-4 h-4 text-emerald-600" />
                         </button>
                     </div>
                 ) : (
                     <button
                         type="button"
                         onClick={() => setShowVoucherModal(true)}
-                        className="p-3 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 hover:border-primary hover:text-primary transition-colors flex items-center justify-center gap-2"
+                        className="p-3 border border-dashed border-slate-300 bg-white rounded-xl text-slate-500 hover:border-emerald-300 hover:text-emerald-700 transition-colors flex items-center justify-center gap-2"
                     >
                         <Ticket className="w-5 h-5" />
-                        <span className="text-xs font-bold">
+                        <span className="text-sm font-semibold">
                             {t('checkout.selectVoucherBtn')}
                         </span>
                     </button>
@@ -68,14 +68,14 @@ export default function VoucherAndPoints({
 
                 {/* Loyalty Points */}
                 {userPoints > 0 && (
-                    <div className={`p-3 rounded-xl border-2 transition-all ${usePoints ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-white"}`}>
+                    <div className={`p-3 rounded-xl border transition-all ${usePoints ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white"}`}>
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                                <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${usePoints ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}`}>
+                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${usePoints ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}`}>
                                     <Sparkles className="w-4 h-4" />
                                 </div>
                                 <div>
-                                    <p className={`font-black text-xs ${usePoints ? "text-amber-900" : "text-slate-500"}`}>
+                                    <p className={`font-bold text-sm ${usePoints ? "text-amber-900" : "text-slate-500"}`}>
                                         {t('checkout.useLikefoodPoints')}
                                     </p>
                                     <p className="text-[10px] text-slate-400 font-bold">
@@ -104,7 +104,7 @@ export default function VoucherAndPoints({
                                     <span className="text-[10px] font-bold text-amber-700">
                                         {t('checkout.convertedValue')}
                                     </span>
-                                    <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap text-[10px] font-black text-amber-900">
+                                    <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap text-[10px] font-extrabold text-amber-900">
                                         <span aria-hidden="true">-</span>
                                         <PriceDisplay currentPrice={pointsToUse / 100} size="sm" showDiscountBadge={false} className="whitespace-nowrap" />
                                     </span>

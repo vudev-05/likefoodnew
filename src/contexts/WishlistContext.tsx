@@ -10,6 +10,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, ty
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { logger } from "@/lib/logger";
+import { useLanguage } from "@/lib/i18n/context";
 
 interface WishlistContextType {
     wishlistIds: Set<number>;
@@ -28,6 +29,8 @@ const WishlistContext = createContext<WishlistContextType>({
 });
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
+    // Rendered inside LanguageProvider (via AuthProvider in src/app/layout.tsx)
+    const { language } = useLanguage();
     const { data: session, status } = useSession();
     const userId = session?.user?.id;
     const [wishlistIds, setWishlistIds] = useState<Set<number>>(new Set());
@@ -100,7 +103,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     // Toggle with optimistic update
     const toggleWishlist = useCallback(async (productId: number) => {
         if (!userId) {
-            toast.error("Vui lòng đăng nhập để sử dụng tính năng yêu thích");
+            toast.error(language === "vi" ? "Vui lòng đăng nhập để sử dụng tính năng yêu thích" : "Please sign in to use your wishlist");
             return false;
         }
 
@@ -136,7 +139,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
             logger.error("Failed to toggle wishlist", error as Error, { context: "WishlistProvider" });
             return false;
         }
-    }, [userId, wishlistIds]);
+    }, [userId, wishlistIds, language]);
 
     return (
         <WishlistContext.Provider value={{

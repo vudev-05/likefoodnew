@@ -14,13 +14,32 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
     Lock, Mail, Loader2, CheckCircle2, AlertCircle,
-    ChefHat, ShieldCheck, Zap, Star, Eye, EyeOff
+    ChefHat, ShieldCheck, Eye, EyeOff
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { isValidEmailFormat } from "@/lib/validation";
 import { CaptchaField } from "@/components/auth/CaptchaField";
 import { useLanguage } from "@/lib/i18n/context";
+
+/**
+ * callbackUrl → safe same-origin path. Accepts relative paths and absolute URLs on this
+ * origin (proxy/next-auth may send either); anything else falls back to "/" (no open redirect).
+ */
+function toSafeCallbackPath(raw: string): string {
+    const value = raw.trim();
+    if (!value) return "/";
+    if (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) return value;
+    if (typeof window === "undefined") return "/";
+    try {
+        const url = new URL(value);
+        if (url.origin !== window.location.origin) return "/";
+        const path = `${url.pathname}${url.search}${url.hash}`;
+        return path.startsWith("//") ? "/" : path;
+    } catch {
+        return "/";
+    }
+}
 
 function LoginContent() {
     const { t, isVietnamese } = useLanguage();
@@ -56,7 +75,7 @@ function LoginContent() {
     const searchParams = useSearchParams();
     const raw = searchParams.get("callbackUrl") || "/";
     // Security: prevent open redirect — only allow relative same-origin paths
-    const callbackUrl = (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\")) ? raw : "/";
+    const callbackUrl = toSafeCallbackPath(raw);
     const message = searchParams.get("message");
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -194,87 +213,31 @@ function LoginContent() {
     };
 
     return (
-        <div className="flex min-h-screen bg-white">
-            {/* Left Side: Branding & Marketing */}
-            <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-emerald-50">
-                <div className="absolute inset-0 z-0">
-                    <div className="absolute top-[-10%] right-[-10%] w-[80%] h-[80%] bg-emerald-100 rounded-full blur-[120px]" />
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[60%] h-[60%] bg-blue-50 rounded-full blur-[100px]" />
-                </div>
-
-                <div className="relative z-10 w-full flex flex-col justify-between p-16 xl:p-24">
-                    <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
-                        <Link href="/" className="inline-flex items-center gap-3 group">
-                            <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-200 group-hover:scale-110 transition-transform duration-300">
-                                <ChefHat className="w-7 h-7 text-white" />
-                            </div>
-                            <span className="text-2xl font-black text-emerald-900 tracking-tighter uppercase font-display">LIKE<span className="text-emerald-500 not-italic">FOOD</span></span>
-                        </Link>
-                    </motion.div>
-
-                    <div className="max-w-xl">
-                        <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="space-y-6">
-                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-widest">
-                                <ShieldCheck className="w-3 h-3 fill-emerald-500" /> {tr("Cộng đồng ẩm thực sạch", "auth.cleanFoodCommunity")}
-                            </div>
-                            <h2 className="text-5xl xl:text-6xl font-black text-slate-900 leading-[1.1] tracking-tighter uppercase">
-                                {t("auth.enjoy")} <br />
-                                <span className="text-emerald-500">{t("auth.originalValue")}</span>
-                            </h2>
-                            <p className="text-slate-500 font-medium text-lg leading-relaxed max-w-md">{t('auth.loginWelcomeDesc')}</p>
-                        </motion.div>
-
-                        <div className="mt-16 grid grid-cols-2 gap-8">
-                            {[
-                                { icon: ShieldCheck, title: t("auth.clearOrigin"), desc: t("auth.traditionalArtisans") },
-                                { icon: Zap, title: t("auth.expressDelivery"), desc: t("auth.doorToDoor") },
-                                { icon: Star, title: t("auth.fiveStarStandard"), desc: t("auth.authenticReview") },
-                                { icon: ChefHat, title: t("auth.elegantGift"), desc: t("auth.luxuriousPackaging") }
-                            ].map((item, index) => (
-                                <motion.div key={index} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 + index * 0.1 }} className="space-y-3">
-                                    <div className="w-10 h-10 rounded-2xl bg-white flex items-center justify-center shadow-sm border border-emerald-100">
-                                        <item.icon className="w-5 h-5 text-emerald-500" />
-                                    </div>
-                                    <h4 className="text-slate-900 font-extrabold text-[10px] uppercase tracking-widest">{item.title}</h4>
-                                    <p className="text-slate-400 text-[10px] leading-relaxed font-medium">{item.desc}</p>
-                                </motion.div>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                        <p className="text-slate-400 text-[10px] font-bold uppercase tracking-[0.3em]">
-                            &copy; 2026 LIKEFOOD &bull; by Tran Quoc Vu
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Right Side: Form */}
-            <div className="w-full lg:w-1/2 flex flex-col items-center justify-center bg-white px-6 py-8 sm:p-12 lg:p-20 relative shadow-[-20px_0_40px_rgba(0,0,0,0.02)] z-10">
-                <div className="w-full max-w-[420px]">
+        <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:py-14">
+            <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 md:p-6 shadow-sm">
+                <div className="w-full">
                     {isSuccess ? (
-                        <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="text-center space-y-8 py-10">
+                        <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="text-center space-y-5 py-6">
                             <div className="flex justify-center">
-                                <div className="w-24 h-24 rounded-full bg-emerald-50 flex items-center justify-center border border-emerald-100 shadow-sm shadow-emerald-50">
-                                    <CheckCircle2 className="w-12 h-12 text-emerald-500" />
+                                <div className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center border border-emerald-100 shadow-sm shadow-emerald-50">
+                                    <CheckCircle2 className="w-8 h-8 text-emerald-500" />
                                 </div>
                             </div>
                             <div className="space-y-3">
-                                <h1 className="text-3xl font-black text-slate-900 uppercase tracking-tight">{t("auth.loginGreeting")}</h1>
-                                <p className="text-slate-500 font-medium text-lg leading-relaxed">{t('auth.loginSuccessDesc')}</p>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{t("auth.loginGreeting")}</h1>
+                                <p className="text-slate-500 font-medium text-sm leading-relaxed">{t('auth.loginSuccessDesc')}</p>
                             </div>
                         </motion.div>
                     ) : (
                         <>
-                            <div className="text-center lg:text-left mb-8 sm:mb-10">
-                                <Link href="/" className="lg:hidden inline-flex items-center gap-2 mb-8">
-                                    <div className="w-10 h-10 rounded-2xl bg-emerald-600 flex items-center justify-center text-white">
+                            <div className="text-center mb-6">
+                                <Link href="/" className="inline-flex items-center gap-2 mb-6">
+                                    <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white">
                                         <ChefHat className="w-6 h-6" />
                                     </div>
-                                    <span className="text-xl font-bold tracking-tighter">LIKE<span className="text-emerald-500">FOOD</span></span>
+                                    <span className="text-xl font-extrabold tracking-tight text-slate-900">LIKE<span className="text-emerald-600">FOOD</span></span>
                                 </Link>
-                                <h1 className="text-2xl sm:text-4xl font-black text-slate-900 uppercase tracking-tight mb-3">{t('auth.login')}</h1>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-3">{t('auth.login')}</h1>
                                 <p className="text-slate-400 font-medium text-sm">{t('auth.loginPrompt')}</p>
                             </div>
 
@@ -285,7 +248,7 @@ function LoginContent() {
                                             <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 flex items-center justify-center border border-emerald-100">
                                                 <ShieldCheck className="w-8 h-8 text-emerald-500" />
                                             </div>
-                                            <h2 className="text-xl font-black text-slate-900 uppercase">{t("auth.twoFactorAuthTitle")}</h2>
+                                            <h2 className="text-lg font-extrabold text-slate-900">{t("auth.twoFactorAuthTitle")}</h2>
                                             <p className="text-sm text-slate-500 font-medium">
                                                 {tr("Nhập mã xác thực đã được gửi đến email", "auth.twoFactorCodeSentToEmail")}<br />
                                                 <span className="font-bold text-slate-700">{email}</span>
@@ -293,7 +256,7 @@ function LoginContent() {
                                         </div>
 
                                         {otpError && (
-                                            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-4 rounded-2xl bg-red-50 border border-red-100 text-red-600 text-[11px] font-bold flex items-center gap-3">
+                                            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-3 rounded-xl bg-red-50 border border-red-100 text-red-600 text-xs font-semibold flex items-center gap-3">
                                                 <AlertCircle className="w-4 h-4 shrink-0" /> {otpError}
                                             </motion.div>
                                         )}
@@ -305,13 +268,13 @@ function LoginContent() {
                                                     maxLength={6}
                                                     value={otp}
                                                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                                                    className="w-full px-6 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-bold text-center text-2xl tracking-[0.5em]"
+                                                    className="w-full px-6 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-bold text-center text-2xl tracking-[0.5em]"
                                                     placeholder="------"
                                                     autoComplete="one-time-code"
                                                 />
                                             </div>
 
-                                            <Button disabled={isVerifying2FA || otp.length !== 6} type="submit" className="w-full h-14 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-widest transition-all shadow-lg shadow-emerald-500/20">
+                                            <Button disabled={isVerifying2FA || otp.length !== 6} type="submit" className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all shadow-sm shadow-emerald-500/20 text-sm">
                                                 {isVerifying2FA ? <Loader2 className="w-6 h-6 animate-spin" /> : t('auth.confirm2FA')}
                                             </Button>
 
@@ -338,7 +301,7 @@ function LoginContent() {
                                 ) : (
                                     <form onSubmit={handleSubmit} className="space-y-6">
                                         {(error || message) && (
-                                            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className={cn("p-4 rounded-2xl text-[11px] font-bold flex items-center gap-3 border",
+                                            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className={cn("p-3 rounded-xl text-xs font-semibold flex items-center gap-3 border",
                                                 error ? "bg-red-50 border-red-100 text-red-600" : "bg-emerald-50 border-emerald-100 text-emerald-700")}>
                                                 <AlertCircle className="w-4 h-4 shrink-0" /> {error || message}
                                             </motion.div>
@@ -347,7 +310,7 @@ function LoginContent() {
                                         {unverifiedEmail && (
                                             <button
                                                 type="button" onClick={() => router.push(`/resend-verify?email=${encodeURIComponent(email)}`)}
-                                                className="w-full py-4 bg-slate-900 text-white text-[11px] font-bold uppercase tracking-widest rounded-2xl hover:bg-emerald-600 transition-all shadow-lg shadow-slate-200"
+                                                className="w-full py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-xl hover:bg-emerald-600 transition-all shadow-sm shadow-slate-200"
                                             >
                                                 {t('auth.resendVerifyEmail')}
                                             </button>
@@ -360,7 +323,7 @@ function LoginContent() {
                                                     type="email" required value={email}
                                                     onChange={(e) => setEmail(e.target.value)}
                                                     autoComplete="email"
-                                                    className="w-full pl-14 pr-6 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                                    className="w-full pl-14 pr-6 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                                     placeholder={t('auth.emailPlaceholder')}
                                                 />
                                             </div>
@@ -370,7 +333,7 @@ function LoginContent() {
                                                     type={showPassword ? "text" : "password"} required value={password}
                                                     onChange={(e) => setPassword(e.target.value)}
                                                     autoComplete="current-password"
-                                                    className="w-full pl-14 pr-12 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                                    className="w-full pl-14 pr-12 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                                     placeholder={t('auth.password')}
                                                 />
                                                 <button
@@ -399,7 +362,7 @@ function LoginContent() {
                                             <CaptchaField onToken={setTurnstileToken} onValidChange={setIsCaptchaValid} />
                                         </div>
 
-                                        <Button disabled={isLoading || !isCaptchaValid} type="submit" className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-emerald-600 text-white font-bold uppercase tracking-widest transition-all shadow-lg shadow-slate-200 disabled:opacity-50 disabled:cursor-not-allowed">
+                                        <Button disabled={isLoading || !isCaptchaValid} type="submit" className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all shadow-sm shadow-slate-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm">
                                             {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span className="flex items-center gap-2">{t('auth.login')}</span>}
                                         </Button>
 
@@ -407,15 +370,15 @@ function LoginContent() {
                                             <div className="absolute inset-0 flex items-center">
                                                 <span className="w-full border-t border-slate-100" />
                                             </div>
-                                            <div className="relative flex justify-center text-[10px] uppercase tracking-widest font-bold">
+                                            <div className="relative flex justify-center text-[10px] uppercase tracking-wider font-bold">
                                                 <span className="px-4 text-slate-400 bg-white">{tr("Hoặc", "auth.or")}</span>
                                             </div>
                                         </div>
 
                                             <button
                                             type="button"
-                                            onClick={() => signIn("google", { callbackUrl: "/" })}
-                                            className="w-full h-14 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-2xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm"
+                                            onClick={() => signIn("google", { callbackUrl })}
+                                            className="w-full h-11 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm"
                                         >
                                             <svg className="w-5 h-5" viewBox="0 0 24 24">
                                                 <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -429,7 +392,7 @@ function LoginContent() {
                                         <button
                                             type="button"
                                             onClick={() => router.push("/magic-link")}
-                                            className="w-full h-14 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-2xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm mt-3"
+                                            className="w-full h-11 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm mt-3"
                                         >
                                             <Mail className="w-5 h-5 text-emerald-500" />
                                             {t('auth.loginWithMagicLink')}
@@ -444,7 +407,7 @@ function LoginContent() {
                         </>
                     )}
 
-                    <div className="mt-10 sm:mt-16 pt-6 sm:pt-8 border-t border-slate-50 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                    <div className="mt-6 pt-5 border-t border-slate-50 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-300">
                         <span>&copy; 2026 LIKEFOOD by Tran Quoc Vu</span>
                         <div className="flex gap-4">
                             <Link href="/policies/terms" className="hover:text-emerald-500 transition-colors">{t('auth.footerTerms')}</Link>

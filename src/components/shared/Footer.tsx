@@ -20,12 +20,15 @@ import {
     Youtube,
     Music2,
 } from "lucide-react";
-import { AnimatePresence, motion, useInView } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/lib/i18n/context";
+import { DEFAULT_CONTACT } from "@/lib/contact-defaults";
 
 type FooterMenuCategory = {
     name: string;
+    nameEn?: string | null;
     slug: string;
 };
 
@@ -34,7 +37,7 @@ const PAYMENT_METHODS = [
         label: "Visa",
         icon: (
             <div className="flex items-center justify-center pt-0.5">
-                <span className="text-[#1434CB] font-black italic text-[18px] sm:text-[20px] tracking-tighter leading-none" style={{ fontFamily: "Arial, sans-serif", transform: "scaleX(1.05)" }}>
+                <span className="text-[#1434CB] font-extrabold italic text-[18px] sm:text-[20px] tracking-tighter leading-none" style={{ fontFamily: "Arial, sans-serif", transform: "scaleX(1.05)" }}>
                     VISA
                 </span>
             </div>
@@ -54,20 +57,29 @@ const PAYMENT_METHODS = [
         label: "American Express",
         icon: (
             <div className="bg-[#2671B9] rounded-[4px] px-2 flex items-center justify-center h-[22px] sm:h-6">
-                <span className="text-white font-[900] text-[10px] sm:text-[11px] tracking-[0.06em] leading-none" style={{ fontFamily: "Arial, sans-serif" }}>
+                <span className="text-white font-extrabold text-[10px] sm:text-[11px] tracking-[0.06em] leading-none" style={{ fontFamily: "Arial, sans-serif" }}>
                     AMEX
                 </span>
             </div>
         ),
     },
     {
-        label: "Apple Pay",
+        label: "MB Bank",
         icon: (
-             <div className="flex items-center gap-1.5 pt-0.5">
-                <svg viewBox="0 0 384 512" className="h-[14px] sm:h-[16px] w-auto fill-slate-800">
-                  <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
-                </svg>
-                <span className="text-slate-800 font-[700] tracking-tight text-[12px] sm:text-[14px] leading-none">Pay</span>
+            <div className="bg-[#141ED2] rounded-[4px] px-2 flex items-center justify-center h-[22px] sm:h-6">
+                <span className="text-white font-extrabold text-[10px] sm:text-[11px] tracking-[0.04em] leading-none" style={{ fontFamily: "Arial, sans-serif" }}>
+                    MB BANK
+                </span>
+            </div>
+        ),
+    },
+    {
+        label: "COD",
+        icon: (
+            <div className="border border-slate-300 rounded-[4px] px-2 flex items-center justify-center h-[22px] sm:h-6">
+                <span className="text-slate-700 font-[800] text-[10px] sm:text-[11px] tracking-[0.06em] leading-none" style={{ fontFamily: "Arial, sans-serif" }}>
+                    COD
+                </span>
             </div>
         ),
     },
@@ -77,12 +89,22 @@ const PAYMENT_METHODS = [
 
 export default function Footer() {
     const ref = useRef<HTMLElement>(null);
-    const isInView = useInView(ref, { once: true, margin: "-60px" });
-    const { t } = useLanguage();
+    const mapRef = useRef<HTMLDivElement>(null);
+    const [showMap, setShowMap] = useState(false);
+    useEffect(() => {
+        const el = mapRef.current;
+        if (!el || showMap) return;
+        const io = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) { setShowMap(true); io.disconnect(); }
+        }, { rootMargin: "300px 0px" });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [showMap]);
+    const { t, language } = useLanguage();
 
-    const [supportPhone, setSupportPhone] = useState(process.env.NEXT_PUBLIC_SITE_SUPPORT_PHONE || "+1 402-315-8105");
-    const [supportEmail, setSupportEmail] = useState(process.env.NEXT_PUBLIC_SITE_SUPPORT_EMAIL || "tranquocvu3011@gmail.com");
-    const [supportAddress, setSupportAddress] = useState(process.env.NEXT_PUBLIC_SITE_ADDRESS || "Omaha, NE 68136, United States");
+    const [supportPhone, setSupportPhone] = useState<string>(DEFAULT_CONTACT.phone);
+    const [supportEmail, setSupportEmail] = useState<string>(DEFAULT_CONTACT.email);
+    const [supportAddress, setSupportAddress] = useState<string>(DEFAULT_CONTACT.address);
     const [socialUrls, setSocialUrls] = useState({
         facebook: process.env.NEXT_PUBLIC_FACEBOOK_URL || "https://www.facebook.com/profile.php?id=100076170558548",
         instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL || "https://instagram.com/likefood",
@@ -112,12 +134,12 @@ export default function Footer() {
 
                 if (categoriesRes?.ok) {
                     const payload = (await categoriesRes.json()) as {
-                        categories?: Array<{ name?: string; slug?: string }>;
+                        categories?: Array<{ name?: string; nameEn?: string | null; slug?: string }>;
                     };
                     const nextCategories = Array.isArray(payload.categories)
                         ? payload.categories
                             .filter((c) => c?.name && c?.slug)
-                            .map((c) => ({ name: String(c.name), slug: String(c.slug) }))
+                            .map((c) => ({ name: String(c.name), nameEn: c.nameEn ?? null, slug: String(c.slug) }))
                         : [];
                     setWebsiteCategories(nextCategories);
                 }
@@ -129,7 +151,7 @@ export default function Footer() {
     }, []);
 
     const dynamicCategoryLinks = websiteCategories.slice(0, 8).map((cat) => ({
-        label: t(`categories.${cat.name}` as any) !== `categories.${cat.name}` ? t(`categories.${cat.name}` as any) : cat.name,
+        label: language === "en" && cat.nameEn ? cat.nameEn : (t(`categories.${cat.name}` as any) !== `categories.${cat.name}` ? t(`categories.${cat.name}` as any) : cat.name),
         href: `/products?category=${encodeURIComponent(cat.slug)}`,
     }));
 
@@ -150,8 +172,8 @@ export default function Footer() {
             : [
                 { label: t("footer.allProducts"), href: "/products" },
                 { label: t("footer.featuredProducts"), href: "/products?featured=true" },
-                { label: t("footer.driedSeafood"), href: "/products?category=dried-seafood" },
-                { label: t("footer.traditionalSpices"), href: "/products?category=spices" },
+                { label: t("footer.driedSeafood"), href: "/products?category=tom-muc-kho" },
+                { label: t("footer.traditionalSpices"), href: "/products?category=gia-vi-viet" },
                 { label: t("footer.gifts"), href: "/products?category=gifts" },
                 { label: t("footer.flashSale"), href: "/flash-sale" },
             ];
@@ -177,7 +199,7 @@ export default function Footer() {
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.25, ease: EASE_OUT }}
                         className="overflow-hidden"
                     >
                         <div className="py-3">{children}</div>
@@ -191,18 +213,13 @@ export default function Footer() {
         <footer ref={ref} className="text-slate-800">
             {/* ═══════════ MAIN 4-COLUMN SECTION ═══════════ */}
             <div className="bg-[#DFF0E0]">
-                <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] pt-10 pb-1 lg:py-12">
-                    <motion.div
-                        className="grid grid-cols-1 lg:grid-cols-4 gap-8 lg:gap-10"
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={isInView ? { opacity: 1, y: 0 } : {}}
-                        transition={{ duration: 0.5, delay: 0.1 }}
-                    >
+                <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] pt-10 pb-1 lg:py-12">
+                    <div className="lf-reveal grid grid-cols-1 lg:grid-cols-4 gap-8 lg:gap-10">
                         {/* ── COL 1: Brand + Description + Social ── */}
                         <div className="space-y-4">
                             <Link href="/" aria-label="LIKEFOOD">
                                 <motion.img
-                                    src="/logo.png?v=2"
+                                    src="/logo-header.webp" width={379} height={96}
                                     alt="LIKEFOOD"
                                     className="h-10 w-auto object-contain"
                                     whileHover={{ scale: 1.03 }}
@@ -232,7 +249,7 @@ export default function Footer() {
                                             aria-label={key}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="w-10 h-10 rounded-full bg-white/70 border border-emerald-200/50 flex items-center justify-center text-emerald-700 hover:bg-emerald-600 hover:border-emerald-600 hover:text-white shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1"
+                                            className="w-10 h-10 rounded-full bg-white/70 border border-emerald-200/50 flex items-center justify-center text-emerald-700 hover:bg-emerald-600 hover:border-emerald-600 hover:text-white shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-0.5"
                                         >
                                             <Icon className="w-5 h-5 stroke-[1.5]" />
                                         </a>
@@ -241,7 +258,7 @@ export default function Footer() {
                                 <a
                                     href={`mailto:${supportEmail}`}
                                     aria-label="Email"
-                                    className="w-10 h-10 rounded-full bg-white/70 border border-emerald-200/50 flex items-center justify-center text-emerald-700 hover:bg-emerald-600 hover:border-emerald-600 hover:text-white shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1"
+                                    className="w-10 h-10 rounded-full bg-white/70 border border-emerald-200/50 flex items-center justify-center text-emerald-700 hover:bg-emerald-600 hover:border-emerald-600 hover:text-white shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-0.5"
                                 >
                                     <Mail className="w-5 h-5 stroke-[1.5]" />
                                 </a>
@@ -382,13 +399,13 @@ export default function Footer() {
                                 </div>
                             </MobileAccordion>
                         </div>
-                    </motion.div>
+                    </div>
                 </div>
             </div>
 
             {/* ═══════════ COPYRIGHT BAR ═══════════ */}
             <div className="bg-[#DFF0E0] border-t border-emerald-200/60">
-                <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-3">
+                <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] py-3">
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
                         <p className="text-[12px] font-medium text-emerald-800/50">
                             © 2026 <span className="font-bold text-emerald-900/70">LIKEFOOD</span> by <span className="font-semibold">Trần Quốc Vũ</span>
@@ -404,15 +421,17 @@ export default function Footer() {
                 </div>
             </div>
 
-            {/* ═══════════ GOOGLE MAPS — FULL WIDTH ═══════════ */}
-            <div className="w-full">
-                <iframe
-                    title="LIKEFOOD location map"
-                    src="https://maps.google.com/maps?cid=17525169677230232503&t=&z=16&ie=UTF8&iwloc=&output=embed"
-                    className="w-full h-[220px] sm:h-[280px] md:h-[320px]"
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                />
+            {/* ═══════════ GOOGLE MAPS — FULL WIDTH (mounted only when near the viewport) ═══════════ */}
+            <div ref={mapRef} className="w-full h-[220px] sm:h-[280px] md:h-[320px] bg-slate-100">
+                {showMap && (
+                    <iframe
+                        title="LIKEFOOD location map"
+                        src="https://maps.google.com/maps?cid=17525169677230232503&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                        className="w-full h-full"
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                    />
+                )}
             </div>
         </footer>
     );

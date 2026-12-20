@@ -7,7 +7,8 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useCountdownTo } from "@/hooks/useCountdownTo";
 import { motion, AnimatePresence } from "framer-motion";
 import { Zap, Clock, Grid2X2, List, ChevronDown, Flame, ShoppingCart, Heart, AlertTriangle, Sparkles, Gift, Star, ArrowRight, Package } from "lucide-react";
 import Link from "next/link";
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import { logger } from "@/lib/logger";
 import { useLanguage } from "@/lib/i18n/context";
 import PriceDisplay from "@/components/ui/price-display";
+import { pickLang } from "@/lib/i18n/localized";
 
 interface FlashProduct {
     id: number;
@@ -28,9 +30,11 @@ interface FlashProduct {
     discount: number;
     image: string | null;
     category: string;
+    categoryEn?: string | null;
     inventory: number;
     soldCount: number;
     badgeText: string | null;
+    badgeTextEn?: string | null;
     saleEndAt: string | null;
     isHot: boolean;
 }
@@ -59,65 +63,32 @@ export default function FlashSalePage() {
     const [sortBy, setSortBy] = useState("popular");
     const [products, setProducts] = useState<FlashProduct[]>([]);
     const [loading, setLoading] = useState(true);
+    // Real end time of the soonest-ending flash sale / sale window (null = no countdown)
     const [countdown, setCountdown] = useState<string | null>(null);
-    const [timeLeft, setTimeLeft] = useState({
-        hours: 0,
-        minutes: 0,
-        seconds: 0,
-    });
 
     // Fetch flash sale products from API
-    useEffect(() => {
-        const fetchFlashProducts = async () => {
-            try {
-                const res = await fetch('/api/products/flash-sale');
-                if (!res.ok) throw new Error('Failed to fetch flash sale products');
-                const data = await res.json();
+    const fetchFlashProducts = useCallback(async () => {
+        try {
+            const res = await fetch('/api/products/flash-sale', { cache: 'no-store' });
+            if (!res.ok) throw new Error('Failed to fetch flash sale products');
+            const data = await res.json();
 
-                if (data.products) {
-                    setProducts(data.products);
-                    setCountdown(data.countdown);
-                }
-            } catch (error) {
-                logger.error('Failed to fetch flash sale products', error as Error, { context: 'flash-sale-page' });
-                toast.error(language === "vi" ? 'Không thể tải sản phẩm Flash Sale' : 'Failed to load Flash Sale products');
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchFlashProducts();
+            setProducts(Array.isArray(data.products) ? data.products : []);
+            setCountdown(data.countdown || null);
+        } catch (error) {
+            logger.error('Failed to fetch flash sale products', error as Error, { context: 'flash-sale-page' });
+            toast.error(language === "vi" ? 'Không thể tải sản phẩm Flash Sale' : 'Failed to load Flash Sale products');
+        } finally {
+            setLoading(false);
+        }
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Countdown timer
     useEffect(() => {
-        let timer: NodeJS.Timeout;
+        fetchFlashProducts();
+    }, [fetchFlashProducts]);
 
-        const getNextMilestone = () => {
-            const now = new Date();
-            const hours = now.getHours();
-            const nextMilestoneHour = Math.floor(hours / 6) * 6 + 6;
-            const milestone = new Date(now);
-            milestone.setHours(nextMilestoneHour, 0, 0, 0);
-            return milestone.getTime();
-        };
-
-        const calculateTimeLeft = () => {
-            const target = getNextMilestone();
-            const diff = target - Date.now();
-            if (diff <= 0) return { hours: 6, minutes: 0, seconds: 0 };
-            return {
-                hours: Math.floor(diff / (1000 * 60 * 60)),
-                minutes: Math.floor((diff / 1000 / 60) % 60),
-                seconds: Math.floor((diff / 1000) % 60),
-            };
-        };
-
-        setTimeLeft(calculateTimeLeft());
-        timer = setInterval(() => setTimeLeft(calculateTimeLeft()), 1000);
-
-        return () => clearInterval(timer);
-    }, []);
+    // Count down to the campaign end; when it is reached, reload (prices/products change)
+    const timeLeft = useCountdownTo(countdown, fetchFlashProducts);
 
     const handleAddToCart = (product: FlashProduct) => {
         if (product.inventory <= 0) {
@@ -128,14 +99,15 @@ export default function FlashSalePage() {
         addItem({
             productId: product.id,
             slug: product.slug || undefined,
-            name: language === "en" && product.nameEn ? product.nameEn : product.name,
+            name: product.name,
+            nameEn: product.nameEn || null,
             price: product.salePrice,
             originalPrice: hasDiscount ? product.originalPrice : undefined,
             salePrice: hasDiscount ? product.salePrice : undefined,
             isOnSale: hasDiscount,
             image: product.image || undefined,
             inventory: product.inventory,
-            category: product.category || undefined,
+            category: pickLang(product.category, product.categoryEn, language) || undefined,
         });
     };
 
@@ -149,146 +121,126 @@ export default function FlashSalePage() {
     });
 
     return (
-        <div className="min-h-screen bg-white">
+        <div className="min-h-screen bg-slate-50 pb-12">
+            <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+                {/* Breadcrumb */}
+                <nav className="text-xs text-slate-500 mb-3" aria-label="Breadcrumb">
+                    <Link href="/" className="hover:text-emerald-700 transition-colors">
+                        {isVietnamese ? "Trang chủ" : "Home"}
+                    </Link>
+                    <span className="mx-1.5">/</span>
+                    <span className="text-slate-700 font-medium">Flash Sale</span>
+                </nav>
 
-            {/* ═══════════════════════════════════════════════════════
-                HERO SECTION — Soft Pastel Pink
-            ═══════════════════════════════════════════════════════ */}
-            <section className="relative overflow-hidden bg-white">
-                {/* Soft pastel background removed for pure white */}
-
-                {/* Content */}
-                <div className="relative w-full mx-auto px-4 sm:px-6 lg:px-[6%] pt-2 lg:pt-3 pb-4 lg:pb-5">
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.5 }}
-                        className="text-center max-w-2xl mx-auto"
-                    >
-                        {/* Badge */}
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ delay: 0.15 }}
-                            className="inline-flex items-center gap-2 px-4 py-1.5 bg-rose-100/80 rounded-full mb-3 border border-rose-200/60"
-                        >
-                            <Zap className="w-3.5 h-3.5 text-rose-400" />
-                            <span className="text-xs font-semibold uppercase tracking-wider text-rose-500">
-                                {flashT("exclusiveMemberOffers", "Ưu đãi độc quyền", "Exclusive offers")}
-                            </span>
-                        </motion.div>
-
-                        {/* Title */}
-                        <h1 className="text-4xl md:text-5xl lg:text-6xl font-black uppercase tracking-wide mb-3 leading-tight">
-                            <span className="text-slate-800">FLASH </span>
-                            <span className="text-rose-400">SALE</span>
+                {/* Page header + countdown */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="rounded-2xl bg-white border border-slate-100 shadow-sm p-5 md:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+                >
+                    <div className="min-w-0">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-rose-50 text-rose-600 rounded-full text-xs font-semibold uppercase tracking-wider mb-2">
+                            <Zap className="w-3.5 h-3.5" />
+                            {flashT("exclusiveMemberOffers", "Ưu đãi độc quyền", "Exclusive offers")}
+                        </span>
+                        <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
+                            Flash <span className="text-rose-600">Sale</span>
                         </h1>
-
-                        <p className="text-base md:text-lg text-slate-500 font-medium mb-5 max-w-md mx-auto">
+                        <p className="text-sm md:text-base text-slate-500 mt-1">
                             {shopT("flashSaleSubtitle", "Ưu đãi chớp nhoáng, số lượng có hạn!", "Flash deals, limited quantity!")}
                         </p>
+                    </div>
 
-                        {/* ── Countdown Timer ── */}
-                        <div className="inline-flex flex-col items-center bg-white/80 backdrop-blur-sm rounded-3xl px-8 py-6 border border-rose-100 shadow-sm">
-                            <div className="flex items-center gap-2 mb-4">
-                                <Clock className="w-4 h-4 text-rose-300" />
-                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    {flashT("endsIn", "Kết thúc sau", "Ends in")}
-                                </span>
-                            </div>
-
-                            <div className="flex items-center gap-3">
-                                {[
-                                    { value: timeLeft.hours, label: flashT("hrs", "Giờ", "Hrs") },
-                                    { value: timeLeft.minutes, label: flashT("min", "Phút", "Min") },
-                                    { value: timeLeft.seconds, label: flashT("sec", "Giây", "Sec") },
-                                ].map((unit, i) => (
-                                    <div key={i} className="flex items-center gap-3">
-                                        <div className="flex flex-col items-center">
-                                            <div className="w-16 h-16 md:w-20 md:h-20 bg-gradient-to-b from-rose-50 to-pink-50 rounded-2xl flex items-center justify-center border border-rose-100">
-                                                <AnimatePresence mode="popLayout">
-                                                    <motion.span
-                                                        key={unit.value}
-                                                        initial={{ y: -10, opacity: 0 }}
-                                                        animate={{ y: 0, opacity: 1 }}
-                                                        exit={{ y: 10, opacity: 0 }}
-                                                        transition={{ duration: 0.25 }}
-                                                        className="text-2xl md:text-3xl font-black text-slate-700 tabular-nums"
-                                                    >
-                                                        {String(unit.value).padStart(2, "0")}
-                                                    </motion.span>
-                                                </AnimatePresence>
-                                            </div>
-                                            <span className="text-[10px] font-semibold text-rose-300 uppercase tracking-widest mt-2">{unit.label}</span>
-                                        </div>
-                                        {i < 2 && (
-                                            <div className="flex flex-col gap-1.5 -mt-5">
-                                                <div className="w-1.5 h-1.5 rounded-full bg-rose-200" />
-                                                <div className="w-1.5 h-1.5 rounded-full bg-rose-200" />
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
+                    {/* Countdown (only when there is a real end time) */}
+                    {timeLeft && (
+                    <div className="flex items-center gap-3 rounded-xl bg-rose-50 border border-rose-100 px-4 py-3 self-start md:self-auto">
+                        <div className="flex items-center gap-1.5 text-rose-600">
+                            <Clock className="w-4 h-4" />
+                            <span className="text-xs font-semibold uppercase tracking-wider">
+                                {flashT("endsIn", "Kết thúc sau", "Ends in")}
+                            </span>
                         </div>
-                    </motion.div>
-                </div>
-            </section>
+                        <div className="flex items-center gap-1.5">
+                            {[
+                                { value: timeLeft.hours, label: flashT("hrs", "Giờ", "Hrs") },
+                                { value: timeLeft.minutes, label: flashT("min", "Phút", "Min") },
+                                { value: timeLeft.seconds, label: flashT("sec", "Giây", "Sec") },
+                            ].map((unit, i) => (
+                                <div key={i} className="flex items-center gap-1.5">
+                                    <div className="flex flex-col items-center">
+                                        <div className="w-11 h-11 bg-white rounded-xl flex items-center justify-center border border-rose-100 shadow-sm">
+                                            <AnimatePresence mode="popLayout">
+                                                <motion.span
+                                                    key={unit.value}
+                                                    initial={{ y: -6, opacity: 0 }}
+                                                    animate={{ y: 0, opacity: 1 }}
+                                                    exit={{ y: 6, opacity: 0 }}
+                                                    transition={{ duration: 0.2 }}
+                                                    className="text-lg font-extrabold text-slate-800 tabular-nums"
+                                                >
+                                                    {String(unit.value).padStart(2, "0")}
+                                                </motion.span>
+                                            </AnimatePresence>
+                                        </div>
+                                        <span className="text-[10px] font-semibold text-rose-500 uppercase tracking-wider mt-1">{unit.label}</span>
+                                    </div>
+                                    {i < 2 && <span className="text-rose-300 font-bold -mt-4">:</span>}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    )}
+                </motion.section>
 
-            {/* ═══════════════════════════════════════════════════════
-                FEATURE BADGES
-            ═══════════════════════════════════════════════════════ */}
-            <section className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-6">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {/* Feature badges */}
+                <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
                     {[
-                        { icon: Zap, text: isVietnamese ? "Giảm đến 50%" : "Up to 50% off", bg: "bg-rose-50", iconColor: "text-rose-400" },
-                        { icon: Package, text: isVietnamese ? "Freeship từ $100" : "Free ship $100+", bg: "bg-pink-50", iconColor: "text-pink-400" },
-                        { icon: Gift, text: isVietnamese ? "Quà tặng kèm" : "Free gifts", bg: "bg-rose-50", iconColor: "text-rose-400" },
-                        { icon: Star, text: isVietnamese ? "Hàng chính hãng" : "100% authentic", bg: "bg-pink-50", iconColor: "text-pink-400" },
+                        { icon: Zap, text: isVietnamese ? "Giảm đến 50%" : "Up to 50% off", bg: "bg-rose-50", iconColor: "text-rose-600" },
+                        { icon: Package, text: isVietnamese ? "Freeship từ $500" : "Free ship $500+", bg: "bg-emerald-50", iconColor: "text-emerald-600" },
+                        { icon: Gift, text: isVietnamese ? "Quà tặng kèm" : "Free gifts", bg: "bg-amber-50", iconColor: "text-amber-600" },
+                        { icon: Star, text: isVietnamese ? "Hàng chính hãng" : "100% authentic", bg: "bg-sky-50", iconColor: "text-sky-600" },
                     ].map((badge, i) => (
-                        <motion.div
+                        <div
                             key={i}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.3 + i * 0.08 }}
-                            className="flex items-center gap-3 px-4 py-3 bg-white rounded-xl border border-slate-100 hover:border-rose-100 transition-colors"
+                            className="flex items-center gap-3 px-4 py-3 bg-white rounded-2xl border border-slate-100 shadow-sm"
                         >
-                            <div className={`w-9 h-9 rounded-lg ${badge.bg} flex items-center justify-center flex-shrink-0`}>
+                            <div className={`w-9 h-9 rounded-xl ${badge.bg} flex items-center justify-center flex-shrink-0`}>
                                 <badge.icon className={`w-4 h-4 ${badge.iconColor}`} />
                             </div>
-                            <span className="text-sm font-semibold text-slate-600">{badge.text}</span>
-                        </motion.div>
+                            <span className="text-sm font-semibold text-slate-700">{badge.text}</span>
+                        </div>
                     ))}
-                </div>
-            </section>
+                </section>
+            </div>
 
             {/* ═══════════════════════════════════════════════════════
                 PRODUCTS SECTION
             ═══════════════════════════════════════════════════════ */}
-            <section className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] pb-16">
+            <section className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 mt-6 md:mt-8">
                 {/* Toolbar */}
-                <div className="flex items-center justify-between mb-6 bg-white rounded-2xl p-3.5 border border-slate-100">
+                <div className="flex items-center justify-between gap-3 mb-4 bg-white rounded-2xl p-3 border border-slate-100 shadow-sm">
                     <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-rose-100 flex items-center justify-center">
-                            <Flame className="w-4 h-4 text-rose-400" />
+                        <div className="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center">
+                            <Flame className="w-4 h-4 text-rose-600" />
                         </div>
                         <div className="text-sm">
-                            <span className="font-bold text-slate-700">
+                            <span className="font-bold text-slate-800">
                                 {products.length} {shopT("productsCount", "sản phẩm", "products")}
                             </span>
-                            <span className="text-rose-400 font-medium ml-1">
+                            <span className="text-rose-600 font-medium ml-1">
                                 {flashT("productsOnSale", "đang giảm giá", "on sale")}
                             </span>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2">
                         {/* Sort */}
                         <div className="relative hidden sm:block">
                             <select
                                 value={sortBy}
                                 onChange={(e) => setSortBy(e.target.value)}
-                                className="appearance-none pl-4 pr-10 py-2.5 bg-slate-50 border border-slate-100 rounded-xl text-sm font-medium text-slate-600 outline-none cursor-pointer hover:border-rose-200 transition-colors"
+                                className="appearance-none h-9 pl-3 pr-9 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 outline-none cursor-pointer focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
                             >
                                 {sortOptions.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
@@ -303,24 +255,25 @@ export default function FlashSalePage() {
                         <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-100">
                             <button
                                 onClick={() => setViewMode("grid")}
-                                className={`p-2 rounded-lg transition-all ${viewMode === "grid" ? "bg-white text-rose-400 shadow-sm border border-rose-100" : "text-slate-400 hover:text-slate-600"}`}
+                                aria-label="Grid"
+                                className={`p-1.5 rounded-lg transition-all ${viewMode === "grid" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-400 hover:text-slate-600"}`}
                             >
                                 <Grid2X2 className="w-4 h-4" />
                             </button>
                             <button
                                 onClick={() => setViewMode("list")}
-                                className={`p-2 rounded-lg transition-all ${viewMode === "list" ? "bg-white text-rose-400 shadow-sm border border-rose-100" : "text-slate-400 hover:text-slate-600"}`}
+                                aria-label="List"
+                                className={`p-1.5 rounded-lg transition-all ${viewMode === "list" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-400 hover:text-slate-600"}`}
                             >
                                 <List className="w-4 h-4" />
                             </button>
                         </div>
                     </div>
                 </div>
-
                 {/* Loading State */}
                 {loading && (
-                    <div className="flex flex-col items-center justify-center py-24">
-                        <div className="w-10 h-10 border-3 border-rose-100 border-t-rose-300 rounded-full animate-spin mb-4" />
+                    <div className="flex flex-col items-center justify-center py-16">
+                        <div className="w-10 h-10 border-2 border-rose-100 border-t-rose-500 rounded-full animate-spin mb-4" />
                         <p className="text-slate-400 font-medium text-sm">
                             {flashT("loadingProducts", "Đang tải sản phẩm Flash Sale...", "Loading flash sale products...")}
                         </p>
@@ -332,23 +285,23 @@ export default function FlashSalePage() {
                     <motion.div
                         initial={{ opacity: 0, y: 15 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="rounded-3xl bg-gradient-to-b from-rose-50/50 to-white border border-rose-100/50 p-12 md:p-16 text-center"
+                        className="rounded-2xl bg-white border border-slate-100 shadow-sm py-10 px-6 text-center"
                     >
-                        <div className="inline-flex items-center justify-center w-20 h-20 bg-rose-50 rounded-2xl mb-6 border border-rose-100">
-                            <Zap className="w-10 h-10 text-rose-300" />
+                        <div className="inline-flex items-center justify-center w-12 h-12 bg-slate-100 rounded-2xl mb-3">
+                            <Zap className="w-6 h-6 text-rose-500" />
                         </div>
 
-                        <h3 className="text-xl md:text-2xl font-bold text-slate-700 mb-2">
+                        <h3 className="text-base font-bold text-slate-800 mb-1">
                             {flashT("noProductsYet", "Chương trình sắp bắt đầu!", "Coming soon!")}
                         </h3>
-                        <p className="text-slate-400 text-base mb-8 max-w-sm mx-auto">
+                        <p className="text-sm text-slate-500 mb-5 max-w-sm mx-auto">
                             {flashT("comeBackLater", "Các ưu đãi Flash Sale sẽ sớm xuất hiện. Đừng bỏ lỡ nhé!", "Flash Sale deals are coming soon. Stay tuned!")}
                         </p>
 
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
                             <Link
                                 href="/products"
-                                className="inline-flex items-center gap-2 px-6 py-3 bg-rose-400 hover:bg-rose-500 text-white rounded-xl font-semibold text-sm transition-colors"
+                                className="inline-flex items-center gap-2 h-10 px-4 bg-primary hover:bg-primary/90 text-white rounded-xl font-semibold text-sm transition-colors"
                             >
                                 <Sparkles className="w-4 h-4" />
                                 {flashT("viewAllProducts", "Xem tất cả sản phẩm", "View all products")}
@@ -356,7 +309,7 @@ export default function FlashSalePage() {
                             </Link>
                             <Link
                                 href="/products?sale=true"
-                                className="inline-flex items-center gap-2 px-6 py-3 bg-white hover:bg-rose-50 text-rose-400 border border-rose-200 rounded-xl font-semibold text-sm transition-colors"
+                                className="inline-flex items-center gap-2 h-10 px-4 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl font-semibold text-sm transition-colors"
                             >
                                 <Gift className="w-4 h-4" />
                                 {flashT("viewAllPromos", "Xem ưu đãi khác", "View other deals")}
@@ -368,8 +321,8 @@ export default function FlashSalePage() {
                 {/* Products Grid */}
                 {!loading && products.length > 0 && (
                     <div className={viewMode === "grid"
-                        ? "grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3"
-                        : "space-y-4"
+                        ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3"
+                        : "space-y-3"
                     }>
                         {sortedProducts.map((product, index) => {
                             const totalStock = product.inventory + product.soldCount;
@@ -387,65 +340,65 @@ export default function FlashSalePage() {
                                     {/* Image */}
                                     <Link
                                         href={`/products/${product.slug}`}
-                                        className={viewMode === "list" ? "w-52 flex-shrink-0" : "block"}
+                                        className={viewMode === "list" ? "w-32 sm:w-44 flex-shrink-0" : "block"}
                                     >
-                                        <div className={`relative bg-gradient-to-br from-slate-50 to-rose-50/30 overflow-hidden ${viewMode === "list" ? "h-full" : "aspect-[4/3]"}`}>
+                                        <div className={`relative bg-gradient-to-br from-slate-50 to-rose-50/30 overflow-hidden ${viewMode === "list" ? "h-full" : "aspect-square"}`}>
                                             {product.image ? (
                                                 <Image
                                                     src={product.image}
                                                     alt={language === "en" && product.nameEn ? product.nameEn : product.name}
                                                     fill
-                                                    className="object-cover group-hover:scale-105 transition-transform duration-500"
+                                                    className="object-cover group-hover:scale-[1.03] transition-transform duration-500"
                                                     sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                                                 />
                                             ) : (
                                                 <div className="w-full h-full flex items-center justify-center">
                                                     <div className="text-center">
-                                                        <div className="text-4xl mb-2">🔥</div>
-                                                        <span className="text-sm font-medium text-slate-300">{product.category}</span>
+                                                        <div className="text-3xl mb-2">🔥</div>
+                                                        <span className="text-sm font-medium text-slate-300">{pickLang(product.category, product.categoryEn, language)}</span>
                                                     </div>
                                                 </div>
                                             )}
 
                                             {/* Discount Badge */}
-                                            <div className="absolute top-3 left-3">
-                                                <div className="px-2.5 py-1 bg-rose-400 text-white text-xs font-bold rounded-lg">
+                                            <div className="absolute top-2 left-2">
+                                                <div className="px-2 py-0.5 bg-rose-600 text-white text-xs font-bold rounded-lg">
                                                     -{product.discount}%
                                                 </div>
                                             </div>
 
                                             {/* Hot Badge */}
                                             {product.isHot && (
-                                                <div className="absolute top-3 right-3 w-9 h-9 bg-gradient-to-br from-amber-300 to-orange-400 rounded-full flex items-center justify-center shadow-sm">
-                                                    <Flame className="w-4 h-4 text-white" />
+                                                <div className="absolute top-2 right-2 w-7 h-7 bg-gradient-to-br from-amber-300 to-orange-400 rounded-full flex items-center justify-center shadow-sm">
+                                                    <Flame className="w-3.5 h-3.5 text-white" />
                                                 </div>
                                             )}
 
                                             {/* Badge Text */}
                                             {product.badgeText && !product.isHot && (
-                                                <div className="absolute top-3 right-3 px-2 py-1 bg-amber-400 text-white text-[10px] font-bold rounded-lg">
-                                                    {product.badgeText}
+                                                <div className="absolute top-2 right-2 px-2 py-0.5 bg-amber-500 text-white text-[10px] font-bold rounded-lg">
+                                                    {pickLang(product.badgeText, product.badgeTextEn, language)}
                                                 </div>
                                             )}
 
                                             {/* Wishlist Button */}
-                                            <button className="absolute bottom-3 right-3 w-8 h-8 bg-white/90 backdrop-blur-sm rounded-lg flex items-center justify-center text-slate-300 hover:text-rose-400 transition-colors opacity-0 group-hover:opacity-100">
+                                            <button className="absolute bottom-2 right-2 w-8 h-8 bg-white/90 rounded-full flex items-center justify-center text-slate-300 hover:text-rose-400 transition-colors opacity-0 group-hover:opacity-100">
                                                 <Heart className="w-4 h-4" />
                                             </button>
                                         </div>
                                     </Link>
 
                                     {/* Content */}
-                                    <div className={`p-4 ${viewMode === "list" ? "flex-1 flex flex-col justify-between" : ""}`}>
+                                    <div className={`p-3 ${viewMode === "list" ? "flex-1 flex flex-col justify-between" : ""}`}>
                                         <div>
                                             <div className="mb-1.5">
-                                                <span className="px-2 py-0.5 bg-rose-50 text-rose-400 text-[10px] font-semibold uppercase tracking-wider rounded">
-                                                    {product.category}
+                                                <span className="px-2 py-0.5 bg-rose-50 text-rose-600 text-[10px] font-semibold uppercase tracking-wider rounded-full">
+                                                    {pickLang(product.category, product.categoryEn, language)}
                                                 </span>
                                             </div>
 
                                             <Link href={`/products/${product.slug}`}>
-                                                <h3 className="font-semibold text-sm text-slate-700 group-hover:text-rose-400 transition-colors line-clamp-2 mb-2.5 leading-snug">
+                                                <h3 className="font-semibold text-sm text-slate-800 group-hover:text-emerald-700 transition-colors line-clamp-2 mb-2.5 leading-snug">
                                                     {language === "en" && product.nameEn ? product.nameEn : product.name}
                                                 </h3>
                                             </Link>
@@ -457,7 +410,7 @@ export default function FlashSalePage() {
                                                     originalPrice={product.originalPrice}
                                                     salePrice={product.salePrice}
                                                     isOnSale={product.originalPrice > product.salePrice}
-                                                    size="md"
+                                                    size="sm"
                                                     showDiscountBadge={false}
                                                 />
                                             </div>
@@ -469,7 +422,7 @@ export default function FlashSalePage() {
                                                         {isAlmostSoldOut && <AlertTriangle className="w-3 h-3 inline mr-0.5" />}
                                                         {isAlmostSoldOut ? flashT("lowStock", "Sắp hết hàng", "Low stock") : shopT("inStock", "Còn hàng", "In stock")}
                                                     </span>
-                                                    <span className={isAlmostSoldOut ? "text-rose-500" : "text-rose-300"}>
+                                                    <span className={isAlmostSoldOut ? "text-rose-600" : "text-slate-500"}>
                                                         {Math.round(soldPercent)}% {shopT("sold", "Đã bán", "Sold")}
                                                     </span>
                                                 </div>
@@ -477,10 +430,10 @@ export default function FlashSalePage() {
                                                     <motion.div
                                                         initial={{ width: 0 }}
                                                         animate={{ width: `${soldPercent}%` }}
-                                                        transition={{ delay: index * 0.04 + 0.3, duration: 0.6 }}
+                                                        transition={{ delay: index * 0.04 + 0.3, duration: 0.4 }}
                                                         className={`h-full rounded-full ${isAlmostSoldOut
-                                                            ? "bg-rose-400"
-                                                            : "bg-rose-200"
+                                                            ? "bg-rose-500"
+                                                            : "bg-rose-300"
                                                             }`}
                                                     />
                                                 </div>
@@ -491,7 +444,7 @@ export default function FlashSalePage() {
                                         <button
                                             onClick={() => handleAddToCart(product)}
                                             disabled={product.inventory <= 0}
-                                            className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-500 border border-rose-100 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                            className="w-full h-9 bg-primary hover:bg-primary/90 text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <ShoppingCart className="w-4 h-4" />
                                             {product.inventory > 0 ? shopT("addToCart", "Thêm vào giỏ", "Add to cart") : shopT("outOfStock", "Hết hàng", "Out of stock")}
@@ -505,10 +458,10 @@ export default function FlashSalePage() {
 
                 {/* View All link */}
                 {!loading && products.length > 0 && (
-                    <div className="text-center mt-10">
+                    <div className="text-center mt-6">
                         <Link
                             href="/products?sale=true"
-                            className="inline-flex items-center gap-2 px-8 py-3.5 bg-rose-400 hover:bg-rose-500 text-white rounded-xl font-semibold text-sm transition-colors"
+                            className="inline-flex items-center gap-2 h-10 px-4 bg-white border border-slate-200 hover:border-emerald-200 hover:text-emerald-700 text-slate-700 rounded-xl font-semibold text-sm transition-colors"
                         >
                             <Sparkles className="w-4 h-4" />
                             {flashT("viewAllPromos", "Xem tất cả ưu đãi", "View all promos")}

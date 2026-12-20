@@ -6,16 +6,20 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "../../../lib/prisma";
-import { updateProductRating } from "@/lib/rating";
+import { excludeDemoReviewsWhere } from "@/lib/reviews/demo";
+import { recomputeProductRating } from "@/lib/reviews/stats";
+import { withVerifiedPurchase } from "@/lib/reviews/verified";
 import { logger } from "@/lib/logger";
 import { Prisma } from "../../../generated/client";
 import { notifyNewReview } from "@/lib/telegram";
 
 // GET /api/reviews - List reviews (for a product or for user's pending reviews)
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const searchParams = request.nextUrl.searchParams;
         const productId = searchParams.get("productId");
@@ -26,7 +30,7 @@ export async function GET(request: NextRequest) {
         const skip = (page - 1) * limit;
 
         // Build where clause
-        const where: Prisma.reviewWhereInput = { status: "APPROVED" };
+        const where: Prisma.reviewWhereInput = { status: "APPROVED", ...excludeDemoReviewsWhere() };
 
         if (productId) {
             where.productId = Number(productId);
@@ -60,7 +64,7 @@ export async function GET(request: NextRequest) {
         ]);
 
         return NextResponse.json({
-            reviews,
+            reviews: await withVerifiedPurchase(reviews),
             pagination: {
                 page,
                 limit,
@@ -72,7 +76,7 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         logger.error("Get reviews error", error as Error, { context: "reviews-api-get" });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra" },
+            { error: tr(lang, "Có lỗi xảy ra", "Something went wrong") },
             { status: 500 }
         );
     }
@@ -80,12 +84,13 @@ export async function GET(request: NextRequest) {
 
 // POST /api/reviews - Create a new review (Shopee rule: must have purchased)
 export async function POST(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
     let productIdForLog: string | undefined;
     try {
         if (!session?.user?.id) {
             return NextResponse.json(
-                { error: "Vui lòng đăng nhập để đánh giá" },
+                { error: tr(lang, "Vui lòng đăng nhập để đánh giá", "Please sign in to leave a review") },
                 { status: 401 }
             );
         }
@@ -127,28 +132,28 @@ export async function POST(request: NextRequest) {
 
         if (!orderItem) {
             return NextResponse.json(
-                { error: "Không tìm thấy đơn hàng" },
+                { error: tr(lang, "Không tìm thấy đơn hàng", "Order not found") },
                 { status: 404 }
             );
         }
 
         if (Number(orderItem.order.userId) !== Number(session.user.id)) {
             return NextResponse.json(
-                { error: "Bạn không có quyền đánh giá sản phẩm này" },
+                { error: tr(lang, "Bạn không có quyền đánh giá sản phẩm này", "You are not allowed to review this product") },
                 { status: 403 }
             );
         }
 
         if (orderItem.order.status !== "COMPLETED") {
             return NextResponse.json(
-                { error: "Chỉ có thể đánh giá sau khi đơn hàng hoàn tất" },
+                { error: tr(lang, "Chỉ có thể đánh giá sau khi đơn hàng hoàn tất", "You can only review after the order is completed") },
                 { status: 400 }
             );
         }
 
         if (orderItem.productId !== Number(productId)) {
             return NextResponse.json(
-                { error: "Sản phẩm không khớp với đơn hàng" },
+                { error: tr(lang, "Sản phẩm không khớp với đơn hàng", "This product does not match the order") },
                 { status: 400 }
             );
         }
@@ -160,7 +165,7 @@ export async function POST(request: NextRequest) {
 
         if (existingReview) {
             return NextResponse.json(
-                { error: "Bạn đã đánh giá sản phẩm này rồi" },
+                { error: tr(lang, "Bạn đã đánh giá sản phẩm này rồi", "You have already reviewed this product") },
                 { status: 400 }
             );
         }
@@ -195,7 +200,7 @@ export async function POST(request: NextRequest) {
         });
 
         // Update product rating
-        await updateProductRating(Number(productId));
+        await recomputeProductRating(Number(productId));
 
         // Gửi thông báo Telegram cho review mới
         try {
@@ -211,14 +216,14 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({
             success: true,
-            message: "Đánh giá đã được gửi thành công!",
+            message: tr(lang, "Đánh giá đã được gửi thành công!", "Your review has been submitted!"),
             review
         });
 
     } catch (error) {
         logger.error("Create review error", error as Error, { context: "reviews-api-post", userId: session?.user?.id ? String(session.user.id) : undefined, productId: productIdForLog });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi gửi đánh giá" },
+            { error: tr(lang, "Có lỗi xảy ra khi gửi đánh giá", "Something went wrong while submitting your review") },
             { status: 500 }
         );
     }

@@ -36,12 +36,13 @@ export function AnalyticsProvider({ children }: { children: React.ReactNode }) {
     if (currentUserId && currentUserId !== prevUserIdRef.current) {
       // User just logged in or session restored
       analytics.setUserId(Number(currentUserId));
-      analytics.track("login", { method: "session" });
+      analytics.trackLoginOncePerSession("session");
       prevUserIdRef.current = currentUserId;
     } else if (!currentUserId && prevUserIdRef.current) {
       // User logged out
       analytics.track("logout", {});
       analytics.clearUserId();
+      analytics.resetLoginFlag();
       prevUserIdRef.current = undefined;
     }
   }, [session]);

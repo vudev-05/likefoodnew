@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -13,12 +14,12 @@ import { seedKnowledgeBase } from "@/lib/ai/knowledge-base";
 
 export async function POST(_req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user || (session.user.role !== "ADMIN")) {
+  if (!session?.user || (!isAdminRole(session.user.role))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    await seedKnowledgeBase();
-    return NextResponse.json({ success: true, message: "Knowledge base seeded successfully" });
+    const result = await seedKnowledgeBase();
+    return NextResponse.json({ success: true, message: "Knowledge base upserted", ...result });
   } catch (error) {
     logger.error("Error seeding knowledge base", error as Error, { context: "ai-knowledge-seed-api" });
     return NextResponse.json({ error: "Failed to seed knowledge base" }, { status: 500 });

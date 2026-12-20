@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useLanguage } from "@/lib/i18n/context";
 import { analytics } from "@/lib/analytics/sdk";
+import { pickLang } from "@/lib/i18n/localized";
 
 const POPULAR_SEARCHES_VI = [
     "Cá khô",
@@ -33,11 +34,11 @@ const POPULAR_SEARCHES_EN = [
     "Vietnamese spices"
 ];
 
-type SearchHint = { id: string; name: string; slug?: string; category?: string; price?: number; image?: string | null };
+type SearchHint = { id: string; name: string; nameEn?: string | null; slug?: string; category?: string; categoryEn?: string | null; price?: number; image?: string | null };
 
 export default function HomeSearchBar() {
     const router = useRouter();
-    const { isVietnamese } = useLanguage();
+    const { isVietnamese, language } = useLanguage();
     const [query, setQuery] = useState("");
     const [isFocused, setIsFocused] = useState(false);
     const [suggestions, setSuggestions] = useState<SearchHint[]>([]);
@@ -138,13 +139,13 @@ export default function HomeSearchBar() {
     return (
         <div ref={searchContainerRef} className="relative max-w-3xl mx-auto mt-0 z-20 px-4 py-4 md:py-5">
             <motion.div
-                initial={{ y: 20, opacity: 0 }}
+                initial={{ y: 12, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
+                transition={{ duration: 0.4, delay: 0.2 }}
             >
                 <form onSubmit={handleSubmit} className="relative">
                     {/* Search Input */}
-                    <div className={`relative bg-white rounded-full shadow-2xl transition-all duration-500 border-[3px] ${isFocused
+                    <div className={`relative bg-white rounded-full shadow-2xl transition-all duration-300 border-[3px] ${isFocused
                         ? 'border-emerald-400 ring-4 ring-emerald-500/20 shadow-[0_15px_60px_-15px_rgba(16,185,129,0.4)]'
                         : 'border-white shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] hover:shadow-[0_20px_50px_-15px_rgba(16,185,129,0.2)] hover:border-emerald-100'
                         }`}>
@@ -175,9 +176,9 @@ export default function HomeSearchBar() {
 
                         <motion.button
                             type="submit"
-                            whileHover={{ scale: 1.02, boxShadow: "0 15px 30px -5px rgba(16, 185, 129, 0.5)" }}
-                            whileTap={{ scale: 0.95 }}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-r from-emerald-500 to-teal-600 text-white px-5 md:px-8 py-2.5 md:py-3 rounded-full font-bold text-sm md:text-base transition-all shadow-lg flex items-center gap-1.5"
+                            whileHover={{ boxShadow: "0 15px 30px -5px rgba(16, 185, 129, 0.5)" }}
+                            whileTap={{ scale: 0.98 }}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white px-5 md:px-8 py-2.5 md:py-3 rounded-full font-bold text-sm md:text-base transition-all shadow-lg flex items-center gap-1.5"
                         >
                             <span className="hidden leading-none sm:inline">{isVietnamese ? "Khám phá" : "Explore"}</span>
                             <span className="sm:hidden leading-none">{isVietnamese ? "Tìm" : "Go"}</span>
@@ -210,9 +211,9 @@ export default function HomeSearchBar() {
                                     >
                                         <Search className="w-5 h-5 text-slate-400 group-hover:text-emerald-500 transition-colors" />
                                         <div className="flex-1 min-w-0">
-                                            <span className="font-semibold text-lg text-slate-700 group-hover:text-emerald-700 block truncate">{suggestion.name}</span>
+                                            <span className="font-semibold text-lg text-slate-700 group-hover:text-emerald-700 block truncate">{pickLang(suggestion.name, suggestion.nameEn, language)}</span>
                                             {suggestion.category && (
-                                                <span className="text-xs text-slate-400">{suggestion.category}</span>
+                                                <span className="text-xs text-slate-400">{pickLang(suggestion.category, suggestion.categoryEn, language)}</span>
                                             )}
                                         </div>
                                     </button>
@@ -227,7 +228,7 @@ export default function HomeSearchBar() {
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        transition={{ delay: 0.4 }}
+                        transition={{ delay: 0.16 }}
                         className="mt-6"
                     >
                         <div className="flex items-center justify-center gap-2 mb-3 md:mb-2">
@@ -247,7 +248,7 @@ export default function HomeSearchBar() {
                                         e.preventDefault();
                                         handleSearch(search);
                                     }}
-                                    className="px-3 py-2 bg-white/80 hover:bg-emerald-600 hover:text-white text-sm md:text-base font-semibold text-slate-700 rounded-full border border-slate-200 hover:border-emerald-600 transition-all hover:scale-105 shadow-sm hover:shadow-emerald-200/50"
+                                    className="px-3 py-2 bg-white/80 hover:bg-emerald-600 hover:text-white text-sm md:text-base font-semibold text-slate-700 rounded-full border border-slate-200 hover:border-emerald-600 transition-colors duration-150 active:scale-[0.98] shadow-sm hover:shadow-emerald-200/50"
                                 >
                                     {search}
                                 </button>

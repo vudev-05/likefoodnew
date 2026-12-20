@@ -1,9 +1,9 @@
-"use server";
-
 /**
  * LIKEFOOD - Owner Notification Service
  * Thông báo chủ shop qua Telegram khi KH cần hỗ trợ
  * Copyright (c) 2026 LIKEFOOD Team
+ *
+ * Server-only helper (NOT a "use server" module: these must never be callable as server actions).
  */
 
 import { sendTelegramMessage } from "@/lib/telegram";
@@ -16,7 +16,22 @@ interface CustomerInfo {
   customerEmail?: string;
 }
 
-const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || "https://likefood.app";
+const PRODUCTION_URL = "https://likefood.app";
+
+/**
+ * Public site URL for links sent to Telegram. Never NEXTAUTH_URL (often localhost);
+ * a localhost value is ignored in production so admins never get a dead link.
+ */
+function resolveSiteUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+  if (!configured) return PRODUCTION_URL;
+  if (process.env.NODE_ENV === "production" && /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(configured)) {
+    return PRODUCTION_URL;
+  }
+  return configured;
+}
+
+const SITE_URL = resolveSiteUrl();
 
 function vnTime(): string {
   return new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });

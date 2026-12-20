@@ -14,7 +14,7 @@ import { assessConfidence, getFallbackResponse, getSafeResponse, shouldEscalate,
 import { searchKnowledge, type KnowledgeItem } from "./knowledge-base";
 import { buildAIContext, getSmartRecommendations } from "./ai-data-reader";
 import { notifyOwnerNewChat } from "@/lib/chat/owner-notification";
-import { getComboSuggestions } from "./combo-engine";
+import { buildComboFromQuery } from "./combo-engine";
 import { getAdvisorResponse } from "./product-advisor";
 
 interface ChatRequest {
@@ -341,26 +341,18 @@ async function handleEnhancedIntent(
 
   // ── COMBO_REQUEST — gợi ý combo ──
   if (intent === "COMBO_REQUEST") {
-    const typeMap: Record<string, string> = {
-      "an vat": "snack", "snack": "snack", "qua": "gift", "gift": "gift",
-      "tiet kiem": "savings", "savings": "savings", "nau": "cooking", "cooking": "cooking",
-      "ban chay": "bestseller", "bestseller": "bestseller", "flash": "flashsale",
-    };
-    const normalizedMsg = lowerMessage.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/đ/gi, "d");
-    let comboType = "bestseller";
-    for (const [kw, t] of Object.entries(typeMap)) {
-      if (normalizedMsg.includes(kw)) { comboType = t; break; }
-    }
-    
     try {
-      const combos = await getComboSuggestions({ type: comboType as "snack", limit: 2 });
+      const combo = await buildComboFromQuery(message, { lang: language });
+      const combos = combo ? [combo] : [];
       if (combos.length > 0) {
-        const comboLines = combos.map(c =>
-          `🎁 **${c.name}** (${c.products.length} sản phẩm)\n` +
-          c.products.map(p => `   • ${p.name} — $${p.price.toFixed(2)}`).join("\n") +
-          `\n   💰 Giá gốc: $${c.totalPrice.toFixed(2)} → **$${c.finalPrice.toFixed(2)}** (giảm ${c.discountPct}%)\n` +
-          `   💡 ${c.reason}`
-        ).join("\n\n");
+        const comboLines = combos.map(c => {
+          const save = c.products.reduce((sum, p) => sum + Math.max(0, p.price - p.effectivePrice), 0);
+          return `🎁 **${language === "vi" ? c.name : c.nameEn}** (${c.products.length} ${language === "vi" ? "sản phẩm" : "items"})\n` +
+            c.products.map(p => `   • ${language === "en" && p.nameEn ? p.nameEn : p.name} — $${p.effectivePrice.toFixed(2)}`).join("\n") +
+            `\n   💰 ${language === "vi" ? "Tổng" : "Total"}: **$${c.totalPrice.toFixed(2)}**` +
+            (save > 0 ? (language === "vi" ? ` (đã gồm giảm giá $${save.toFixed(2)})` : ` (includes $${save.toFixed(2)} in sale savings)`) : "") +
+            `\n   💡 ${language === "vi" ? c.reason : c.reasonEn}`;
+        }).join("\n\n");
         return {
           response: language === "vi"
             ? `Đây là combo mình gợi ý cho bạn:\n\n${comboLines}\n\nBạn muốn thêm combo nào vào giỏ hàng?`

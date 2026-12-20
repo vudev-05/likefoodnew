@@ -5,12 +5,26 @@
  * Copyright (c) 2026 LIKEFOOD Team
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { callGPTStream } from "@/lib/ai/ai-provider";
 import { buildAdminAIContext } from "@/lib/ai/admin-data-aggregator";
+import { applyRateLimit, aiMiscRateLimit, AI_RATE_LIMITS } from "@/lib/ratelimit";
+
+/** If the provider has not produced a first token by then, answer with the raw data instead. */
+const FIRST_TOKEN_TIMEOUT_MS = 25_000;
+/** Hard cap for the whole streamed answer. */
+const TOTAL_STREAM_TIMEOUT_MS = 120_000;
+
+function dataFallback(language: "vi" | "en", adminContext: string): string {
+  const head = language === "vi"
+    ? "⚠️ AI đang phản hồi chậm hoặc không khả dụng. Dưới đây là dữ liệu thật liên quan đến câu hỏi của bạn (lấy trực tiếp từ database):"
+    : "⚠️ The AI provider is slow or unavailable. Here is the real data related to your question (straight from the database):";
+  return `${head}\n\n${(adminContext || "(Không có dữ liệu)").slice(0, 6000)}`;
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,10 +44,18 @@ export async function POST(req: NextRequest) {
   try {
     // Auth check — admin only
     const session = await getServerSession(authOptions);
-    if (!session?.user || session.user.role !== "ADMIN") {
+    if (!session?.user || (!isAdminRole(session.user.role))) {
       return new Response(
         createSSEChunk("error", { message: "Unauthorized" }),
         { status: 401, headers: { "Content-Type": "text/event-stream" } }
+      );
+    }
+
+    const rl = await applyRateLimit(`admin-ai:${session.user.id ?? session.user.email}`, aiMiscRateLimit, AI_RATE_LIMITS.misc);
+    if (!rl.success) {
+      return new Response(
+        createSSEChunk("error", { message: "Quá nhiều yêu cầu, thử lại sau ít phút." }),
+        { status: 429, headers: { "Content-Type": "text/event-stream" } }
       );
     }
 
@@ -79,10 +101,13 @@ export async function POST(req: NextRequest) {
           // 3. Build system prompt
           const systemPrompt = buildAdminStreamPrompt(language, adminContext, trimmedMessage);
 
-          // 4. Stream AI response
+          // 4. Stream AI response (first token ≤ 25 s, whole answer ≤ 120 s, data fallback otherwise)
           let fullResponse = "";
+          let finished = false;
+          let firstTokenResolve: () => void = () => {};
+          const firstToken = new Promise<void>((resolve) => { firstTokenResolve = resolve; });
 
-          const streamResult = await callGPTStream(
+          const streamPromise = callGPTStream(
             trimmedMessage,
             {
               systemMessage: systemPrompt,
@@ -94,18 +119,30 @@ export async function POST(req: NextRequest) {
             },
             {
               onChunk: (chunk) => {
+                if (finished) return;
                 fullResponse += chunk;
+                firstTokenResolve();
                 controller.enqueue(encoder.encode(createSSEChunk("chunk", {
                   content: fullResponse
                 })));
               },
             }
-          );
+          ).catch(() => null);
+
+          const timer = (ms: number) => new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), ms));
+          const first = await Promise.race([firstToken.then(() => "token" as const), streamPromise.then(() => "ended" as const), timer(FIRST_TOKEN_TIMEOUT_MS)]);
+          const streamResult = first === "timeout"
+            ? null
+            : await Promise.race([streamPromise, timer(TOTAL_STREAM_TIMEOUT_MS).then(() => null)]);
+          finished = true;
+
+          const usedFallback = !fullResponse.trim();
+          if (usedFallback) fullResponse = dataFallback(language, adminContext);
 
           // 5. Done
           controller.enqueue(encoder.encode(createSSEChunk("done", {
             content: fullResponse,
-            model: streamResult?.model ?? "gpt-4o",
+            model: usedFallback ? "fallback" : (streamResult?.model ?? "unknown"),
             tokens: streamResult?.usage?.total_tokens,
             latencyMs: Date.now() - startTime,
           })));

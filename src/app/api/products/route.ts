@@ -5,7 +5,11 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { parseOptionalDate, validateProductPricing } from "@/lib/products/price-rules";
+import { isAdminRole } from "@/lib/roles";
+import { effectivePrice, getActiveFlashPrices, regularEffectivePrice } from "@/lib/ai/catalog";
 import { NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import prisma from "../../../lib/prisma";
 import { generateSlug } from "@/lib/utils/slug";
 import { logger } from "@/lib/logger";
@@ -72,6 +76,7 @@ async function resolveTagSlugsOrNames(tagsParam: string) {
 
 // GET all products with search, filter, pagination
 export async function GET(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         // API-01: Validate query parameters with Zod schema
         const { searchParams } = new URL(req.url);
@@ -319,35 +324,37 @@ export async function GET(req: Request) {
             }
         }
 
-        // Normalize pricing + add flash sale flag to products
+        // Pricing = same rule as the product page / cart / checkout (src/lib/ai/catalog.ts):
+        //   price         = regular price (product.price)
+        //   salePrice     = what the customer pays now when lower than price (active flash campaign,
+        //                   else salePrice inside its sale window), otherwise null
+        //   isOnSale      = salePrice !== null
+        //   isFlashSale   = the discount comes from an active flash campaign
+        //   saleEndAt     = end of the active flash campaign / sale window (null if none)
+        //   originalPrice = stored "was" price, or the regular price when discounted
         const now = new Date();
+        const flashPrices = await getActiveFlashPrices(filteredProducts.map((p) => p.id), now);
         const normalizedProducts = filteredProducts.map((p) => {
-            // Determine current price vs original
-            let currentPrice = p.price;
-            let original = p.originalPrice ?? null;
-
-            if (p.salePrice && p.salePrice < p.price) {
-                currentPrice = p.salePrice;
-                if (!original || original <= currentPrice) {
-                    original = p.price;
-                }
-            }
-
-            const isFlashSale =
-                p.isOnSale &&
-                !!p.salePrice &&
-                !!p.saleStartAt &&
-                !!p.saleEndAt &&
-                p.saleStartAt <= now &&
-                p.saleEndAt >= now;
+            const flash = flashPrices.get(p.id) ?? null;
+            const regular = regularEffectivePrice(p, now);
+            const current = effectivePrice(p, flash, now);
+            const discounted = current < p.price;
+            const isFlashSale = !!flash && current === flash.flashSalePrice && current < regular;
 
             return {
                 ...p,
                 categoryEn: (p as unknown as { categoryRel?: { nameEn?: string | null } }).categoryRel?.nameEn || null,
                 image: p.image || p.productImages?.[0]?.imageUrl || null,
-                price: currentPrice,
-                originalPrice: original,
+                price: p.price,
+                salePrice: discounted ? current : null,
+                effectivePrice: current,
+                isOnSale: discounted,
+                originalPrice: discounted
+                    ? (p.originalPrice && p.originalPrice > current ? p.originalPrice : p.price)
+                    : (p.originalPrice && p.originalPrice > p.price ? p.originalPrice : null),
                 isFlashSale,
+                saleEndAt: isFlashSale ? flash!.endAt : (discounted ? p.saleEndAt : null),
+                flashSaleRemaining: isFlashSale ? flash!.remaining : null,
             };
         });
 
@@ -357,8 +364,8 @@ export async function GET(req: Request) {
 
         if (hasPriceFilter) {
             finalProducts = normalizedProducts.filter((p) => {
-                if (minPrice && p.price < minPrice) return false;
-                if (maxPrice && p.price > maxPrice) return false;
+                if (minPrice && p.effectivePrice < minPrice) return false;
+                if (maxPrice && p.effectivePrice > maxPrice) return false;
                 return true;
             });
             finalTotal = finalProducts.length;
@@ -383,18 +390,19 @@ export async function GET(req: Request) {
         return response;
     } catch (error) {
         logger.error("Failed to fetch products", error as Error);
-        return NextResponse.json({ error: "Failed to fetch products" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải danh sách sản phẩm", "Failed to fetch products") }, { status: 500 });
     }
 }
 
 // POST new product
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     const { getServerSession } = await import("next-auth");
     const { authOptions } = await import("@/lib/auth");
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -457,6 +465,23 @@ export async function POST(req: Request) {
             if (!Number.isNaN(parsed)) salePriceNumber = parsed;
         }
 
+        // Price rules (0 / empty sale price = no sale)
+        if (salePriceNumber === 0) salePriceNumber = null;
+        const saleStartParsed = parseOptionalDate(body.saleStartAt);
+        const saleEndParsed = parseOptionalDate(body.saleEndAt);
+        if (saleStartParsed === "invalid" || saleEndParsed === "invalid") {
+            return NextResponse.json({ error: tr(lang, "Thời gian khuyến mãi không hợp lệ", "Invalid sale time") }, { status: 400 });
+        }
+        const pricingError = validateProductPricing({
+            price: priceNumber,
+            salePrice: salePriceNumber,
+            saleStartAt: saleStartParsed ?? null,
+            saleEndAt: saleEndParsed ?? null,
+        }, lang);
+        if (pricingError) {
+            return NextResponse.json({ error: pricingError }, { status: 400 });
+        }
+
         const slug = generateSlug(name);
 
         // Resolve category (prefer id, then name)
@@ -504,6 +529,8 @@ export async function POST(req: Request) {
                 price: priceNumber,
                 originalPrice: originalPriceNumber,
                 salePrice: salePriceNumber,
+                saleStartAt: saleStartParsed ?? null,
+                saleEndAt: saleEndParsed ?? null,
                 isOnSale: !!isOnSale && !!salePriceNumber,
                 badgeText: badgeText ?? null,
                 badgeTextEn: badgeTextEn || null,
@@ -560,18 +587,19 @@ export async function POST(req: Request) {
         });
     } catch (error) {
         logger.error("Product creation error", error as Error, { context: "products-api-post" });
-        return NextResponse.json({ error: "Failed to create product" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tạo sản phẩm", "Failed to create product") }, { status: 500 });
     }
 }
 
 // DELETE product
 export async function DELETE(req: Request) {
+    const lang = getRequestLanguage(req);
     const { getServerSession } = await import("next-auth");
     const { authOptions } = await import("@/lib/auth");
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -579,7 +607,7 @@ export async function DELETE(req: Request) {
         const id = searchParams.get("id");
 
         if (!id) {
-            return NextResponse.json({ error: "ID is required" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Thiếu ID", "ID is required") }, { status: 400 });
         }
 
         await prisma.product.update({
@@ -587,9 +615,9 @@ export async function DELETE(req: Request) {
             data: { isDeleted: true, deletedAt: new Date(), isVisible: false },
         });
 
-        return NextResponse.json({ message: "Product deleted successfully" });
+        return NextResponse.json({ message: tr(lang, "Đã xóa sản phẩm thành công", "Product deleted successfully") });
     } catch {
-        return NextResponse.json({ error: "Failed to delete product" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể xóa sản phẩm", "Failed to delete product") }, { status: 500 });
     }
 }
 

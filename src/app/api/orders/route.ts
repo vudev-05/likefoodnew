@@ -5,6 +5,8 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { ORDER_CREATION_NOTES } from "@/lib/orders/order-status";
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -16,6 +18,7 @@ import { checkoutRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib
 import { Prisma } from "@/generated/client";
 import { getOrderStatusFilter, getShippingFeeUsd, normalizeOrderStatus } from "@/lib/commerce";
 import { encrypt } from "@/lib/encryption";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 const roundUsd = (amount: number) => Math.round(amount * 100) / 100;
 
@@ -39,7 +42,7 @@ interface FormattedOrder {
 export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -138,6 +141,7 @@ export async function GET(req: Request) {
 
 // POST create new order
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
@@ -209,7 +213,7 @@ export async function POST(req: Request) {
                 });
                 return NextResponse.json({
                     order: existingOrder,
-                    message: "Order already exists",
+                    message: tr(lang, "Đơn hàng đã tồn tại", "Order already exists"),
                 });
             }
         }
@@ -239,11 +243,11 @@ export async function POST(req: Request) {
                         logger.info("Auto-created user for order", { userId: String(userId) });
                     } catch (createErr) {
                         logger.error("Failed to create user", createErr as Error, { userId: String(userId) });
-                        return NextResponse.json({ error: "Không thể tạo tài khoản. Vui lòng đăng nhập lại." }, { status: 400 });
+                        return NextResponse.json({ error: tr(lang, "Không thể tạo tài khoản. Vui lòng đăng nhập lại.", "Could not create your account. Please sign in again.") }, { status: 400 });
                     }
                 }
             } else {
-                return NextResponse.json({ error: "Tài khoản không hợp lệ. Vui lòng đăng nhập lại." }, { status: 400 });
+                return NextResponse.json({ error: tr(lang, "Tài khoản không hợp lệ. Vui lòng đăng nhập lại.", "Invalid account. Please sign in again.") }, { status: 400 });
             }
         }
 
@@ -328,7 +332,7 @@ export async function POST(req: Request) {
                 items.map(async (item) => {
                     const product = productMap.get(Number(item.productId));
                     if (!product) {
-                        throw new Error(`Sáº£n pháº©m ${item.productId} khÃ´ng tá»“n táº¡i`);
+                        throw new Error(tr(lang, `Sản phẩm ${item.productId} không tồn tại`, `Product ${item.productId} does not exist`));
                     }
 
                     const variant = item.variantId
@@ -337,7 +341,7 @@ export async function POST(req: Request) {
 
                     // Verify variant belongs to product
                     if (variant && String(variant.productId) !== String(item.productId)) {
-                        throw new Error(`Dá»¯ liá»‡u khÃ´ng há»£p lá»‡: Loáº¡i sáº£n pháº©m khÃ´ng khá»›p vá»›i sáº£n pháº©m chÃ­nh`);
+                        throw new Error(tr(lang, "Dữ liệu không hợp lệ: Loại sản phẩm không khớp với sản phẩm chính", "Invalid data: the product option does not match the main product"));
                     }
 
                     // Calculate price (considering Flash Sale)
@@ -354,11 +358,11 @@ export async function POST(req: Request) {
                     if (variant) {
                         if (variant.stock < item.quantity) {
                             const variantName = [variant.weight, variant.flavor].filter(Boolean).join(" - ");
-                            throw new Error(`Chá»‰ cÃ²n ${variant.stock} sáº£n pháº©m cho loáº¡i ${variantName}`);
+                            throw new Error(tr(lang, `Chỉ còn ${variant.stock} sản phẩm cho loại ${variantName}`, `Only ${variant.stock} left for option ${variantName}`));
                         }
                     } else {
                         if (product.inventory < item.quantity) {
-                            throw new Error(`Chá»‰ cÃ²n ${product.inventory} sáº£n pháº©m cho ${product.name}`);
+                            throw new Error(tr(lang, `Chỉ còn ${product.inventory} sản phẩm cho ${product.name}`, `Only ${product.inventory} left for ${product.name}`));
                         }
                     }
 
@@ -376,7 +380,7 @@ export async function POST(req: Request) {
                         const currentOrderQuantity = productQuantitiesInOrder.get(item.productId) || 0;
                         
                         if (totalFlashQuantity + currentOrderQuantity > FLASH_SALE_PER_USER_LIMIT) {
-                            throw new Error(`Giá»›i háº¡n Flash Sale: Báº¡n chá»‰ cÃ³ thá»ƒ mua tá»‘i Ä‘a ${FLASH_SALE_PER_USER_LIMIT} sáº£n pháº©m ${product.name} (hiá»‡n táº¡i báº¡n Ä‘ang chá» n ${currentOrderQuantity} vÃ £ Ä‘Ã£ mua ${totalFlashQuantity} trong Ä‘á»£t nÃ y).`);
+                            throw new Error(tr(lang, `Giới hạn Flash Sale: Bạn chỉ có thể mua tối đa ${FLASH_SALE_PER_USER_LIMIT} sản phẩm ${product.name} (hiện tại bạn đang chọn ${currentOrderQuantity} và đã mua ${totalFlashQuantity} trong đợt này).`, `Flash Sale limit: you can buy at most ${FLASH_SALE_PER_USER_LIMIT} of ${product.name} (you currently have ${currentOrderQuantity} selected and have already bought ${totalFlashQuantity} in this sale).`));
                         }
                     }
                     if (isFlashSaleActive) {
@@ -397,7 +401,7 @@ export async function POST(req: Request) {
 
                         const currentOrderQuantity = productQuantitiesInOrder.get(item.productId) || 0;
                         if (totalFlashQuantity + currentOrderQuantity > FLASH_SALE_PER_USER_LIMIT) {
-                            throw new Error(`Giá»›i háº¡n Flash Sale: Báº¡n chá»‰ cÃ³ thá»ƒ mua tá»‘i Ä‘a ${FLASH_SALE_PER_USER_LIMIT} sáº£n pháº©m ${product.name} (hiá»‡n táº¡i báº¡n Ä‘ang chá»n ${currentOrderQuantity} vÃ  Ä‘Ã£ mua ${totalFlashQuantity} trong Ä‘á»£t nÃ y).`);
+                            throw new Error(tr(lang, `Giới hạn Flash Sale: Bạn chỉ có thể mua tối đa ${FLASH_SALE_PER_USER_LIMIT} sản phẩm ${product.name} (hiện tại bạn đang chọn ${currentOrderQuantity} và đã mua ${totalFlashQuantity} trong đợt này).`, `Flash Sale limit: you can buy at most ${FLASH_SALE_PER_USER_LIMIT} of ${product.name} (you currently have ${currentOrderQuantity} selected and have already bought ${totalFlashQuantity} in this sale).`));
                         }
                     }
 
@@ -433,20 +437,20 @@ export async function POST(req: Request) {
                 });
 
                 if (!coupon || !coupon.isActive) {
-                    throw new Error("MÃ£ giáº£m giÃ¡ khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n");
+                    throw new Error(tr(lang, "Mã giảm giá không hợp lệ hoặc đã hết hạn", "This coupon code is invalid or has expired"));
                 }
 
                 const now = new Date();
                 if (coupon.startDate > now || coupon.endDate < now) {
-                    throw new Error("MÃ£ giáº£m giÃ¡ Ä‘Ã£ háº¿t háº¡n sá»­ dá»¥ng");
+                    throw new Error(tr(lang, "Mã giảm giá đã hết hạn sử dụng", "This coupon code has expired"));
                 }
 
                 if (coupon.minOrderValue && subtotal < coupon.minOrderValue) {
-                    throw new Error(`MÃ£ nÃ y yÃªu cáº§u Ä‘Æ¡n hÃ ng tá»« $${coupon.minOrderValue}`);
+                    throw new Error(tr(lang, `Mã này yêu cầu đơn hàng từ $${coupon.minOrderValue}`, `This code requires an order of at least $${coupon.minOrderValue}`));
                 }
 
                 if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
-                    throw new Error("MÃ£ giáº£m giÃ¡ Ä‘Ã£ háº¿t lÆ°á»£t sá»­ dá»¥ng");
+                    throw new Error(tr(lang, "Mã giảm giá đã hết lượt sử dụng", "This coupon code has reached its usage limit"));
                 }
 
                 // Check if user has claimed this voucher
@@ -455,11 +459,11 @@ export async function POST(req: Request) {
                 });
 
                 if (!userVoucher) {
-                    throw new Error("Báº¡n chÆ°a lÆ°u mÃ£ giáº£m giÃ¡ nÃ y");
+                    throw new Error(tr(lang, "Bạn chưa lưu mã giảm giá này", "You haven't saved this coupon code"));
                 }
 
                 if (userVoucher.status === "USED") {
-                    throw new Error("Báº¡n Ä‘Ã£ sá»­ dá»¥ng mÃ£ giáº£m giÃ¡ nÃ y rá»“i");
+                    throw new Error(tr(lang, "Bạn đã sử dụng mã giảm giá này rồi", "You have already used this coupon code"));
                 }
 
                 // Calculate discount amount (round to avoid floating-point precision)
@@ -494,7 +498,7 @@ export async function POST(req: Request) {
                 });
 
                 if (!user || user.points < pointsToUse) {
-                    throw new Error("Sá»‘ dÆ° LIKEFOOD Xu khÃ´ng Ä‘á»§");
+                    throw new Error(tr(lang, "Số dư LIKEFOOD Xu không đủ", "Not enough LIKEFOOD Xu balance"));
                 }
 
                 // 100 points = $1
@@ -516,7 +520,7 @@ export async function POST(req: Request) {
                 });
 
                 if (updated.count === 0) {
-                    throw new Error("Sá»‘ dÆ° LIKEFOOD Xu khÃ´ng Ä‘á»§ (giao dá»‹ch Ä‘á»“ng thá»i)");
+                    throw new Error(tr(lang, "Số dư LIKEFOOD Xu không đủ (giao dịch đồng thời)", "Not enough LIKEFOOD Xu balance (concurrent transaction)"));
                 }
 
                 await tx.pointtransaction.create({
@@ -577,7 +581,7 @@ export async function POST(req: Request) {
                 data: {
                     orderId: newOrder.id,
                     status: newOrder.status,
-                    note: "Order created",
+                    note: ORDER_CREATION_NOTES.STANDARD, // marks "stock deducted at creation"
                 },
             });
 
@@ -713,7 +717,7 @@ export async function POST(req: Request) {
         logger.error("Order creation error", error as Error, {
             userId: String(Number(session?.user?.id)),
         });
-        const message = error instanceof Error ? error.message : "Failed to create order";
+        const message = error instanceof Error ? error.message : tr(lang, "Không thể tạo đơn hàng", "Failed to create order");
         return NextResponse.json(
             { error: message },
             { status: 500 }

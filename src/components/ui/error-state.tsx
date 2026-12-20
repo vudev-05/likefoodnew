@@ -38,7 +38,7 @@ export default function ErrorState({
                 <Button
                     variant="outline"
                     onClick={onRetry}
-                    className="gap-2 rounded-2xl font-bold"
+                    className="gap-2 rounded-xl font-bold"
                 >
                     <RefreshCw className="w-4 h-4" />
                     {retryLabel}

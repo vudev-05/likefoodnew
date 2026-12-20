@@ -10,16 +10,18 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
-import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function GET(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         const rl = await applyRateLimit(getRateLimitIdentifier(req), apiRateLimit, { windowMs: 60000, maxRequests: 30 });
         if (!rl.success) return rl.error!;
         const session = await getServerSession(authOptions);
 
         if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
         }
 
         const userId = Number(session.user.id);
@@ -56,6 +58,6 @@ export async function GET(req: NextRequest) {
         });
     } catch (error) {
         logger.error("Error fetching user stats", error as Error, { context: "user-stats-api" });
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi máy chủ", "Internal server error") }, { status: 500 });
     }
 }

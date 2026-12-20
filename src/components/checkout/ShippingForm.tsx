@@ -57,7 +57,7 @@ interface ShippingFormProps {
 }
 
 const inputBase =
-    "w-full border rounded-md px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400/70 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors bg-white";
+    "w-full h-10 border border-slate-200 rounded-xl px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors bg-white";
 
 const US_STATES = [
     "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware", "Florida",
@@ -70,7 +70,7 @@ const US_STATES = [
 
 function FieldError({ msg }: { msg?: string }) {
     if (!msg) return null;
-    return <p className="mt-1.5 text-[10px] font-bold text-red-500 uppercase tracking-wider pl-1">{msg}</p>;
+    return <p className="mt-1 text-xs font-medium text-rose-600 pl-1">{msg}</p>;
 }
 
 export default function ShippingForm({
@@ -198,23 +198,23 @@ export default function ShippingForm({
     ];
 
     return (
-        <div className="space-y-6 sm:space-y-8">
+        <div className="space-y-5">
 
             {/* Guest notice */}
             {!isLoggedIn && (
                 <motion.div
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex items-start gap-3 sm:gap-4 p-4 sm:p-5 rounded-[20px] sm:rounded-[24px] bg-amber-50/50 border border-amber-100/50"
+                    className="flex items-start gap-3 p-4 rounded-2xl bg-amber-50/60 border border-amber-100"
                 >
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-amber-100 flex items-center justify-center shrink-0">
-                        <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
+                    <div className="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
+                        <Sparkles className="w-4 h-4 text-amber-600" />
                     </div>
                     <div>
-                        <p className="text-[10px] sm:text-xs font-black text-amber-900 uppercase tracking-wider">
+                        <p className="text-sm font-bold text-amber-900">
                             {vi ? "Chế độ khách hàng" : "Guest Checkout"}
                         </p>
-                        <p className="text-[10px] sm:text-[11px] text-amber-700/70 font-medium mt-0.5 sm:mt-1 leading-relaxed">
+                        <p className="text-xs text-amber-700/80 mt-0.5 leading-relaxed">
                             {vi ? "Hãy nhập email để theo dõi đơn hàng dễ dàng hơn. " : "Enter your email to receive real-time order tracking. "}
                             <Link href="/login" className="text-amber-800 underline decoration-amber-300 underline-offset-2 font-bold hover:text-amber-900">
                                 {vi ? "Đăng nhập ngay" : "Sign in now"}
@@ -228,7 +228,7 @@ export default function ShippingForm({
             {isLoggedIn && (
                 <div className="space-y-3 sm:space-y-4">
                     <div className="flex items-center justify-between px-1">
-                        <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                             {vi ? "Địa chỉ giao hàng" : "Shipping address"}
                         </p>
                         <div className="flex items-center gap-3">
@@ -236,7 +236,7 @@ export default function ShippingForm({
                                 <button
                                     type="button"
                                     onClick={() => { setEnterNewAddress(!enterNewAddress); }}
-                                    className="text-[9px] sm:text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-primary transition-colors"
+                                    className="text-xs font-semibold text-slate-500 hover:text-emerald-700 transition-colors"
                                 >
                                     {enterNewAddress
                                         ? (vi ? "← Dùng địa chỉ đã lưu" : "← Use saved")
@@ -245,7 +245,7 @@ export default function ShippingForm({
                             )}
                             <Link
                                 href="/profile?tab=addresses"
-                                className="text-[9px] sm:text-[10px] font-black text-primary uppercase tracking-widest hover:translate-x-1 transition-transform inline-flex items-center gap-1"
+                                className="text-xs font-semibold text-emerald-700 hover:translate-x-1 transition-transform inline-flex items-center gap-1"
                             >
                                 {vi ? "Quản lý" : "Manage"} <ChevronRight className="w-3 h-3" />
                             </Link>
@@ -262,16 +262,16 @@ export default function ShippingForm({
                                         key={addr.id}
                                         type="button"
                                         onClick={() => selectAddress(addr)}
-                                        className={`group relative w-full text-left p-5 rounded-[22px] border-2 transition-all ${selectedAddressId === addr.id
-                                                ? "border-primary bg-primary/5 shadow-md shadow-primary/5"
-                                                : "border-slate-100 hover:border-slate-200 bg-white"
+                                        className={`group relative w-full text-left p-4 rounded-xl border transition-all ${selectedAddressId === addr.id
+                                                ? "border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500"
+                                                : "border-slate-200 hover:border-emerald-200 bg-white"
                                             }`}
                                     >
                                         <div className="flex items-start justify-between gap-4">
                                             <div className="flex items-start gap-4">
-                                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${selectedAddressId === addr.id ? "bg-primary text-white" : "bg-slate-50 text-slate-400 group-hover:bg-slate-100"
+                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${selectedAddressId === addr.id ? "bg-primary text-white" : "bg-slate-50 text-slate-400 group-hover:bg-slate-100"
                                                     }`}>
-                                                    <MapPin className="w-5 h-5" />
+                                                    <MapPin className="w-4 h-4" />
                                                 </div>
                                                 <div>
                                                     <div className="flex items-baseline gap-2">
@@ -279,7 +279,7 @@ export default function ShippingForm({
                                                             {addr.fullName}
                                                         </p>
                                                         {addr.isDefault && (
-                                                            <span className="text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-slate-900 text-white">
+                                                            <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-900 text-white">
                                                                 {vi ? "Mặc định" : "Default"}
                                                             </span>
                                                         )}
@@ -292,7 +292,7 @@ export default function ShippingForm({
                                                 </div>
                                             </div>
                                             <div className={`shrink-0 transition-all ${selectedAddressId === addr.id ? "scale-100 opacity-100" : "scale-50 opacity-0"}`}>
-                                                <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+                                                <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center shadow-sm">
                                                     <CheckCircle2 className="w-3.5 h-3.5 text-white" />
                                                 </div>
                                             </div>
@@ -303,9 +303,9 @@ export default function ShippingForm({
                                 <motion.div
                                     initial={{ opacity: 0, y: -8 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className="p-4 sm:p-5 rounded-[20px] bg-emerald-50/60 border border-emerald-100/80"
+                                    className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100"
                                 >
-                                    <p className="text-[10px] font-black text-emerald-700 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                    <p className="text-[10px] font-extrabold text-emerald-700 uppercase tracking-wider mb-3 flex items-center gap-2">
                                         <MapPin className="w-3.5 h-3.5" />
                                         {vi ? "Nhập địa chỉ mới" : "Enter new address"}
                                     </p>
@@ -322,10 +322,10 @@ export default function ShippingForm({
             )}
 
             {/* ── Contact Information Form ── */}
-            <div className="space-y-6">
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <div className="space-y-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="sm:col-span-2">
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 pl-1">
+                        <label className="block text-xs font-semibold text-slate-600 mb-1.5 pl-1">
                             {vi ? "Tên người nhận" : "Recipient name"}
                         </label>
                         <input
@@ -333,25 +333,25 @@ export default function ShippingForm({
                             value={formData.fullName}
                             onChange={(e) => updateField("fullName", e.target.value)}
                             placeholder={vi ? "Nhập họ và tên..." : "e.g. John Doe"}
-                            className={`${inputBase} ${formErrors.fullName ? "border-red-400 ring-4 ring-red-50" : ""}`}
+                            className={`${inputBase} ${formErrors.fullName ? "border-red-400 ring-2 ring-rose-100" : ""}`}
                         />
                         <FieldError msg={formErrors.fullName} />
                     </div>
 
                     <div>
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 pl-1">Email</label>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1.5 pl-1">Email</label>
                         <input
                             type="email"
                             value={formData.email}
                             onChange={(e) => updateField("email", e.target.value)}
                             placeholder="hello@example.com"
-                            className={`${inputBase} ${formErrors.email ? "border-red-400 ring-4 ring-red-50" : ""}`}
+                            className={`${inputBase} ${formErrors.email ? "border-red-400 ring-2 ring-rose-100" : ""}`}
                         />
                         <FieldError msg={formErrors.email} />
                     </div>
 
                     <div>
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 pl-1">
+                        <label className="block text-xs font-semibold text-slate-600 mb-1.5 pl-1">
                             {vi ? "Số điện thoại" : "Phone number"}
                         </label>
                         <input
@@ -359,7 +359,7 @@ export default function ShippingForm({
                             value={formData.phone}
                             onChange={(e) => updateField("phone", e.target.value)}
                             placeholder="+1 (555) 000-0000"
-                            className={`${inputBase} ${formErrors.phone ? "border-red-400 ring-4 ring-red-50" : ""}`}
+                            className={`${inputBase} ${formErrors.phone ? "border-red-400 ring-2 ring-rose-100" : ""}`}
                         />
                         <FieldError msg={formErrors.phone} />
                     </div>
@@ -369,7 +369,7 @@ export default function ShippingForm({
             {/* ── Street Address (guests or new address entry) ── */}
             {formData.shippingMethod !== "pickup" && (!selectedAddressId || enterNewAddress) && (
                 <div className="space-y-4 pt-2">
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 px-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-1">
                         {vi ? "Địa chỉ chi tiết" : "Full Address"}
                     </p>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
@@ -419,7 +419,7 @@ export default function ShippingForm({
                         <motion.div
                             initial={{ opacity: 0, y: -6 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-100 mt-2"
+                            className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 mt-2"
                         >
                             <div className="flex items-center gap-3">
                                 <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -442,7 +442,7 @@ export default function ShippingForm({
                                         type="button"
                                         onClick={handleSaveAddressNow}
                                         disabled={isSavingAddress}
-                                        className="text-[10px] font-black text-primary uppercase tracking-widest hover:underline disabled:opacity-50"
+                                        className="text-[10px] font-extrabold text-primary uppercase tracking-wider hover:underline disabled:opacity-50"
                                     >
                                         {isSavingAddress
                                             ? (vi ? "Đang lưu..." : "Saving...")
@@ -467,7 +467,7 @@ export default function ShippingForm({
             )}
 
             {/* ── Rewards & Coupons ── */}
-            <div className="bg-slate-50/50 rounded-[32px] p-6 border border-slate-100">
+            <div className="bg-slate-50/60 rounded-2xl p-4 md:p-5 border border-slate-100">
                 <VoucherAndPoints
                     language={language}
                     t={t}
@@ -483,7 +483,7 @@ export default function ShippingForm({
 
             {/* ── Shipping Methods ── */}
             <div className="space-y-4">
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 px-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-1">
                     {vi ? "Dịch vụ vận chuyển" : "Delivery Service"}
                 </p>
                 <div className="grid gap-3">
@@ -494,9 +494,9 @@ export default function ShippingForm({
                                 key={method.id}
                                 type="button"
                                 onClick={() => updateField("shippingMethod", method.id)}
-                                className={`group flex items-center justify-between p-5 rounded-[22px] border-2 transition-all text-left ${isSelected
-                                        ? "border-primary bg-primary/5 shadow-md shadow-primary/5"
-                                        : "border-slate-100 hover:border-slate-200 bg-white"
+                                className={`group flex items-center justify-between p-4 rounded-xl border transition-all text-left ${isSelected
+                                        ? "border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500"
+                                        : "border-slate-200 hover:border-emerald-200 bg-white"
                                     }`}
                             >
                                 <div className="flex items-center gap-4">
@@ -513,7 +513,7 @@ export default function ShippingForm({
                                     </div>
                                 </div>
                                 <div className="text-right">
-                                    <p className={`text-sm font-black ${method.free ? "text-emerald-500" : "text-slate-900"}`}>
+                                    <p className={`text-sm font-extrabold ${method.free ? "text-emerald-500" : "text-slate-900"}`}>
                                         {method.free ? (vi ? "MIỄN PHÍ" : "FREE") : `$${method.price.toFixed(2)}`}
                                     </p>
                                 </div>
@@ -525,7 +525,7 @@ export default function ShippingForm({
 
             {/* ── Payment Methods ── */}
             <div className="space-y-4">
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 px-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-1">
                     {vi ? "Phương thức thanh toán" : "Payment approach"}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -540,17 +540,17 @@ export default function ShippingForm({
                                 key={m.id}
                                 type="button"
                                 onClick={() => setPaymentMethod(m.id as any)}
-                                className={`group flex items-center gap-4 p-4 rounded-[20px] border-2 transition-all text-left relative overflow-hidden ${isSelected
-                                        ? "border-primary bg-primary/5"
-                                        : "border-slate-100 hover:border-slate-200 bg-white"
+                                className={`group flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left relative overflow-hidden ${isSelected
+                                        ? "border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500"
+                                        : "border-slate-200 hover:border-emerald-200 bg-white"
                                     }`}
                             >
                                 {isSelected && (
-                                    <div className={`absolute top-0 right-0 w-12 h-12 bg-gradient-to-br ${m.color} opacity-10 rounded-bl-[40px]`} />
+                                    <div className={`absolute top-0 right-0 w-12 h-12 bg-gradient-to-br ${m.color} opacity-10 rounded-bl-2xl`} />
                                 )}
-                                <div className="text-xl">{m.icon}</div>
+                                <div className="text-lg">{m.icon}</div>
                                 <div>
-                                    <p className="text-xs font-black text-slate-900 tracking-tight flex items-center gap-2">
+                                    <p className="text-sm font-bold text-slate-900 flex items-center gap-2">
                                         {m.label}
                                         {"badge" in m && m.badge && (
                                             <span className="text-[9px] bg-[#7B3F7C]/10 text-[#7B3F7C] px-2 py-0.5 rounded-full font-bold">
@@ -558,7 +558,7 @@ export default function ShippingForm({
                                             </span>
                                         )}
                                     </p>
-                                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
+                                    <p className="text-xs text-slate-500 mt-0.5">
                                         {isSelected ? (vi ? "Đang chọn" : "Selected") : (vi ? "Lựa chọn" : "Select")}
                                     </p>
                                 </div>
@@ -574,14 +574,14 @@ export default function ShippingForm({
                     type="button"
                     onClick={onNext}
                     disabled={isSubmitting}
-                    className={`w-full h-16 rounded-[22px] text-white font-[950] text-base uppercase tracking-[0.1em] transition-all active:scale-[0.98] flex items-center justify-center gap-3 disabled:opacity-60 disabled:cursor-not-allowed shadow-[0_20px_40px_-12px_rgba(0,0,0,0.1)] hover:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.2)] ${paymentMethod === "STRIPE" ? "bg-[#635BFF] hover:bg-[#5347FE]" :
+                    className={`w-full h-11 rounded-xl text-white font-semibold text-base transition-all active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed shadow-sm ${paymentMethod === "STRIPE" ? "bg-[#635BFF] hover:bg-[#5347FE]" :
                             paymentMethod === "MBBANK" ? "bg-[#7B3F7C] hover:bg-[#6A3369]" :
-                                paymentMethod === "COD" ? "bg-orange-500 hover:bg-orange-600" :
-                                    "bg-slate-900 hover:bg-black"
+                                paymentMethod === "COD" ? "bg-primary hover:bg-primary/90" :
+                                    "bg-primary hover:bg-primary/90"
                         }`}
                 >
                     {isSubmitting ? (
-                        <div className="w-6 h-6 border-3 border-white/30 border-t-white rounded-full animate-spin" />
+                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                     ) : (
                         <>
                             {paymentMethod === "STRIPE"
@@ -591,13 +591,13 @@ export default function ShippingForm({
                                     : paymentMethod === "COD"
                                         ? (vi ? "Thanh toán tiền mặt" : "Cash on Delivery")
                                         : (vi ? "Hoàn tất đặt hàng" : "Complete Purchase")}
-                            <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                            <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                         </>
                     )}
                 </Button>
                 <div className="flex items-center justify-center gap-2 mt-6 opacity-30">
                     <Lock className="w-3 h-3" />
-                    <span className="text-[10px] font-black uppercase tracking-widest">PCI DSS Compliant & End-to-End Encrypted</span>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider">PCI DSS Compliant & End-to-End Encrypted</span>
                 </div>
             </div>
         </div>

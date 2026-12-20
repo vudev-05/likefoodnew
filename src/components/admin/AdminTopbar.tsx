@@ -97,7 +97,7 @@ export default function AdminTopbar({ onOpenCommandPalette }: AdminTopbarProps) 
                 <button
                     type="button"
                     onClick={onOpenCommandPalette}
-                    className="hidden sm:flex items-center gap-1.5 rounded-lg border border-zinc-700/40 bg-zinc-900/80 px-3 py-2 text-[12px] text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-100"
+                    className="hidden sm:flex items-center gap-1.5 rounded-xl border border-zinc-700/40 bg-zinc-900/80 px-3 py-2 text-[12px] text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-100"
                     title="Tìm nhanh (Ctrl+K)"
                 >
                     <Command className="h-3 w-3" />

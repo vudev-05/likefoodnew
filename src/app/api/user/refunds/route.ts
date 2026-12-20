@@ -12,12 +12,13 @@ import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { z } from "zod";
 import { Prisma } from "@/generated/client";
-import { applyRateLimit, registerRateLimit } from "@/lib/ratelimit";
+import { applyRateLimit, registerRateLimit } from "@/lib/ratelimit";
+import { getRequestLanguage, tr, type Lang } from "@/lib/i18n/server";
 
-const createRefundSchema = z.object({
-    orderId: z.string().min(1, "Mã đơn hàng không được để trống"),
+const createRefundSchema = (lang: Lang) => z.object({
+    orderId: z.string().min(1, tr(lang, "Mã đơn hàng không được để trống", "Order ID is required")),
     orderItemId: z.string().optional().nullable(),
-    reason: z.string().min(10, "Lý do hoàn tiền phải có ít nhất 10 ký tự"),
+    reason: z.string().min(10, tr(lang, "Lý do hoàn tiền phải có ít nhất 10 ký tự", "Refund reason must be at least 10 characters")),
     refundMethod: z.enum(["ORIGINAL", "BANK_TRANSFER"]).optional().default("ORIGINAL"),
     bankAccount: z.string().optional().nullable(),
     bankName: z.string().optional().nullable(),
@@ -25,10 +26,11 @@ const createRefundSchema = z.object({
 
 // GET - List user's refund requests
 export async function GET(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui lòng đăng nhập" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     try {
@@ -78,16 +80,17 @@ export async function GET(req: Request) {
         return NextResponse.json({ refunds, total, page: refPage, limit: refLimit });
     } catch (error) {
         logger.error("Refund list error", error as Error, { context: "user-refunds-api" });
-        return NextResponse.json({ error: "Lỗi khi tải danh sách hoàn tiền" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi tải danh sách hoàn tiền", "Error loading refunds") }, { status: 500 });
     }
 }
 
 // POST - Create new refund request
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui lòng đăng nhập" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     try {
@@ -96,12 +99,12 @@ export async function POST(req: Request) {
         if (!rl.success) return rl.error as unknown as NextResponse;
 
         const body = await req.json();
-        const validation = createRefundSchema.safeParse(body);
+        const validation = createRefundSchema(lang).safeParse(body);
 
         if (!validation.success) {
             const firstError = validation.error.issues?.[0];
             return NextResponse.json(
-                { error: firstError?.message || "Dữ liệu không hợp lệ" },
+                { error: firstError?.message || tr(lang, "Dữ liệu không hợp lệ", "Invalid data") },
                 { status: 400 }
             );
         }
@@ -120,12 +123,12 @@ export async function POST(req: Request) {
         });
 
         if (!order) {
-            return NextResponse.json({ error: "Đơn hàng không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Đơn hàng không tồn tại", "Order not found") }, { status: 404 });
         }
 
         // Check if order can be refunded
         if (order.status === "CANCELLED" || order.status === "REFUNDED") {
-            return NextResponse.json({ error: "Đơn hàng đã được hủy hoặc hoàn tiền" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Đơn hàng đã được hủy hoặc hoàn tiền", "This order has already been cancelled or refunded") }, { status: 400 });
         }
 
         // Check if there's already a pending refund request
@@ -137,7 +140,7 @@ export async function POST(req: Request) {
         });
 
         if (existingRefund) {
-            return NextResponse.json({ error: "Đơn hàng đã có yêu cầu hoàn tiền đang chờ xử lý" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Đơn hàng đã có yêu cầu hoàn tiền đang chờ xử lý", "This order already has a pending refund request") }, { status: 400 });
         }
 
         // Calculate refund amount
@@ -145,7 +148,7 @@ export async function POST(req: Request) {
         if (orderItemId) {
             const orderItem = order.orderItems.find(item => String(item.id) === String(orderItemId));
             if (!orderItem) {
-                return NextResponse.json({ error: "Sản phẩm không tồn tại trong đơn hàng" }, { status: 404 });
+                return NextResponse.json({ error: tr(lang, "Sản phẩm không tồn tại trong đơn hàng", "This product is not in the order") }, { status: 404 });
             }
             amount = orderItem.price * orderItem.quantity;
         }
@@ -153,7 +156,7 @@ export async function POST(req: Request) {
         // Validate bank transfer details
         if (refundMethod === "BANK_TRANSFER") {
             if (!bankAccount || !bankName) {
-                return NextResponse.json({ error: "Vui lòng cung cấp thông tin tài khoản ngân hàng" }, { status: 400 });
+                return NextResponse.json({ error: tr(lang, "Vui lòng cung cấp thông tin tài khoản ngân hàng", "Please provide your bank account details") }, { status: 400 });
             }
         }
 
@@ -181,11 +184,11 @@ export async function POST(req: Request) {
         });
 
         return NextResponse.json({
-            message: "Yêu cầu hoàn tiền đã được gửi",
+            message: tr(lang, "Yêu cầu hoàn tiền đã được gửi", "Refund request submitted"),
             refund,
         });
     } catch (error) {
         logger.error("Create refund error", error as Error, { context: "user-refunds-api" });
-        return NextResponse.json({ error: "Lỗi khi tạo yêu cầu hoàn tiền" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi tạo yêu cầu hoàn tiền", "Error creating the refund request") }, { status: 500 });
     }
 }

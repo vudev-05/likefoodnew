@@ -10,7 +10,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mail, Loader2, ArrowRight, AlertCircle, ChefHat, ShieldCheck, Keyboard } from "lucide-react";
+import { Mail, Loader2, ArrowRight, AlertCircle, ChefHat, Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
 import { isValidEmailFormat } from "@/lib/validation";
@@ -125,68 +125,32 @@ export default function ForgotPasswordPage() {
     };
 
     return (
-        <div className="flex min-h-screen bg-white">
-            {/* Left Side: Branding */}
-            <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-emerald-50 text-emerald-900">
-                {/* Visual elements similar to login */}
-                <div className="absolute inset-0 z-0">
-                    <div className="absolute top-[-10%] right-[-10%] w-[80%] h-[80%] bg-emerald-100 rounded-full blur-[120px]" />
-                </div>
-
-                <div className="relative z-10 w-full flex flex-col justify-between p-16">
-                    <Link href="/" className="inline-flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center text-white shadow-lg shadow-emerald-200">
-                            <ChefHat className="w-7 h-7" />
+        <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:py-14">
+            <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 md:p-6 shadow-sm">
+                <div className="w-full">
+                    <Link href="/" className="mb-6 flex items-center justify-center gap-2">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white">
+                            <ChefHat className="w-5 h-5" />
                         </div>
-                        <span className="text-2xl font-black tracking-tighter uppercase">LIKE<span className="text-emerald-500 not-italic">FOOD</span></span>
+                        <span className="text-xl font-extrabold tracking-tight text-slate-900">LIKE<span className="text-emerald-600">FOOD</span></span>
                     </Link>
-
-                    <div className="max-w-md">
-                        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-widest">
-                                <ShieldCheck className="w-3 h-3" /> {t("auth.protectAccount")}
-                            </div>
-                            <h2 className="text-5xl font-black leading-tight uppercase tracking-tighter">
-                                {step === "email" ? t("auth.recoverIdentity") : t("auth.verifyIdentity")} <br />
-                                <span className="text-emerald-500">{t("auth.yourIdentity")}</span>
-                            </h2>
-                            <p className="text-slate-500 font-medium">{t("auth.useEmailOTP")}</p>
-                        </motion.div>
-                    </div>
-
-                    <div className="flex gap-8">
-                        <div className="flex flex-col gap-1">
-                            <span className="text-xl font-black">{tr("6 ký tự", "auth.otpLengthValue")}</span>
-                            <span className="text-[10px] font-bold uppercase text-slate-400">{t("auth.otpLength")}</span>
-                        </div>
-                        <div className="flex flex-col gap-1">
-                            <span className="text-xl font-black text-emerald-600">{tr("30 giây", "auth.avgTimeValue")}</span>
-                            <span className="text-[10px] font-bold uppercase text-slate-400">{t("auth.avgTime")}</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Right Side: Form */}
-            <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-white shadow-[-20px_0_40px_rgba(0,0,0,0.01)]">
-                <div className="w-full max-w-[420px]">
                     <AnimatePresence mode="wait">
                         {step === "email" ? (
                             <motion.div
                                 key="email-step"
-                                initial={{ opacity: 0, x: 20 }}
+                                initial={{ opacity: 0, x: 12 }}
                                 animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -20 }}
-                                className="space-y-8"
+                                exit={{ opacity: 0, x: -12 }}
+                                className="space-y-6"
                             >
-                                <div className="text-center lg:text-left">
-                                    <h1 className="text-4xl font-black text-slate-900 uppercase tracking-tight mb-3">{t("auth.forgotPassword")}</h1>
+                                <div className="text-center">
+                                    <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-3">{t("auth.forgotPassword")}</h1>
                                     <p className="text-slate-400 font-medium">{t("auth.rescueEmailInfo")}</p>
                                 </div>
 
                                 <form onSubmit={handleSendOTP} className="space-y-6">
                                     {error && (
-                                        <div className="p-4 bg-red-50 border border-red-100 text-red-600 rounded-2xl text-[11px] font-bold flex items-center gap-3">
+                                        <div className="p-3 bg-red-50 border border-red-100 text-red-600 rounded-xl text-xs font-semibold flex items-center gap-3">
                                             <AlertCircle className="w-4 h-4" /> {error}
                                         </div>
                                     )}
@@ -196,7 +160,7 @@ export default function ForgotPasswordPage() {
                                         <input
                                             type="email" required value={email}
                                             onChange={(e) => setEmail(e.target.value)}
-                                            className="w-full pl-12 pr-6 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                            className="w-full pl-12 pr-6 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                             placeholder={t("auth.enterRescueEmail")}
                                         />
                                     </div>
@@ -205,33 +169,33 @@ export default function ForgotPasswordPage() {
                                         <CaptchaField onToken={setTurnstileToken} onValidChange={setIsCaptchaValid} />
                                     </div>
 
-                                    <Button disabled={isLoading || !isCaptchaValid} type="submit" className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-emerald-600 text-white font-bold uppercase tracking-widest shadow-xl shadow-slate-100 disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <Button disabled={isLoading || !isCaptchaValid} type="submit" className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md shadow-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-sm">
                                         {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span className="flex items-center gap-2">{t("auth.getVerifyCode")} <ArrowRight className="w-4 h-4" /></span>}
                                     </Button>
 
                                     <div className="text-center">
-                                        <Link href="/login" className="text-xs font-black uppercase tracking-widest text-slate-400 hover:text-emerald-500">{t("auth.backToLogin2")}</Link>
+                                        <Link href="/login" className="text-xs font-extrabold uppercase tracking-wider text-slate-400 hover:text-emerald-500">{t("auth.backToLogin2")}</Link>
                                     </div>
                                 </form>
                             </motion.div>
                         ) : (
                             <motion.div
                                 key="otp-step"
-                                initial={{ opacity: 0, x: 20 }}
+                                initial={{ opacity: 0, x: 12 }}
                                 animate={{ opacity: 1, x: 0 }}
-                                className="space-y-8"
+                                className="space-y-6"
                             >
-                                <div className="text-center lg:text-left">
+                                <div className="text-center">
                                     <div className="w-16 h-16 rounded-2xl bg-emerald-50 flex items-center justify-center text-emerald-600 mx-auto lg:mx-0 mb-6 border border-emerald-100">
                                         <Keyboard className="w-8 h-8" />
                                     </div>
-                                    <h1 className="text-4xl font-black text-slate-900 uppercase tracking-tight mb-3">{t("auth.verifyOTPTitle")}</h1>
+                                    <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-3">{t("auth.verifyOTPTitle")}</h1>
                                     <p className="text-slate-400 font-medium">{t("auth.enter6Chars1")} <br /><span className="text-slate-900 font-bold">{email}</span></p>
                                 </div>
 
                                 <div className="space-y-6">
                                     {error && (
-                                        <div className="p-4 bg-red-50 border border-red-100 text-red-600 rounded-2xl text-[11px] font-bold flex items-center gap-3">
+                                        <div className="p-3 bg-red-50 border border-red-100 text-red-600 rounded-xl text-xs font-semibold flex items-center gap-3">
                                             <AlertCircle className="w-4 h-4" /> {error}
                                         </div>
                                     )}
@@ -246,7 +210,7 @@ export default function ForgotPasswordPage() {
                                                 value={digit}
                                                 onChange={(e) => handleOtpChange(idx, e.target.value)}
                                                 onKeyDown={(e) => handleKeyDown(idx, e)}
-                                                className="w-full h-16 text-center text-2xl font-black bg-slate-50 border-slate-100 border rounded-2xl focus:bg-white focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/5 outline-none transition-all"
+                                                className="w-full h-16 text-center text-2xl font-extrabold bg-slate-50 border-slate-100 border rounded-2xl focus:bg-white focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/5 outline-none transition-all"
                                             />
                                         ))}
                                     </div>
@@ -254,20 +218,20 @@ export default function ForgotPasswordPage() {
                                     <Button
                                         onClick={() => handleVerifyOTP()}
                                         disabled={isLoading || otp.some(d => !d)}
-                                        className="w-full h-14 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-widest shadow-xl shadow-emerald-100"
+                                        className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md shadow-emerald-100 text-sm"
                                     >
                                         {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : t("auth.verifyBtn")}
                                     </Button>
 
                                     <div className="text-center space-y-4">
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                                             {countdown > 0 ? (
                                                 <span>{t("auth.resendInOTP")} <span className="text-emerald-500">{countdown}s</span></span>
                                             ) : (
                                                 <button onClick={handleSendOTP} className="text-emerald-600 hover:underline">{t("auth.resendNow")}</button>
                                             )}
                                         </p>
-                                        <button onClick={() => setStep("email")} className="text-xs font-black uppercase tracking-widest text-slate-300 hover:text-slate-500">{t("auth.changeEmail")}</button>
+                                        <button onClick={() => setStep("email")} className="text-xs font-extrabold uppercase tracking-wider text-slate-300 hover:text-slate-500">{t("auth.changeEmail")}</button>
                                     </div>
                                 </div>
                             </motion.div>

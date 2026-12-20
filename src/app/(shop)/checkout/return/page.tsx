@@ -83,13 +83,13 @@ export default function CheckoutReturnPage() {
 
  if (loading || (sessionStatus?.status === "complete" && !sessionStatus.orderId && pollCount < 10)) {
  return (
- <div className="min-h-screen flex items-center justify-center bg-white">
+ <div className="min-h-[70vh] flex items-center justify-center bg-slate-50 px-4 py-10">
  <div className="text-center">
  <Loader2 className="w-8 h-8 animate-spin text-emerald-500 mx-auto mb-4" />
  <p className="text-sm text-slate-500">{t("checkoutReturn.verifyingPayment")}</p>
  <p className="text-xs text-slate-400 mt-2">
  {pollCount > 0
- ? t("checkoutReturn.creatingOrder") || "Đang tạo đơn hàng..."
+ ? t("checkoutReturn.creatingOrder")
  : t("checkoutReturn.verifyingPayment")}
  </p>
  </div>
@@ -99,14 +99,14 @@ export default function CheckoutReturnPage() {
 
  if (!sessionId || !sessionStatus) {
  return (
- <div className="min-h-screen flex items-center justify-center bg-white">
- <div className="text-center max-w-md px-6">
- <XCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
- <h1 className="text-xl font-bold text-slate-900 mb-2">{t("checkoutReturn.sessionNotFound")}</h1>
- <p className="text-sm text-slate-500 mb-6">
+ <div className="min-h-[70vh] flex items-center justify-center bg-slate-50 px-4 py-10">
+ <div className="text-center max-w-md w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+ <div className="w-12 h-12 rounded-2xl bg-rose-50 flex items-center justify-center mx-auto mb-3"><XCircle className="w-6 h-6 text-rose-500" /></div>
+ <h1 className="text-lg font-bold text-slate-900 mb-1">{t("checkoutReturn.sessionNotFound")}</h1>
+ <p className="text-sm text-slate-500 mb-5">
  {t("checkoutReturn.sessionInvalid")}
  </p>
- <Link href="/products" className="inline-flex items-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition">
+ <Link href="/products" className="inline-flex items-center gap-2 h-10 px-4 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary/90 transition">
  <ShoppingBag className="w-4 h-4" />
  {t("checkoutReturn.continueShopping")}
  </Link>
@@ -118,17 +118,17 @@ export default function CheckoutReturnPage() {
  // Payment successful
  if (sessionStatus.status === "complete") {
  return (
- <div className="min-h-screen flex items-center justify-center bg-white">
- <div className="text-center max-w-lg px-6 py-16">
+ <div className="min-h-[70vh] flex items-center justify-center bg-slate-50 px-4 py-10">
+ <div className="text-center max-w-lg w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-6 md:p-8">
  {/* Success animation circle */}
- <div className="relative mx-auto mb-8">
- <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center animate-[scale-in_0.5s_ease-out]">
- <CheckCircle className="w-10 h-10 text-emerald-500" />
+ <div className="relative mx-auto mb-5 w-16 h-16">
+ <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center animate-[scale-in_0.3s_ease-out]">
+ <CheckCircle className="w-8 h-8 text-emerald-600" />
  </div>
- <div className="absolute inset-0 w-20 h-20 bg-emerald-200/30 rounded-full animate-ping" />
+ <div className="absolute inset-0 w-16 h-16 bg-emerald-200/30 rounded-full" />
  </div>
 
- <h1 className="text-2xl font-extrabold text-slate-900 mb-3">
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 mb-2">
  {t("checkoutReturn.paymentSuccess")}
  </h1>
 
@@ -137,14 +137,14 @@ export default function CheckoutReturnPage() {
  </p>
 
  {sessionStatus.customer_email && (
- <p className="text-sm text-slate-500 mb-6">
+ <p className="text-sm text-slate-500 mb-5">
  {t("checkoutReturn.emailConfirmation")}{" "}
  <strong className="text-slate-700">{sessionStatus.customer_email}</strong>
  </p>
  )}
 
  {sessionStatus.orderId && (
- <div className="inline-block bg-white border border-slate-100 rounded-xl px-5 py-3 mb-8">
+ <div className="inline-block bg-slate-50 border border-slate-100 rounded-xl px-4 py-2.5 mb-6">
  <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">{t("checkoutReturn.orderNumber")}</span>
  <p className="text-sm font-bold text-slate-800 mt-1 font-mono">
  #{sessionStatus.orderId}
@@ -156,7 +156,7 @@ export default function CheckoutReturnPage() {
  {sessionStatus.orderId && (
  <Link
  href={`/profile/orders/${sessionStatus.orderId}`}
- className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-emerald-500 text-white rounded-xl text-sm font-bold hover:bg-emerald-600 transition shadow-lg shadow-emerald-500/20"
+ className="inline-flex items-center justify-center gap-2 h-10 px-4 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary/90 transition shadow-sm"
  >
  {t("checkoutReturn.viewOrder")}
  <ArrowRight className="w-4 h-4" />
@@ -164,7 +164,7 @@ export default function CheckoutReturnPage() {
  )}
  <Link
  href="/products"
- className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-200 transition"
+ className="inline-flex items-center justify-center gap-2 h-10 px-4 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 transition"
  >
  <ShoppingBag className="w-4 h-4" />
  {t("checkoutReturn.continueShopping")}
@@ -177,14 +177,14 @@ export default function CheckoutReturnPage() {
 
  // Payment failed or other status
  return (
- <div className="min-h-screen flex items-center justify-center bg-white">
- <div className="text-center max-w-md px-6">
- <XCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
- <h1 className="text-xl font-bold text-slate-900 mb-2">{t("checkoutReturn.paymentIncomplete")}</h1>
- <p className="text-sm text-slate-500 mb-6">
+ <div className="min-h-[70vh] flex items-center justify-center bg-slate-50 px-4 py-10">
+ <div className="text-center max-w-md w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+ <div className="w-12 h-12 rounded-2xl bg-rose-50 flex items-center justify-center mx-auto mb-3"><XCircle className="w-6 h-6 text-rose-500" /></div>
+ <h1 className="text-lg font-bold text-slate-900 mb-1">{t("checkoutReturn.paymentIncomplete")}</h1>
+ <p className="text-sm text-slate-500 mb-5">
  {t("checkoutReturn.paymentError")}
  </p>
- <Link href="/checkout" className="inline-flex items-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition">
+ <Link href="/checkout" className="inline-flex items-center gap-2 h-10 px-4 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary/90 transition">
  {t("checkoutReturn.retry")}
  </Link>
  </div>

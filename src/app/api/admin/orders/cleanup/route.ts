@@ -1,34 +1,44 @@
 /**
  * LIKEFOOD - Admin Order Cleanup API
- * Cleanup unpaid orders (no inventory restore needed since inventory is only deducted after payment)
+ * Cancels stale unpaid orders and gives back what they consumed (stock only if the order's
+ * creation path deducted it, Xu, voucher) via restoreOrderResources.
  * Copyright (c) 2026 LIKEFOOD Team
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { restoreOrderResources } from "@/lib/orders/order-status";
+import { createOrderNotification } from "@/lib/notifications";
 
 // Hours after which unpaid orders are cancelled
 const UNPAID_ORDER_TIMEOUT_HOURS = 24;
 
+// Pay-later methods are legitimately UNPAID until delivery / pickup — never auto-cancel them
+const PAY_LATER_METHODS = ["COD", "PICKUP"];
+const notPayLater = { OR: [{ paymentMethod: null }, { paymentMethod: { notIn: PAY_LATER_METHODS } }] };
+
 /**
  * POST - Run cleanup manually (admin only)
- * Note: We do NOT restore inventory for unpaid orders because:
- * - Inventory is only deducted AFTER successful payment (in webhook)
- * - Unpaid orders never had their inventory deducted
+ * Note: some creation paths (/api/orders, guest, pickup) deduct stock at creation even though the
+ * order is still unpaid; create-session (COD/MBBANK/...) does not. restoreOrderResources only
+ * restores stock for orders that actually deducted it, and also refunds Xu + returns the voucher.
  */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   
-  if (!session?.user || (session.user.role !== "ADMIN")) {
+  if (!session?.user || (!isAdminRole(session.user.role))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
     const body = await req.json().catch(() => ({}));
-    const hours = body.hours || UNPAID_ORDER_TIMEOUT_HOURS;
+    const requestedHours = Number(body.hours);
+    // At least 1 hour so a fresh order can never be cancelled by accident
+    const hours = Number.isFinite(requestedHours) && requestedHours >= 1 ? requestedHours : UNPAID_ORDER_TIMEOUT_HOURS;
     
     const cutoffDate = new Date(Date.now() - hours * 60 * 60 * 1000);
 
@@ -38,9 +48,10 @@ export async function POST(req: NextRequest) {
         status: "PENDING",
         paymentStatus: { in: ["UNPAID", "PENDING"] },
         createdAt: { lt: cutoffDate },
+        ...notPayLater,
       },
       include: {
-        orderItems: true,
+        orderItems: { select: { productId: true, variantId: true, quantity: true } },
       },
     });
 
@@ -55,24 +66,23 @@ export async function POST(req: NextRequest) {
     let cleaned = 0;
     for (const order of unpaidOrders) {
       try {
-        await prisma.$transaction(async (tx) => {
-          // Cancel the order (no inventory restore needed for unpaid orders)
-          // Inventory is only deducted in webhook AFTER successful payment
-          await tx.order.update({
-            where: { id: order.id },
+        const done = await prisma.$transaction(async (tx) => {
+          // Optimistic lock: skip if the order was paid / changed meanwhile
+          const updated = await tx.order.updateMany({
+            where: { id: order.id, status: "PENDING", paymentStatus: { in: ["UNPAID", "PENDING"] } },
             data: { status: "CANCELLED" },
           });
+          if (updated.count === 0) return false;
 
-          // Add event log
-          await tx.orderevent.create({
-            data: {
-              orderId: order.id,
-              status: "CANCELLED",
-              note: `Auto-cancelled due to unpaid after ${hours} hours`,
-            },
+          await restoreOrderResources(tx, order, {
+            status: "CANCELLED",
+            note: `Tự động hủy do chưa thanh toán sau ${hours} giờ`,
           });
+          return true;
         });
+        if (!done) continue;
 
+        createOrderNotification(order.userId, order.id, "CANCELLED", order.total).catch(() => {});
         cleaned++;
         logger.info(`[CLEANUP] Cancelled unpaid order ${order.id}`);
       } catch (orderError) {
@@ -97,7 +107,7 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   
-  if (!session?.user || (session.user.role !== "ADMIN")) {
+  if (!session?.user || (!isAdminRole(session.user.role))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -110,6 +120,7 @@ export async function GET(req: NextRequest) {
         status: "PENDING",
         paymentStatus: { in: ["UNPAID", "PENDING"] },
         createdAt: { lt: cutoffDate },
+        ...notPayLater,
       },
     });
 
@@ -117,6 +128,7 @@ export async function GET(req: NextRequest) {
       where: {
         status: "PENDING",
         paymentStatus: { in: ["UNPAID", "PENDING"] },
+        ...notPayLater,
       },
     });
 

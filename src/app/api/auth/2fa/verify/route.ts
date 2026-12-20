@@ -8,10 +8,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { applyRateLimit, otpRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { applyRateLimit, otpRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // POST /api/auth/2fa/verify — Xác thực OTP 2FA
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         // Rate limit: 5 attempts per 15 minutes per IP
         const identifier = getRateLimitIdentifier(req);
@@ -22,7 +24,7 @@ export async function POST(req: NextRequest) {
         const { email, otp } = body;
 
         if (!email || !otp) {
-            return NextResponse.json({ error: "Email và OTP là bắt buộc" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Email và OTP là bắt buộc", "Email and verification code are required") }, { status: 400 });
         }
 
         const user = await prisma.user.findUnique({
@@ -31,7 +33,7 @@ export async function POST(req: NextRequest) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "Mã OTP hoặc email không chính xác" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Mã OTP hoặc email không chính xác", "Incorrect verification code or email") }, { status: 400 });
         }
 
         // Tìm token hợp lệ
@@ -44,15 +46,15 @@ export async function POST(req: NextRequest) {
         });
 
         if (!token) {
-            return NextResponse.json({ error: "Mã OTP không hợp lệ hoặc đã hết hạn" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Mã OTP không hợp lệ hoặc đã hết hạn", "The verification code is invalid or has expired") }, { status: 400 });
         }
 
         // Xóa token đã dùng
         await prisma.twofactortoken.delete({ where: { id: token.id } });
 
-        return NextResponse.json({ success: true, message: "Xác thực 2FA thành công" });
+        return NextResponse.json({ success: true, message: tr(lang, "Xác thực 2FA thành công", "Two-factor verification successful") });
     } catch (error) {
         logger.error("2FA verify error", error as Error, { context: "auth-2fa-verify-api" });
-        return NextResponse.json({ error: "Lỗi server" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi server", "Server error") }, { status: 500 });
     }
 }

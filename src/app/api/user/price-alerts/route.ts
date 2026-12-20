@@ -10,13 +10,15 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
+import { getServerLanguage, tr } from "@/lib/i18n/server";
 
 // GET user's price alerts (wishlist products with price tracking)
 export async function GET() {
+    const lang = await getServerLanguage();
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -28,6 +30,7 @@ export async function GET() {
                     select: {
                         id: true,
                         name: true,
+                        nameEn: true,
                         slug: true,
                         price: true,
                         salePrice: true,
@@ -60,6 +63,7 @@ export async function GET() {
                 return {
                     productId: product.id,
                     productName: product.name,
+                    productNameEn: product.nameEn,
                     productSlug: product.slug,
                     productImage: product.image,
                     originalPrice,
@@ -71,6 +75,6 @@ export async function GET() {
         return NextResponse.json({ alerts });
     } catch (error) {
         logger.error("Failed to fetch price alerts", error as Error, { context: "user-price-alerts-api" });
-        return NextResponse.json({ error: "Failed to fetch price alerts" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải thông báo giá", "Failed to fetch price alerts") }, { status: 500 });
     }
 }

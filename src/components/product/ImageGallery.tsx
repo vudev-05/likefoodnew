@@ -109,8 +109,12 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
         <div className="space-y-3">
             {/* Main Image Container */}
             <div
-                className="aspect-square rounded-[2rem] sm:rounded-[2.5rem] overflow-hidden bg-white shadow-[0_20px_50px_rgba(0,0,0,0.08)] border border-slate-100/50 relative group cursor-zoom-in touch-none"
+                className="aspect-square rounded-2xl overflow-hidden bg-slate-50 ring-1 ring-slate-100 relative group cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 onClick={() => setIsLightboxOpen(true)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsLightboxOpen(true); } }}
+                role="button"
+                tabIndex={0}
+                aria-label={currentImage?.altText || productName}
             >
                 {/* Main Image View */}
                 <div className="absolute inset-0 flex items-center justify-center">
@@ -119,9 +123,9 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
                             src={currentImage.imageUrl}
                             alt={currentImage.altText || productName}
                             fill
-                            className="object-cover transition-transform duration-700 group-hover:scale-[1.03] select-none"
+                            className="object-cover transition-transform duration-500 motion-safe:group-hover:scale-[1.03] select-none"
                             priority
-                            sizes="(max-width: 768px) 100vw, 420px"
+                            sizes="(max-width: 1024px) 100vw, 600px"
                         />
                     )}
                 </div>
@@ -131,14 +135,14 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
                     <>
                         <button
                             onClick={(e) => { e.stopPropagation(); handlePrevious(); }}
-                            className="absolute left-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-2xl bg-white/40 backdrop-blur-xl shadow-lg flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white/80 hover:scale-110 active:scale-95 transition-all duration-300 z-20 border border-white/40"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/85 backdrop-blur shadow-md flex items-center justify-center lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-white active:scale-[0.98] transition-all duration-200 z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                             aria-label={t("imageGallery.previousImage")}
                         >
                             <ChevronLeft className="w-5 h-5 text-slate-800" />
                         </button>
                         <button
                             onClick={(e) => { e.stopPropagation(); handleNext(); }}
-                            className="absolute right-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-2xl bg-white/40 backdrop-blur-xl shadow-lg flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white/80 hover:scale-110 active:scale-95 transition-all duration-300 z-20 border border-white/40"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/85 backdrop-blur shadow-md flex items-center justify-center lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-white active:scale-[0.98] transition-all duration-200 z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                             aria-label={t("imageGallery.nextImage")}
                         >
                             <ChevronRight className="w-5 h-5 text-slate-800" />
@@ -148,7 +152,7 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
 
                 {/* Image counter pill */}
                 {sortedImages.length > 1 && (
-                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full text-white text-[11px] font-bold z-20">
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-sm px-3 py-1.5 rounded-full text-white text-[11px] font-bold z-20">
                         {selectedIndex + 1} / {sortedImages.length}
                     </div>
                 )}
@@ -156,27 +160,25 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
 
             {/* Thumbnail Strip - VIP Style */}
             {sortedImages.length > 1 && (
-                <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide px-1 mt-6">
+                <div className="flex gap-2 overflow-x-auto py-1 scrollbar-hide px-1">
                     {sortedImages.map((img, idx) => (
                         <button
                             key={img.id}
                             onClick={() => { setDirection(idx > selectedIndex ? 1 : -1); setSelectedIndex(idx); }}
-                            className={`relative w-24 h-24 rounded-3xl overflow-hidden border-2 transition-all duration-500 shrink-0 flex-shrink-0 group/thumb ${idx === selectedIndex
-                                    ? "border-emerald-500 shadow-xl shadow-emerald-500/20 scale-105"
-                                    : "border-slate-100 hover:border-slate-300 opacity-70 hover:opacity-100"
+                            className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${idx === selectedIndex
+                                    ? "border-emerald-600"
+                                    : "border-transparent ring-1 ring-slate-200 opacity-75 hover:opacity-100"
                                 }`}
+                            aria-current={idx === selectedIndex ? "true" : undefined}
                             aria-label={`${t("imageGallery.viewImage")} ${idx + 1}`}
                         >
                             <ImageWithFallback
                                 src={img.imageUrl}
                                 alt={img.altText || `${productName} ${idx + 1}`}
                                 fill
-                                className={`object-cover transition-transform duration-500 ${idx === selectedIndex ? 'scale-110' : 'group-hover/thumb:scale-110'}`}
+                                className="object-cover"
                                 sizes="96px"
                             />
-                            {idx === selectedIndex && (
-                                <div className="absolute inset-0 ring-4 ring-emerald-500/10 inset-[-2px] rounded-3xl" />
-                            )}
                         </button>
                     ))}
                 </div>
@@ -187,6 +189,9 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
                 isLightboxOpen && (
                     <div
                         onClick={() => setIsLightboxOpen(false)}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={productName}
                         className="fixed inset-0 z-[10000] bg-black flex items-center justify-center p-4"
                     >
                             {/* Close */}

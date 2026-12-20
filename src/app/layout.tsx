@@ -8,6 +8,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Outfit } from "next/font/google";
 import Script from "next/script";
+import { cookies } from "next/headers";
 import "./globals.css";
 import { CartProvider } from "@/contexts/CartContext";
 import { ChatOpenProvider } from "@/contexts/ChatOpenContext";
@@ -17,17 +18,15 @@ import { ThemeProvider } from "@/lib/theme/ThemeContext";
 import LiveSalesPopup from "@/components/shared/LiveSalesPopup";
 import DynamicFavicon from "@/components/shared/DynamicFavicon";
 import ProgressBarClient from "@/components/shared/ProgressBarClient";
+import MotionProvider from "@/components/shared/MotionProvider";
 import { Toaster } from "sonner";
 
 const inter = Inter({ subsets: ["latin"], variable: '--font-inter' });
 const outfit = Outfit({ subsets: ["latin"], variable: '--font-outfit' });
 
-export const metadata: Metadata = {
-  title: {
-    default: "LIKEFOOD - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | Like Food Vietnamese Specialty Store USA",
-    template: "%s | LIKEFOOD"
-  },
-  description: "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc: cá khô miền Tây, tôm khô Cà Mau, mực khô, khô bò, trái cây sấy, mắm truyền thống, gia vị Việt. Giao hàng nhanh 2-3 ngày toàn nước Mỹ. Miễn phí ship đơn từ $500. Chất lượng FDA. Like Food - Vietnamese food you love!",
+// Shared (language-independent) metadata. Title, description, Open Graph and
+// Twitter text are localized in generateMetadata() below.
+const BASE_METADATA: Metadata = {
   keywords: [
     // ★ THƯƠNG HIỆU — "like food" variations (QUAN TRỌNG NHẤT)
     "LIKEFOOD", "like food", "likefood app", "likefood.app", "like food store",
@@ -115,14 +114,9 @@ export const metadata: Metadata = {
   creator: "Trần Quốc Vũ",
   publisher: "LIKEFOOD",
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app"),
-  alternates: {
-    canonical: "/",
-    languages: {
-      'vi': '/?lang=vi',
-      'en': '/?lang=en',
-      'x-default': '/?lang=vi',
-    },
-  },
+  // No site-wide canonical: each page sets its own (inheriting "/" made every page canonicalize
+  // to the home page). Language is chosen by the `language` cookie on the same URL, so there are
+  // no per-language URLs to advertise as hreflang alternates.
   robots: {
     index: true,
     follow: true,
@@ -141,24 +135,10 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: "website",
-    locale: "vi_VN",
     url: process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app",
-    siteName: "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Tại Mỹ",
-    title: "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | 100+ Sản Phẩm | Ship Toàn Mỹ",
-    description: "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc miền Tây: cá khô, tôm khô, mực khô, trái cây sấy, mắm truyền thống. Giao hàng 2-3 ngày. Miễn phí ship từ $500. Like Food — Vietnamese food you love!",
-    images: [
-      {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "LIKEFOOD (Like Food) - Đặc sản Việt Nam chính gốc tại Mỹ | Like Food Vietnamese Specialty Store USA",
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | Like Food Store",
-    description: "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. Cá khô, tôm khô, mực khô, trái cây sấy, gia vị Việt. Giao 2-3 ngày. Like Food — Vietnamese food you love!",
     images: ["/og-image.png"],
     creator: "@likefood",
   },
@@ -190,6 +170,68 @@ export const metadata: Metadata = {
   },
 };
 
+const LOCALIZED_METADATA = {
+  vi: {
+    titleDefault: "LIKEFOOD - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | Like Food Vietnamese Specialty Store USA",
+    description: "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc: cá khô miền Tây, tôm khô Cà Mau, mực khô, khô bò, trái cây sấy, mắm truyền thống, gia vị Việt. Giao hàng nhanh 2-3 ngày toàn nước Mỹ. Miễn phí ship đơn từ $500. Chất lượng FDA. Like Food - Vietnamese food you love!",
+    ogLocale: "vi_VN",
+    ogAlternateLocale: "en_US",
+    siteName: "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Tại Mỹ",
+    ogTitle: "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | 100+ Sản Phẩm | Ship Toàn Mỹ",
+    ogDescription: "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc miền Tây: cá khô, tôm khô, mực khô, trái cây sấy, mắm truyền thống. Giao hàng 2-3 ngày. Miễn phí ship từ $500. Like Food — Vietnamese food you love!",
+    ogImageAlt: "LIKEFOOD (Like Food) - Đặc sản Việt Nam chính gốc tại Mỹ | Like Food Vietnamese Specialty Store USA",
+    twitterTitle: "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | Like Food Store",
+    twitterDescription: "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. Cá khô, tôm khô, mực khô, trái cây sấy, gia vị Việt. Giao 2-3 ngày. Like Food — Vietnamese food you love!",
+  },
+  en: {
+    titleDefault: "LIKEFOOD - Authentic Vietnamese Specialty Foods in the USA | Like Food Vietnamese Specialty Store",
+    description: "LIKEFOOD (Like Food) - The #1 trusted Vietnamese specialty food store in the USA. 100+ authentic products: Mekong Delta dried fish, Cà Mau dried shrimp, dried squid, beef jerky, dried fruit, traditional fish sauces, and Vietnamese spices. Fast 2-3 day delivery nationwide. Free shipping on orders of $500 or more. FDA-quality products. Like Food - Vietnamese food you love!",
+    ogLocale: "en_US",
+    ogAlternateLocale: "vi_VN",
+    siteName: "LIKEFOOD (Like Food) - Vietnamese Specialty Foods in the USA",
+    ogTitle: "LIKEFOOD (Like Food) - Authentic Vietnamese Specialty Foods in the USA | 100+ Products | Nationwide Shipping",
+    ogDescription: "LIKEFOOD (Like Food) - The #1 trusted Vietnamese specialty food store in the USA. 100+ authentic Mekong Delta products: dried fish, dried shrimp, dried squid, dried fruit, and traditional fish sauces. 2-3 day delivery. Free shipping on orders of $500+. Like Food — Vietnamese food you love!",
+    ogImageAlt: "LIKEFOOD (Like Food) - Authentic Vietnamese specialty foods in the USA | Like Food Vietnamese Specialty Store",
+    twitterTitle: "LIKEFOOD (Like Food) - Authentic Vietnamese Specialty Foods in the USA | Like Food Store",
+    twitterDescription: "LIKEFOOD (Like Food) - The #1 trusted Vietnamese specialty food store in the USA. Dried fish, dried shrimp, dried squid, dried fruit, and Vietnamese spices. 2-3 day delivery. Like Food — Vietnamese food you love!",
+  },
+} as const;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const isEn = (await cookies()).get("language")?.value === "en";
+  const copy = LOCALIZED_METADATA[isEn ? "en" : "vi"];
+
+  return {
+    ...BASE_METADATA,
+    title: {
+      default: copy.titleDefault,
+      template: "%s | LIKEFOOD",
+    },
+    description: copy.description,
+    openGraph: {
+      ...BASE_METADATA.openGraph,
+      locale: copy.ogLocale,
+      alternateLocale: copy.ogAlternateLocale,
+      siteName: copy.siteName,
+      title: copy.ogTitle,
+      description: copy.ogDescription,
+      images: [
+        {
+          url: "/og-image.png",
+          width: 1200,
+          height: 630,
+          alt: copy.ogImageAlt,
+        },
+      ],
+    },
+    twitter: {
+      ...BASE_METADATA.twitter,
+      title: copy.twitterTitle,
+      description: copy.twitterDescription,
+    },
+  };
+}
+
 export const viewport: Viewport = {
   themeColor: "#ed712e",
 };
@@ -201,13 +243,18 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const gaId = process.env.NEXT_PUBLIC_GA_TRACKING_ID;
-  const fbPixelId = process.env.NEXT_PUBLIC_FB_PIXEL_ID;
-  const gtmId = process.env.NEXT_PUBLIC_GTM_ID;
+  // Ignore unset/template IDs (e.g. "G-XXXXXXXXXX") so no useless third-party script loads.
+  const realId = (v?: string) => (v && !/x{4,}|your[-_ ]|example|changeme/i.test(v) ? v : undefined);
+  const gaId = realId(process.env.NEXT_PUBLIC_GA_TRACKING_ID);
+  const fbPixelId = realId(process.env.NEXT_PUBLIC_FB_PIXEL_ID);
+  const gtmId = realId(process.env.NEXT_PUBLIC_GTM_ID);
   const shouldRegisterSw = process.env.NODE_ENV === "production";
+  const cookieLang = (await cookies()).get("language")?.value;
+  const initialLanguage = cookieLang === "en" || cookieLang === "vi" ? cookieLang : undefined;
+  const isEn = initialLanguage === "en";
 
   return (
-    <html lang="vi" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang={isEn ? "en" : "vi"} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         {/* Core Web Vitals: Preconnect & DNS Prefetch */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -216,22 +263,15 @@ export default async function RootLayout({
         <link rel="dns-prefetch" href="https://www.google-analytics.com" />
         <link rel="dns-prefetch" href="https://js.stripe.com" />
         <link rel="dns-prefetch" href="https://api.stripe.com" />
-        <Script id="lang-sync" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: `
-          try {
-            var lang = localStorage.getItem('language') || 
-              document.cookie.split(';').find(function(c){return c.trim().startsWith('language=')})?.split('=')[1]?.trim();
-            if (lang === 'en') document.documentElement.lang = 'en';
-          } catch(e) {}
-        `}} />
         {gaId && (
           <>
             <Script
               src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
-              strategy="afterInteractive"
+              strategy="lazyOnload"
             />
             <Script
               id="ga4-init"
-              strategy="afterInteractive"
+              strategy="lazyOnload"
               dangerouslySetInnerHTML={{
                 __html: `
                   window.dataLayer = window.dataLayer || [];
@@ -244,7 +284,7 @@ export default async function RootLayout({
           </>
         )}
         {gtmId && (
-          <Script id="gtm-head" strategy="afterInteractive" dangerouslySetInnerHTML={{
+          <Script id="gtm-head" strategy="lazyOnload" dangerouslySetInnerHTML={{
             __html: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
             new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
             j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
@@ -309,9 +349,10 @@ export default async function RootLayout({
         )}
         {/* Skip Navigation Link for Accessibility */}
         <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-primary-500 focus:text-white focus:rounded-md">
-          Chuyển đến nội dung chính
+          {isEn ? "Skip to main content" : "Chuyển đến nội dung chính"}
         </a>
-        <LanguageProvider>
+        <LanguageProvider initialLanguage={initialLanguage}>
+          <MotionProvider>
           <AuthProvider>
             <ThemeProvider>
               <CartProvider>
@@ -326,6 +367,7 @@ export default async function RootLayout({
               </CartProvider>
             </ThemeProvider>
           </AuthProvider>
+          </MotionProvider>
         </LanguageProvider>
       </body>
     </html>

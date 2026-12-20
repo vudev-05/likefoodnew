@@ -7,6 +7,7 @@
 
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
+import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
 
 const CSRF_SENSITIVE_PATHS = [
     "/api/orders",
@@ -88,8 +89,8 @@ function isSuperAdminOnlyRoute(pathname: string) {
 export default withAuth(
     async function middleware(req) {
         const token = req.nextauth.token;
-        const isAdmin = token?.role === "ADMIN";
-        const isSuperAdmin = token?.role === "ADMIN";
+        const isAdmin = isAdminRole(token?.role as string | undefined);
+        const isSuperAdmin = isSuperAdminRole(token?.role as string | undefined);
         const pathname = req.nextUrl.pathname;
         const method = req.method.toUpperCase();
 
@@ -236,6 +237,8 @@ export default withAuth(
         return response;
     },
     {
+        // Unauthenticated visits to protected pages go to /login?callbackUrl=<relative path>
+        pages: { signIn: "/login" },
         callbacks: {
             authorized: ({ token, req }) => {
                 const pathname = req.nextUrl.pathname;

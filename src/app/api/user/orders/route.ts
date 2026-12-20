@@ -13,13 +13,15 @@ import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
 import { getOrderStatusFilter, normalizeOrderStatus } from "@/lib/commerce";
 import { decryptForDisplay } from "@/lib/encryption";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // GET user's orders
 export async function GET(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -52,6 +54,7 @@ export async function GET(req: Request) {
                                     id: true,
                                     slug: true,
                                     name: true,
+                                    nameEn: true,
                                     image: true,
                                 },
                             },
@@ -105,6 +108,6 @@ export async function GET(req: Request) {
             context: "user-orders-api",
             userId: String(Number(session?.user?.id)),
         });
-        return NextResponse.json({ error: "Failed to fetch orders" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải danh sách đơn hàng", "Failed to fetch orders") }, { status: 500 });
     }
 }

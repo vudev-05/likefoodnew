@@ -44,7 +44,9 @@ interface AiInsights {
 interface VariantRecord {
   id: number;
   weight: string | null;
+  weightEn?: string | null;
   flavor: string | null;
+  flavorEn?: string | null;
   priceAdjustment: number;
   stock: number;
   sku: string | null;
@@ -72,6 +74,25 @@ interface ProductSubmitPayload {
   tags: string | null;
   isOnSale: boolean;
   isVisible: boolean;
+  /** ISO string, or null to clear the sale window */
+  saleStartAt: string | null;
+  saleEndAt: string | null;
+}
+
+/** ISO/Date string → value for <input type="datetime-local"> in the admin's local timezone ("" if empty/invalid). */
+export function toDateTimeLocal(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const offsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+/** datetime-local value → ISO string (null if empty/invalid). */
+function fromDateTimeLocal(value: string | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 interface ProductEditorProps {
@@ -99,6 +120,9 @@ interface ProductEditorProps {
     tags: string;
     isOnSale: boolean;
     isVisible: boolean;
+    /** datetime-local strings ("YYYY-MM-DDTHH:mm"), "" = không giới hạn */
+    saleStartAt?: string;
+    saleEndAt?: string;
   };
   initialVariants?: VariantRecord[];
   onSubmit: (payload: ProductSubmitPayload) => Promise<void>;
@@ -107,7 +131,9 @@ interface ProductEditorProps {
 
 const EMPTY_VARIANT = {
   weight: "",
+  weightEn: "",
   flavor: "",
+  flavorEn: "",
   priceAdjustment: "0",
   stock: "0",
   sku: "",
@@ -152,6 +178,8 @@ export default function ProductEditor({
     [adminCategories, formData.categoryId]
   );
   const basePrice = Number.parseFloat(formData.price) || 0;
+  const salePriceNumber = Number.parseFloat(formData.salePrice);
+  const salePriceInvalid = String(formData.salePrice ?? "").trim() !== "" && basePrice > 0 && !Number.isNaN(salePriceNumber) && salePriceNumber >= basePrice;
   const tagCount = formData.tags.split(",").map((tag) => tag.trim()).filter(Boolean).length;
 
   const updateField = <K extends keyof typeof formData>(key: K, value: (typeof formData)[K]) => {
@@ -170,14 +198,39 @@ export default function ProductEditor({
       return null;
     }
 
-    // Inventory: depends on inStock toggle
-    // If inStock=false → 0, if inStock=true use numeric value (default to 9999 if 0)
+    // Inventory: "Còn hàng" off → 0. Otherwise use exactly what the admin typed;
+    // 0 means out of stock (never silently replaced by a large number).
     let inventory: number;
     if (!formData.inStock) {
       inventory = 0;
     } else {
-      const parsed = Number.parseInt(formData.inventory, 10);
-      inventory = Number.isNaN(parsed) || parsed < 0 ? 9999 : parsed === 0 ? 9999 : parsed;
+      const raw = String(formData.inventory ?? "").trim();
+      const parsed = Number.parseInt(raw, 10);
+      if (raw === "" || Number.isNaN(parsed) || parsed < 0) {
+        toast.error("Vui lòng nhập số lượng tồn kho hợp lệ (0 = hết hàng).");
+        return null;
+      }
+      inventory = parsed;
+    }
+
+    let salePrice: number | null = null;
+    if (String(formData.salePrice ?? "").trim() !== "") {
+      salePrice = Number.parseFloat(formData.salePrice);
+      if (Number.isNaN(salePrice) || salePrice <= 0) {
+        toast.error("Giá khuyến mãi phải là số lớn hơn 0 (để trống nếu không khuyến mãi).");
+        return null;
+      }
+      if (salePrice >= parsedPrice) {
+        toast.error(`Giá khuyến mãi (${formatPrice(salePrice)}) phải nhỏ hơn giá cơ bản (${formatPrice(parsedPrice)}).`);
+        return null;
+      }
+    }
+
+    const saleStartAt = fromDateTimeLocal(formData.saleStartAt);
+    const saleEndAt = fromDateTimeLocal(formData.saleEndAt);
+    if (saleStartAt && saleEndAt && new Date(saleEndAt) <= new Date(saleStartAt)) {
+      toast.error("Thời gian kết thúc khuyến mãi phải sau thời gian bắt đầu.");
+      return null;
     }
 
     const categoryName = currentCategory?.name || formData.category;
@@ -189,7 +242,7 @@ export default function ProductEditor({
       descriptionEn: formData.descriptionEn.trim() || null,
       price: parsedPrice,
       originalPrice: formData.originalPrice ? Number.parseFloat(formData.originalPrice) : null,
-      salePrice: formData.salePrice ? Number.parseFloat(formData.salePrice) : null,
+      salePrice,
       category: categoryName,
       categoryId: formData.categoryId ? String(formData.categoryId) : null,
       weight: formData.weight.trim() || null,
@@ -203,6 +256,8 @@ export default function ProductEditor({
       tags: formData.tags.trim() || null,
       isOnSale: formData.isOnSale,
       isVisible: formData.isVisible,
+      saleStartAt,
+      saleEndAt,
     };
   };
 
@@ -283,7 +338,9 @@ export default function ProductEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           weight: variantDraft.weight || null,
+          weightEn: variantDraft.weightEn.trim() || null,
           flavor: variantDraft.flavor || null,
+          flavorEn: variantDraft.flavorEn.trim() || null,
           priceAdjustment: Number.parseFloat(variantDraft.priceAdjustment) || 0,
           stock: Number.parseInt(variantDraft.stock, 10) || 0,
           sku: variantDraft.sku || null,
@@ -311,7 +368,9 @@ export default function ProductEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           weight: editingVariant.weight || null,
+          weightEn: editingVariant.weightEn.trim() || null,
           flavor: editingVariant.flavor || null,
+          flavorEn: editingVariant.flavorEn.trim() || null,
           priceAdjustment: Number.parseFloat(editingVariant.priceAdjustment) || 0,
           stock: Number.parseInt(editingVariant.stock, 10) || 0,
           sku: editingVariant.sku || null,
@@ -474,11 +533,33 @@ export default function ProductEditor({
                     onChange={(event) => updateField("inventory", event.target.value)}
                     disabled={!formData.inStock}
                     className="w-full h-14 rounded-2xl border border-zinc-700 bg-zinc-900 px-5 text-sm font-semibold text-zinc-100 outline-none transition-colors focus:border-emerald-500/50 focus:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                    placeholder="100"
+                    placeholder="Nhập số lượng (0 = hết hàng)"
                   />
                 </Field>
                 <Field label="Giá gốc (không bắt buộc)"><input type="number" min="0" step="0.01" value={formData.originalPrice} onChange={(event) => updateField("originalPrice", event.target.value)} className="w-full h-14 rounded-2xl border border-zinc-700 bg-zinc-900 px-5 text-sm font-semibold text-zinc-100 outline-none transition-colors focus:border-emerald-500/50 focus:bg-zinc-800" placeholder="35.00" /></Field>
-                <Field label="Giá khuyến mãi (không bắt buộc)"><input type="number" min="0" step="0.01" value={formData.salePrice} onChange={(event) => updateField("salePrice", event.target.value)} className="w-full h-14 rounded-2xl border border-zinc-700 bg-zinc-900 px-5 text-sm font-semibold text-zinc-100 outline-none transition-colors focus:border-emerald-500/50 focus:bg-zinc-800" placeholder="25.00" /></Field>
+                <Field label="Giá khuyến mãi (không bắt buộc)">
+                  <input type="number" min="0" step="0.01" value={formData.salePrice} onChange={(event) => updateField("salePrice", event.target.value)} className="w-full h-14 rounded-2xl border border-zinc-700 bg-zinc-900 px-5 text-sm font-semibold text-zinc-100 outline-none transition-colors focus:border-emerald-500/50 focus:bg-zinc-800" placeholder="25.00" />
+                  {salePriceInvalid ? (
+                    <p className="mt-1.5 text-xs font-semibold text-red-400">Giá khuyến mãi phải nhỏ hơn giá cơ bản.</p>
+                  ) : null}
+                </Field>
+                <Field label="Bắt đầu khuyến mãi (không bắt buộc)">
+                  <div className="flex gap-2">
+                    <input type="datetime-local" value={formData.saleStartAt ?? ""} onChange={(event) => updateField("saleStartAt", event.target.value)} className="w-full h-14 rounded-2xl border border-zinc-700 bg-zinc-900 px-5 text-sm font-semibold text-zinc-100 outline-none transition-colors focus:border-emerald-500/50 focus:bg-zinc-800 [color-scheme:dark]" />
+                    {formData.saleStartAt ? (
+                      <button type="button" onClick={() => updateField("saleStartAt", "")} className="h-14 shrink-0 rounded-2xl border border-zinc-700 px-4 text-xs font-bold text-zinc-300 hover:bg-zinc-800">Xóa</button>
+                    ) : null}
+                  </div>
+                </Field>
+                <Field label="Kết thúc khuyến mãi (không bắt buộc)">
+                  <div className="flex gap-2">
+                    <input type="datetime-local" value={formData.saleEndAt ?? ""} onChange={(event) => updateField("saleEndAt", event.target.value)} className="w-full h-14 rounded-2xl border border-zinc-700 bg-zinc-900 px-5 text-sm font-semibold text-zinc-100 outline-none transition-colors focus:border-emerald-500/50 focus:bg-zinc-800 [color-scheme:dark]" />
+                    {formData.saleEndAt ? (
+                      <button type="button" onClick={() => updateField("saleEndAt", "")} className="h-14 shrink-0 rounded-2xl border border-zinc-700 px-4 text-xs font-bold text-zinc-300 hover:bg-zinc-800">Xóa</button>
+                    ) : null}
+                  </div>
+                  <p className="mt-1.5 text-xs text-zinc-500">Để trống cả hai = khuyến mãi không giới hạn thời gian.</p>
+                </Field>
               </div>
               <div className="grid gap-4 lg:grid-cols-3">
                 <MetricTile label="Giá cơ bản" value={formatPrice(basePrice)} />
@@ -493,7 +574,7 @@ export default function ProductEditor({
                   onChange={(checked) => {
                     updateField("inStock", checked);
                     if (!checked) updateField("inventory", "0");
-                    else if (parseInt(formData.inventory, 10) <= 0) updateField("inventory", "9999");
+                    else if (!(parseInt(formData.inventory, 10) > 0)) updateField("inventory", "");
                   }}
                 />
                 <ToggleRow title="Hiển thị trên cửa hàng" description="Tắt để ẩn sản phẩm khỏi giao diện người mua." checked={formData.isVisible} onChange={(checked) => updateField("isVisible", checked)} />
@@ -514,9 +595,11 @@ export default function ProductEditor({
                   <div className="rounded-full border border-zinc-700 bg-zinc-800/50 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-zinc-400">{variants.length} biến thể</div>
                 </div>
 
-                <div className="grid gap-4 rounded-[1.75rem] border border-zinc-700/50 bg-zinc-900/50 p-4 md:grid-cols-2 xl:grid-cols-6">
+                <div className="grid gap-4 rounded-[1.75rem] border border-zinc-700/50 bg-zinc-900/50 p-4 md:grid-cols-2 xl:grid-cols-4">
                   <MiniInput label="Trọng lượng" value={variantDraft.weight} onChange={(value) => setVariantDraft((prev) => ({ ...prev, weight: value }))} placeholder="500g" />
+                  <MiniInput label="Trọng lượng (tiếng Anh)" value={variantDraft.weightEn} onChange={(value) => setVariantDraft((prev) => ({ ...prev, weightEn: value }))} placeholder="Để trống = dùng bản tiếng Việt" />
                   <MiniInput label="Hương vị" value={variantDraft.flavor} onChange={(value) => setVariantDraft((prev) => ({ ...prev, flavor: value }))} placeholder="Original" />
+                  <MiniInput label="Hương vị (tiếng Anh)" value={variantDraft.flavorEn} onChange={(value) => setVariantDraft((prev) => ({ ...prev, flavorEn: value }))} placeholder="Để trống = dùng bản tiếng Việt" />
                   <MiniInput label="Điều chỉnh giá" value={variantDraft.priceAdjustment} onChange={(value) => setVariantDraft((prev) => ({ ...prev, priceAdjustment: value }))} placeholder="0" type="number" />
                   <MiniInput label="Tồn kho" value={variantDraft.stock} onChange={(value) => setVariantDraft((prev) => ({ ...prev, stock: value }))} placeholder="0" type="number" />
                   <MiniInput label="SKU" value={variantDraft.sku} onChange={(value) => setVariantDraft((prev) => ({ ...prev, sku: value }))} placeholder="SKU-001" />
@@ -539,9 +622,11 @@ export default function ProductEditor({
                       return (
                         <div key={variant.id} className="rounded-[1.5rem] border border-zinc-700/50 bg-[#111113] p-4">
                           {isEditing ? (
-                            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+                            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                               <MiniInput label="Trọng lượng" value={editingVariant.weight} onChange={(value) => setEditingVariant((prev) => ({ ...prev, weight: value }))} placeholder="500g" />
+                              <MiniInput label="Trọng lượng (tiếng Anh)" value={editingVariant.weightEn} onChange={(value) => setEditingVariant((prev) => ({ ...prev, weightEn: value }))} placeholder="Để trống = dùng bản tiếng Việt" />
                               <MiniInput label="Hương vị" value={editingVariant.flavor} onChange={(value) => setEditingVariant((prev) => ({ ...prev, flavor: value }))} placeholder="Original" />
+                              <MiniInput label="Hương vị (tiếng Anh)" value={editingVariant.flavorEn} onChange={(value) => setEditingVariant((prev) => ({ ...prev, flavorEn: value }))} placeholder="Để trống = dùng bản tiếng Việt" />
                               <MiniInput label="Điều chỉnh giá" value={editingVariant.priceAdjustment} onChange={(value) => setEditingVariant((prev) => ({ ...prev, priceAdjustment: value }))} placeholder="0" type="number" />
                               <MiniInput label="Tồn kho" value={editingVariant.stock} onChange={(value) => setEditingVariant((prev) => ({ ...prev, stock: value }))} placeholder="0" type="number" />
                               <MiniInput label="SKU" value={editingVariant.sku} onChange={(value) => setEditingVariant((prev) => ({ ...prev, sku: value }))} placeholder="SKU-001" />
@@ -553,15 +638,15 @@ export default function ProductEditor({
                           ) : (
                             <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                                <VariantStat label="Trọng lượng" value={variant.weight || "-"} />
-                                <VariantStat label="Hương vị" value={variant.flavor || "-"} />
+                                <VariantStat label="Trọng lượng" value={variant.weightEn ? `${variant.weight || "-"} / ${variant.weightEn}` : (variant.weight || "-")} />
+                                <VariantStat label="Hương vị" value={variant.flavorEn ? `${variant.flavor || "-"} / ${variant.flavorEn}` : (variant.flavor || "-")} />
                                 <VariantStat label="Điều chỉnh giá" value={formatPrice(variant.priceAdjustment)} />
                                 <VariantStat label="Tồn kho" value={`${variant.stock}`} />
                                 <VariantStat label="SKU" value={variant.sku || "-"} />
                               </div>
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className={`rounded-full px-3 py-2 text-xs font-black uppercase tracking-[0.16em] ${variant.isActive ? "bg-sky-500/20 text-sky-400" : "bg-zinc-700 text-zinc-400"}`}>{variant.isActive ? "Hoạt động" : "Ẩn"}</span>
-                                <Button type="button" size="sm" variant="outline" onClick={() => { setEditingVariantId(variant.id); setEditingVariant({ weight: variant.weight || "", flavor: variant.flavor || "", priceAdjustment: String(variant.priceAdjustment ?? 0), stock: String(variant.stock ?? 0), sku: variant.sku || "", isActive: variant.isActive }); }}>Sửa</Button>
+                                <Button type="button" size="sm" variant="outline" onClick={() => { setEditingVariantId(variant.id); setEditingVariant({ weight: variant.weight || "", weightEn: variant.weightEn || "", flavor: variant.flavor || "", flavorEn: variant.flavorEn || "", priceAdjustment: String(variant.priceAdjustment ?? 0), stock: String(variant.stock ?? 0), sku: variant.sku || "", isActive: variant.isActive }); }}>Sửa</Button>
                                 <Button type="button" size="sm" variant="outline" onClick={() => deleteVariant(String(variant.id))} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}Xóa</Button>
                               </div>
                             </div>
@@ -589,7 +674,7 @@ export default function ProductEditor({
               <div className="rounded-[1.5rem] border border-zinc-700/50 bg-zinc-900/50 p-4 text-sm leading-6 text-zinc-400">
                 <p className="font-black text-zinc-100">Xem trước</p>
                 <p className="mt-2">Danh mục: {currentCategory?.name || formData.category || "Chưa phân loại"}</p>
-                <p>Tồn kho: {formData.inStock ? (formData.inventory || "9999") : "0 (Hết hàng)"}</p>
+                <p>Tồn kho: {formData.inStock ? (String(formData.inventory ?? "").trim() === "" ? "Chưa nhập" : Number(formData.inventory) === 0 ? "0 (Hết hàng)" : formData.inventory) : "0 (Hết hàng)"}</p>
                 <p>Hiển thị: {formData.isVisible ? "Công khai" : "Đã ẩn"}</p>
                 <p>Nổi bật: {formData.featured ? "Có" : "Không"}</p>
                 <p>Đang KM: {formData.isOnSale ? "Có" : "Không"}</p>

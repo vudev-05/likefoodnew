@@ -5,9 +5,14 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+"use client";
+
+import { useLanguage } from "@/lib/i18n/context";
+
 export default function CheckoutAddressSkeleton() {
+  const { isVietnamese } = useLanguage();
   return (
-    <div className="space-y-2 animate-pulse" aria-busy="true" aria-label="Loading addresses">
+    <div className="space-y-2 animate-pulse" aria-busy="true" aria-label={isVietnamese ? "Đang tải địa chỉ" : "Loading addresses"}>
       {[1, 2].map((i) => (
         <div
           key={i}

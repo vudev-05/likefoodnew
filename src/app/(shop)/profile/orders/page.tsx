@@ -32,6 +32,7 @@ interface Order {
  id: number;
  slug?: string | null;
  name: string;
+ nameEn?: string | null;
  image?: string | null;
  };
  }[];
@@ -106,7 +107,7 @@ export default function OrdersPage() {
  case "SHIPPING":
  return "bg-blue-50 text-blue-600 border-blue-100";
  case "COMPLETED":
- return "bg-green-50 text-green-600 border-green-100";
+ return "bg-emerald-50 text-emerald-600 border-emerald-100";
  case "CANCELLED":
  return "bg-red-50 text-red-600 border-red-100";
  default:
@@ -124,6 +125,14 @@ export default function OrdersPage() {
  return isVietnamese ? "Hoàn thành" : "Completed";
  case "CANCELLED":
  return isVietnamese ? "Đã hủy" : "Cancelled";
+ case "CONFIRMED":
+ return isVietnamese ? "Đã xác nhận" : "Confirmed";
+ case "PROCESSING":
+ return isVietnamese ? "Đang chuẩn bị" : "Processing";
+ case "DELIVERED":
+ return isVietnamese ? "Đã giao hàng" : "Delivered";
+ case "REFUNDED":
+ return isVietnamese ? "Đã hoàn tiền" : "Refunded";
  default:
  return status;
  }
@@ -138,56 +147,53 @@ export default function OrdersPage() {
  }
 
  return (
- <div className="min-h-screen bg-white pb-20">
+ <div className="min-h-screen bg-slate-50 pb-12">
  {/* Hero Section */}
- <div className="relative overflow-hidden bg-white text-slate-800 border-b border-slate-100">
- <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
- <div className="absolute top-0 right-0 w-96 h-96 bg-slate-50 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3" />
-
- <div className="relative w-full px-4 sm:px-6 lg:px-[6%] mx-auto py-6 lg:py-8">
- <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+ <div className="rounded-2xl bg-white border border-slate-100 shadow-sm p-5 md:p-6">
+ <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
  <div>
  <div className="flex items-center gap-3 mb-3">
- <div className="w-12 h-12 bg-white border shadow-sm  rounded-2xl flex items-center justify-center">
- <Package className="w-6 h-6 text-slate-900" />
+ <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center">
+ <Package className="w-5 h-5 text-emerald-600" />
  </div>
- <Link href="/profile" className="flex items-center gap-1.5 text-slate-900/60 hover:text-slate-900 text-sm font-medium transition-colors">
+ <Link href="/profile" className="flex items-center gap-1.5 text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">
  <ArrowLeft className="w-4 h-4" />
  {isVietnamese ? "Quay lại" : "Back"}
  </Link>
  </div>
- <h1 className="text-3xl lg:text-4xl font-black uppercase tracking-tighter text-slate-900 mb-2">
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 mb-1">
  {isVietnamese ? "Đơn hàng của tôi" : "My orders"}
  </h1>
- <p className="text-slate-900/70 font-medium">
+ <p className="text-sm text-slate-500">
  {isVietnamese ? "Theo dõi và quản lý tất cả đơn hàng của bạn" : "Track and manage all your orders"}
  </p>
  </div>
  </div>
 
  {/* Stats Cards */}
- <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-8">
+ <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
  {[
- { label: isVietnamese ? "Tổng đơn" : "Total", value: stats.total, icon: <BarChart3 className="w-4 h-4" />, color: "bg-white border" },
- { label: isVietnamese ? "Đang chờ" : "Pending", value: stats.pending, icon: <Clock className="w-4 h-4" />, color: "bg-orange-500/20" },
- { label: isVietnamese ? "Đang giao" : "Shipping", value: stats.shipping, icon: <Truck className="w-4 h-4" />, color: "bg-blue-500/20" },
- { label: isVietnamese ? "Hoàn thành" : "Completed", value: stats.completed, icon: <CheckCircle2 className="w-4 h-4" />, color: "bg-green-500/20" },
+ { label: isVietnamese ? "Tổng đơn" : "Total", value: stats.total, icon: <BarChart3 className="w-4 h-4" />, color: "bg-slate-50" },
+ { label: isVietnamese ? "Đang chờ" : "Pending", value: stats.pending, icon: <Clock className="w-4 h-4" />, color: "bg-orange-50" },
+ { label: isVietnamese ? "Đang giao" : "Shipping", value: stats.shipping, icon: <Truck className="w-4 h-4" />, color: "bg-sky-50" },
+ { label: isVietnamese ? "Hoàn thành" : "Completed", value: stats.completed, icon: <CheckCircle2 className="w-4 h-4" />, color: "bg-emerald-50" },
  ].map((stat, i) => (
- <div key={i} className={`${stat.color}  rounded-2xl p-4 text-slate-900 border border-white/10`}>
+ <div key={i} className={`${stat.color} rounded-xl p-4 text-slate-900 border border-slate-100`}>
  <div className="flex items-center gap-2 mb-2">
  {stat.icon}
- <span className="text-xs font-bold text-slate-900/60 uppercase tracking-widest">{stat.label}</span>
+ <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{stat.label}</span>
  </div>
- <p className="text-2xl font-black">{stat.value}</p>
+ <p className="text-2xl font-extrabold">{stat.value}</p>
  </div>
  ))}
  </div>
  </div>
  </div>
 
- <div className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto mt-8">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 mt-6">
  {/* Filters */}
- <div className="mb-8 flex flex-wrap gap-3">
+ <div className="mb-5 flex flex-wrap gap-2">
  {[
  { value: "all", label: isVietnamese ? "Tất cả" : "All" },
  { value: "PENDING", label: isVietnamese ? "Đang chờ" : "Pending" },
@@ -198,9 +204,9 @@ export default function OrdersPage() {
  <button
  key={option.value}
  onClick={() => setFilter(option.value)}
- className={`px-6 py-3 rounded-full font-bold text-sm transition-all ${filter === option.value
- ? "bg-primary text-slate-900 shadow-lg shadow-primary/20"
- : "bg-white text-slate-600 hover:bg-white border border-slate-100"
+ className={`h-9 px-4 rounded-xl font-semibold text-sm transition-all ${filter === option.value
+ ? "bg-primary text-white shadow-sm"
+ : "bg-white text-slate-600 hover:bg-slate-50 border border-slate-200"
  }`}
  >
  {option.label}
@@ -210,36 +216,36 @@ export default function OrdersPage() {
 
  {/* Loading */}
  {isLoading && (
- <div className="flex flex-col items-center justify-center py-20">
- <Loader2 className="w-10 h-10 text-primary animate-spin mb-4" />
+ <div className="flex flex-col items-center justify-center py-10">
+ <Loader2 className="w-8 h-8 text-primary animate-spin mb-3" />
  <p className="text-slate-500 font-medium">{isVietnamese ? "Đang tải đơn hàng..." : "Loading orders..."}</p>
  </div>
  )}
 
  {/* Orders List */}
  {!isLoading && orders.length === 0 ? (
- <Card className="rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-100 bg-white overflow-hidden">
- <CardContent className="p-20 text-center">
- <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-6">
- <ShoppingBag className="w-10 h-10 text-slate-300" />
+ <Card className="rounded-2xl border border-slate-100 shadow-sm bg-white overflow-hidden">
+ <CardContent className="py-10 px-6 text-center">
+ <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+ <ShoppingBag className="w-6 h-6 text-slate-300" />
  </div>
- <h3 className="text-xl font-black uppercase tracking-tighter mb-2">
+ <h3 className="text-base font-bold text-slate-900 mb-1">
  {isVietnamese ? "Chưa có đơn hàng nào" : "No orders yet"}
  </h3>
- <p className="text-slate-400 font-medium mb-8 max-w-md mx-auto">
+ <p className="text-sm text-slate-500 mb-5 max-w-md mx-auto">
  {isVietnamese
  ? "Khám phá hàng ngàn đặc sản Việt Nam và đặt đơn hàng đầu tiên của bạn ngay hôm nay!"
  : "Explore thousands of Vietnamese specialty products and place your first order today!"}
  </p>
  <Link href="/products">
- <button className="px-8 py-4 bg-primary text-slate-900 rounded-full font-black uppercase tracking-widest hover:bg-primary/90 transition-all shadow-lg shadow-primary/20">
+ <button className="px-5 py-2.5 bg-primary text-white rounded-xl font-semibold hover:bg-primary/90 transition-all shadow-sm shadow-primary/20 text-sm">
  {isVietnamese ? "Mua sắm ngay" : "Shop now"}
  </button>
  </Link>
  </CardContent>
  </Card>
  ) : !isLoading && (
- <div className="space-y-6">
+ <div className="space-y-3">
  {orders.map((order, index) => (
  <motion.div
  key={order.id}
@@ -247,20 +253,20 @@ export default function OrdersPage() {
  animate={{ opacity: 1, y: 0 }}
  transition={{ delay: index * 0.05 }}
  >
- <Card className="rounded-3xl border border-slate-100 shadow-lg shadow-slate-100/50 hover:shadow-2xl transition-all overflow-hidden bg-white">
- <CardContent className="p-6">
- <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+ <Card className="rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all overflow-hidden bg-white">
+ <CardContent className="p-4 md:p-5">
+ <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
  <div className="flex-1">
  <div className="flex items-center justify-between mb-4">
  <div>
- <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
  {isVietnamese ? "Mã đơn hàng" : "Order ID"}
  </p>
- <p className="text-lg font-black text-slate-900">
+ <p className="text-base font-extrabold text-slate-900">
  #{String(order.id).toUpperCase()}
  </p>
  </div>
- <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-black uppercase tracking-widest ${getStatusColor(order.status)}`}>
+ <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${getStatusColor(order.status)}`}>
  {getStatusIcon(order.status)}
  {getStatusText(order.status)}
  </div>
@@ -286,12 +292,12 @@ export default function OrdersPage() {
  {order.items.slice(0, 4).map((item) => (
  <div
  key={item.id}
- className="w-14 h-14 rounded-2xl bg-white flex items-center justify-center overflow-hidden border border-slate-100 relative"
+ className="w-14 h-14 rounded-xl bg-white flex items-center justify-center overflow-hidden border border-slate-100 relative"
  >
  {item.product.image ? (
  <Image
  src={item.product.image}
- alt={item.product.name}
+ alt={(!isVietnamese && item.product.nameEn) || item.product.name}
  fill
  className="object-cover"
  sizes="56px"
@@ -304,7 +310,7 @@ export default function OrdersPage() {
  </div>
  ))}
  {order.items.length > 4 && (
- <div className="w-14 h-14 rounded-2xl bg-white flex items-center justify-center text-xs font-bold text-slate-400 border border-slate-100 shadow-inner">
+ <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center text-xs font-bold text-slate-400 border border-slate-100 shadow-inner">
  +{order.items.length - 4}
  </div>
  )}
@@ -313,15 +319,15 @@ export default function OrdersPage() {
 
  <div className="flex flex-col items-end gap-4">
  <div className="text-right">
- <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">
+ <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
  {isVietnamese ? "Tổng tiền" : "Total"}
  </p>
- <p className="text-2xl font-black text-primary">
+ <p className="text-xl font-extrabold text-rose-600">
  {formatPrice(order.total)}
  </p>
  </div>
  <Link href={`/orders/${order.id}`}>
- <button className="px-6 py-3 bg-slate-900 text-white rounded-full font-black uppercase tracking-widest text-xs hover:bg-slate-800 transition-all flex items-center gap-2 shadow-lg shadow-slate-900/20">
+ <button className="h-10 px-4 bg-white border border-slate-200 text-slate-700 rounded-xl font-semibold text-sm hover:border-emerald-200 hover:text-emerald-700 transition-all flex items-center gap-2">
  <Eye className="w-4 h-4" />
  {isVietnamese ? "Xem chi tiết" : "View details"}
  </button>
@@ -335,7 +341,7 @@ export default function OrdersPage() {
 
  {/* Summary at bottom */}
  {stats.completed > 0 && (
- <div className="mt-8 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-100 p-6 flex items-center justify-between">
+ <div className="mt-8 rounded-2xl bg-gradient-to-r from-emerald-50 to-emerald-50 border border-emerald-100 p-6 flex items-center justify-between">
  <div className="flex items-center gap-3">
  <TrendingUp className="w-5 h-5 text-emerald-600" />
  <span className="text-sm font-bold text-emerald-800">

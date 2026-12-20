@@ -5,17 +5,33 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr, type Lang } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+
+/**
+ * Chuẩn hoá trường tiếng Anh tùy chọn.
+ * undefined → không đổi; null/"" → null (fallback tiếng Việt); chuỗi quá dài → lỗi.
+ */
+function parseOptionalEn(raw: unknown, field: string, max: number, lang: Lang = "vi"): { value?: string | null; error?: string } {
+    if (raw === undefined) return {};
+    if (raw === null) return { value: null };
+    if (typeof raw !== "string") return { error: tr(lang, `${field} phải là chuỗi ký tự`, `${field} must be a string`) };
+    const trimmed = raw.trim();
+    if (trimmed.length > max) return { error: tr(lang, `${field} tối đa ${max} ký tự`, `${field} must be at most ${max} characters`) };
+    return { value: trimmed || null };
+}
 
 // GET /api/products/[slug]/specifications - Lấy thông số kỹ thuật
 export async function GET(
     request: NextRequest,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     try {
         const { slug } = await params;
 
@@ -27,7 +43,7 @@ export async function GET(
 
         if (!product) {
             return NextResponse.json(
-                { error: "Product not found" },
+                { error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") },
                 { status: 404 }
             );
         }
@@ -44,7 +60,7 @@ export async function GET(
             context: "specifications-api-get"
         });
         return NextResponse.json(
-            { error: "Failed to fetch specifications" },
+            { error: tr(lang, "Không thể tải thông số kỹ thuật", "Failed to fetch specifications") },
             { status: 500 }
         );
     }
@@ -55,9 +71,10 @@ export async function POST(
     request: NextRequest,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session?.user || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
     try {
         const { slug } = await params;
@@ -66,9 +83,16 @@ export async function POST(
 
         if (!key || !value) {
             return NextResponse.json(
-                { error: "Key and value are required" },
+                { error: tr(lang, "Tên và giá trị là bắt buộc", "Key and value are required") },
                 { status: 400 }
             );
+        }
+
+        // keyEn: VarChar(191), valueEn: Text
+        const keyEnParsed = parseOptionalEn(body.keyEn, "keyEn", 191, lang);
+        const valueEnParsed = parseOptionalEn(body.valueEn, "valueEn", 65535, lang);
+        if (keyEnParsed.error || valueEnParsed.error) {
+            return NextResponse.json({ error: keyEnParsed.error || valueEnParsed.error }, { status: 400 });
         }
 
         // Tìm product by slug
@@ -79,7 +103,7 @@ export async function POST(
 
         if (!product) {
             return NextResponse.json(
-                { error: "Product not found" },
+                { error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") },
                 { status: 404 }
             );
         }
@@ -89,7 +113,9 @@ export async function POST(
             data: {
                 productId: product.id,
                 key,
+                keyEn: keyEnParsed.value ?? null,
                 value,
+                valueEn: valueEnParsed.value ?? null,
                 order: order ?? 0
             }
         });
@@ -105,7 +131,7 @@ export async function POST(
             context: "specifications-api-post"
         });
         return NextResponse.json(
-            { error: "Failed to create specification" },
+            { error: tr(lang, "Không thể tạo thông số", "Failed to create specification") },
             { status: 500 }
         );
     }
@@ -116,9 +142,10 @@ export async function PUT(
     request: NextRequest,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session?.user || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
     try {
         const { slug } = await params;
@@ -127,9 +154,15 @@ export async function PUT(
 
         if (!id) {
             return NextResponse.json(
-                { error: "Specification ID is required" },
+                { error: tr(lang, "Thiếu ID thông số", "Specification ID is required") },
                 { status: 400 }
             );
+        }
+
+        const keyEnParsed = parseOptionalEn(body.keyEn, "keyEn", 191, lang);
+        const valueEnParsed = parseOptionalEn(body.valueEn, "valueEn", 65535, lang);
+        if (keyEnParsed.error || valueEnParsed.error) {
+            return NextResponse.json({ error: keyEnParsed.error || valueEnParsed.error }, { status: 400 });
         }
 
         // Ownership check: verify spec belongs to this product
@@ -138,7 +171,7 @@ export async function PUT(
         });
         if (!existing) {
             return NextResponse.json(
-                { error: "Specification not found" },
+                { error: tr(lang, "Không tìm thấy thông số", "Specification not found") },
                 { status: 404 }
             );
         }
@@ -148,6 +181,8 @@ export async function PUT(
             data: {
                 ...(key && { key }),
                 ...(value && { value }),
+                ...(keyEnParsed.value !== undefined && { keyEn: keyEnParsed.value }),
+                ...(valueEnParsed.value !== undefined && { valueEn: valueEnParsed.value }),
                 ...(order !== undefined && { order })
             }
         });
@@ -158,7 +193,7 @@ export async function PUT(
             context: "specifications-api-put"
         });
         return NextResponse.json(
-            { error: "Failed to update specification" },
+            { error: tr(lang, "Không thể cập nhật thông số", "Failed to update specification") },
             { status: 500 }
         );
     }
@@ -169,9 +204,10 @@ export async function DELETE(
     request: NextRequest,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session?.user || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
     try {
         const { slug } = await params;
@@ -180,7 +216,7 @@ export async function DELETE(
 
         if (!id) {
             return NextResponse.json(
-                { error: "Specification ID is required" },
+                { error: tr(lang, "Thiếu ID thông số", "Specification ID is required") },
                 { status: 400 }
             );
         }
@@ -191,7 +227,7 @@ export async function DELETE(
         });
         if (!existing) {
             return NextResponse.json(
-                { error: "Specification not found" },
+                { error: tr(lang, "Không tìm thấy thông số", "Specification not found") },
                 { status: 404 }
             );
         }
@@ -206,7 +242,7 @@ export async function DELETE(
             context: "specifications-api-delete"
         });
         return NextResponse.json(
-            { error: "Failed to delete specification" },
+            { error: tr(lang, "Không thể xóa thông số", "Failed to delete specification") },
             { status: 500 }
         );
     }

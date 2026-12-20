@@ -299,7 +299,7 @@ export default function AIAssistantWidget() {
           setIsOpen(true);
           setIsMinimized(false);
         }}
-        className="pointer-events-auto overflow-hidden rounded-[1.9rem] border border-zinc-700/50 bg-[linear-gradient(135deg,#111827_0%,#0f766e_45%,#1d4ed8_100%)] px-5 py-4 text-left text-white shadow-[0_18px_60px_rgba(0,0,0,0.5)]"
+        className="pointer-events-auto overflow-hidden rounded-xl border border-zinc-700/50 bg-[linear-gradient(135deg,#111827_0%,#0f766e_45%,#1d4ed8_100%)] px-5 py-4 text-left text-white shadow-[0_18px_60px_rgba(0,0,0,0.5)]"
       >
         <div className="flex items-center gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-[1.2rem] bg-white/12 ring-1 ring-white/15 backdrop-blur">

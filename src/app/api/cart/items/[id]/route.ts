@@ -6,6 +6,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -17,13 +18,14 @@ export async function PATCH(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     let id: number | undefined;
     let session: Session | null = null;
     try {
         const { id: paramId } = await params;
         id = parseInt(paramId, 10);
         if (isNaN(id)) {
-            return NextResponse.json({ error: "ID không hợp lệ" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "ID không hợp lệ", "Invalid ID") }, { status: 400 });
         }
         session = await getServerSession(authOptions);
         const guestToken = request.cookies.get('guest_cart_token')?.value;
@@ -55,7 +57,7 @@ export async function PATCH(
 
         if (!cartItem) {
             return NextResponse.json(
-                { error: "Sản phẩm không tồn tại trong giỏ hàng" },
+                { error: tr(lang, "Sản phẩm không tồn tại trong giỏ hàng", "This item is not in your cart") },
                 { status: 404 }
             );
         }
@@ -64,20 +66,20 @@ export async function PATCH(
         if (session?.user?.id) {
             if (cartItem.cart.userId !== session.user.id) {
                 return NextResponse.json(
-                    { error: "Không có quyền truy cập" },
+                    { error: tr(lang, "Không có quyền truy cập", "Access denied") },
                     { status: 403 }
                 );
             }
         } else if (guestToken) {
             if (cartItem.cart.guestToken !== guestToken) {
                 return NextResponse.json(
-                    { error: "Không có quyền truy cập" },
+                    { error: tr(lang, "Không có quyền truy cập", "Access denied") },
                     { status: 403 }
                 );
             }
         } else {
             return NextResponse.json(
-                { error: "Không có quyền truy cập" },
+                { error: tr(lang, "Không có quyền truy cập", "Access denied") },
                 { status: 403 }
             );
         }
@@ -89,7 +91,7 @@ export async function PATCH(
 
         if (quantity > availableStock) {
             return NextResponse.json(
-                { error: `Chỉ còn ${availableStock} sản phẩm trong kho` },
+                { error: tr(lang, `Chỉ còn ${availableStock} sản phẩm trong kho`, `Only ${availableStock} left in stock`) },
                 { status: 400 }
             );
         }
@@ -102,14 +104,14 @@ export async function PATCH(
 
         return NextResponse.json({
             success: true,
-            message: "Đã cập nhật số lượng",
+            message: tr(lang, "Đã cập nhật số lượng", "Quantity updated"),
             item: updated
         });
 
     } catch (error) {
         logger.error("Update cart item error", error as Error, { context: "cart-item-patch", itemId: id ? String(id) : undefined, userId: session?.user?.id ? String(session.user.id) : undefined });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi cập nhật số lượng" },
+            { error: tr(lang, "Có lỗi xảy ra khi cập nhật số lượng", "Something went wrong while updating the quantity") },
             { status: 500 }
         );
     }
@@ -120,13 +122,14 @@ export async function DELETE(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     let id: number | undefined;
     let session: Session | null = null;
     try {
         const { id: paramId } = await params;
         id = parseInt(paramId, 10);
         if (isNaN(id)) {
-            return NextResponse.json({ error: "ID không hợp lệ" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "ID không hợp lệ", "Invalid ID") }, { status: 400 });
         }
         session = await getServerSession(authOptions);
         const guestToken = request.cookies.get('guest_cart_token')?.value;
@@ -139,7 +142,7 @@ export async function DELETE(
 
         if (!cartItem) {
             return NextResponse.json(
-                { error: "Sản phẩm không tồn tại trong giỏ hàng" },
+                { error: tr(lang, "Sản phẩm không tồn tại trong giỏ hàng", "This item is not in your cart") },
                 { status: 404 }
             );
         }
@@ -148,20 +151,20 @@ export async function DELETE(
         if (session?.user?.id) {
             if (cartItem.cart.userId !== session.user.id) {
                 return NextResponse.json(
-                    { error: "Không có quyền truy cập" },
+                    { error: tr(lang, "Không có quyền truy cập", "Access denied") },
                     { status: 403 }
                 );
             }
         } else if (guestToken) {
             if (cartItem.cart.guestToken !== guestToken) {
                 return NextResponse.json(
-                    { error: "Không có quyền truy cập" },
+                    { error: tr(lang, "Không có quyền truy cập", "Access denied") },
                     { status: 403 }
                 );
             }
         } else {
             return NextResponse.json(
-                { error: "Không có quyền truy cập" },
+                { error: tr(lang, "Không có quyền truy cập", "Access denied") },
                 { status: 403 }
             );
         }
@@ -173,13 +176,13 @@ export async function DELETE(
 
         return NextResponse.json({
             success: true,
-            message: "Đã xóa sản phẩm khỏi giỏ hàng"
+            message: tr(lang, "Đã xóa sản phẩm khỏi giỏ hàng", "Item removed from cart")
         });
 
     } catch (error) {
         logger.error("Delete cart item error", error as Error, { context: "cart-item-delete", itemId: id ? String(id) : undefined, userId: session?.user?.id ? String(session.user.id) : undefined });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi xóa sản phẩm" },
+            { error: tr(lang, "Có lỗi xảy ra khi xóa sản phẩm", "Something went wrong while removing the item") },
             { status: 500 }
         );
     }

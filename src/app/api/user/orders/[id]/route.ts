@@ -12,6 +12,7 @@ import { logger } from "@/lib/logger";
 import { normalizeOrderStatus } from "@/lib/commerce";
 import prisma from "@/lib/prisma";
 import { decryptForDisplay } from "@/lib/encryption";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 function buildVariantLabel(variant: { weight?: string | null; flavor?: string | null; sku?: string | null } | null | undefined) {
     if (!variant) return null;
@@ -30,10 +31,11 @@ export async function GET(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -51,6 +53,7 @@ export async function GET(
                                 id: true,
                                 slug: true,
                                 name: true,
+                                nameEn: true,
                                 image: true,
                             },
                         },
@@ -58,7 +61,9 @@ export async function GET(
                             select: {
                                 id: true,
                                 weight: true,
+                                weightEn: true,
                                 flavor: true,
+                                flavorEn: true,
                                 sku: true,
                             },
                         },
@@ -73,7 +78,7 @@ export async function GET(
         });
 
         if (!order) {
-            return NextResponse.json({ error: "Order not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy đơn hàng", "Order not found") }, { status: 404 });
         }
 
         const orderItems = order.orderItems.map((item) => ({
@@ -99,6 +104,6 @@ export async function GET(
         });
     } catch (error) {
         logger.error("Order fetch error", error as Error, { context: "user-orders-id-api" });
-        return NextResponse.json({ error: "Failed to fetch order" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải đơn hàng", "Failed to fetch order") }, { status: 500 });
     }
 }

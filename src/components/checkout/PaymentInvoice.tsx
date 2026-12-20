@@ -62,18 +62,18 @@ export default function PaymentInvoice({ orderId, amount, method, language }: Pa
     const paymentContent = `LIKEFOOD ${orderId}`;
 
     return (
-        <div className="mt-8 space-y-6">
-            <div className={`p-6 rounded-3xl border-2 transition-all ${
+        <div className="mt-6 space-y-4">
+            <div className={`p-4 md:p-5 rounded-2xl border transition-all ${
                 method === "MOMO" ? "border-[#A50064] bg-[#A50064]/5" : "border-blue-500 bg-blue-50/50"
             }`}>
-                <div className="flex items-center gap-3 mb-6">
-                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                <div className="flex items-center gap-3 mb-4">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
                         method === "MOMO" ? "bg-[#A50064] text-white" : "bg-blue-600 text-white"
                     }`}>
-                        {method === "MOMO" ? <QrCode className="w-6 h-6" /> : <CreditCard className="w-6 h-6" />}
+                        {method === "MOMO" ? <QrCode className="w-5 h-5" /> : <CreditCard className="w-5 h-5" />}
                     </div>
                     <div>
-                        <h3 className="text-lg font-bold text-slate-900">
+                        <h3 className="text-base font-bold text-slate-900">
                             {vi ? "Hướng dẫn thanh toán" : "Payment Instructions"}
                         </h3>
                         <p className="text-xs text-slate-500">
@@ -82,19 +82,19 @@ export default function PaymentInvoice({ orderId, amount, method, language }: Pa
                     </div>
                 </div>
 
-                <div className="grid md:grid-cols-2 gap-8 items-center">
+                <div className="grid md:grid-cols-2 gap-5 items-center">
                     {/* QR Code Column */}
                     <div className="flex flex-col items-center">
-                        <div className="relative w-48 h-48 bg-white p-3 rounded-2xl shadow-xl ring-1 ring-slate-100 flex items-center justify-center">
+                        <div className="relative w-48 h-48 bg-white p-3 rounded-2xl shadow-sm ring-1 ring-slate-100 flex items-center justify-center">
                             {isLoading ? (
-                                <div className="w-8 h-8 border-3 border-slate-200 border-t-primary rounded-full animate-spin" />
+                                <div className="w-8 h-8 border-2 border-slate-200 border-t-primary rounded-full animate-spin" />
                             ) : qrCode ? (
-                                <Image src={qrCode} alt="Payment QR" width={180} height={180} className="rounded-lg" />
+                                <Image src={qrCode} alt={vi ? "Mã QR thanh toán" : "Payment QR"} width={180} height={180} className="rounded-xl" />
                             ) : (
                                 <div className="text-xs text-slate-400">{vi ? "Lỗi tải mã QR" : "QR Error"}</div>
                             )}
                         </div>
-                        <p className="mt-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <p className="mt-4 text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                             <Download className="w-3 h-3" />
                             {vi ? "Quét mã để thanh toán" : "Scan to pay"}
                         </p>
@@ -104,16 +104,16 @@ export default function PaymentInvoice({ orderId, amount, method, language }: Pa
                     <div className="space-y-4">
                         {/* Amount */}
                         <div className="bg-white p-3 rounded-xl border border-slate-100">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                            <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
                                 {vi ? "Số tiền" : "Amount"}
                             </p>
                             <div className="flex items-center justify-between">
-                                <span className="text-xl font-black text-slate-900">
+                                <span className="text-lg font-extrabold text-rose-600">
                                     {method === "MOMO" || method === "VNPAY"
                                         ? `${(amount * 25450).toLocaleString()} VND` 
                                         : formatPrice(amount)}
                                 </span>
-                                <button onClick={() => handleCopy((amount * 25450).toString(), "amount")} className="p-1.5 hover:bg-slate-50 rounded-lg text-primary transition-colors">
+                                <button onClick={() => handleCopy((amount * 25450).toString(), "amount")} className="p-1.5 hover:bg-slate-50 rounded-xl text-primary transition-colors">
                                     {copied === "amount" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                                 </button>
                             </div>
@@ -121,12 +121,12 @@ export default function PaymentInvoice({ orderId, amount, method, language }: Pa
 
                         {/* Content / Reference */}
                         <div className="bg-white p-3 rounded-xl border border-slate-100">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                            <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
                                 {vi ? "Nội dung chuyển khoản" : "Reference Content"}
                             </p>
                             <div className="flex items-center justify-between">
-                                <span className="text-sm font-black text-primary font-mono">{paymentContent}</span>
-                                <button onClick={() => handleCopy(paymentContent, "content")} className="p-1.5 hover:bg-slate-50 rounded-lg text-primary transition-colors">
+                                <span className="text-sm font-extrabold text-primary font-mono">{paymentContent}</span>
+                                <button onClick={() => handleCopy(paymentContent, "content")} className="p-1.5 hover:bg-slate-50 rounded-xl text-primary transition-colors">
                                     {copied === "content" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                                 </button>
                             </div>
@@ -134,18 +134,18 @@ export default function PaymentInvoice({ orderId, amount, method, language }: Pa
 
                         {method === "VNPAY" && (
                             <div className="bg-white p-3 rounded-xl border border-slate-100">
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                                <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
                                     {vi ? "Ngân hàng" : "Bank Info"}
                                 </p>
                                 <div className="flex items-center justify-between">
-                                    <p className="text-xs font-black text-slate-900">{bankInfo.name}</p>
-                                    <span className="text-[9px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100 uppercase tracking-tighter">
+                                    <p className="text-xs font-extrabold text-slate-900">{bankInfo.name}</p>
+                                    <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 uppercase">
                                         {vi ? "Hỗ trợ tất cả ngân hàng" : "All banks supported"}
                                     </span>
                                 </div>
                                 <div className="flex items-center justify-between mt-1">
-                                    <span className="text-sm font-black text-slate-900 font-mono italic">{bankInfo.account}</span>
-                                    <button onClick={() => handleCopy(bankInfo.account, "account")} className="p-1.5 hover:bg-slate-50 rounded-lg text-primary transition-colors">
+                                    <span className="text-sm font-extrabold text-slate-900 font-mono italic">{bankInfo.account}</span>
+                                    <button onClick={() => handleCopy(bankInfo.account, "account")} className="p-1.5 hover:bg-slate-50 rounded-xl text-primary transition-colors">
                                         {copied === "account" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                                     </button>
                                 </div>
@@ -154,7 +154,7 @@ export default function PaymentInvoice({ orderId, amount, method, language }: Pa
                     </div>
                 </div>
 
-                <div className="mt-8 p-4 rounded-xl bg-white/50 border border-slate-100 italic">
+                <div className="mt-4 p-3 rounded-xl bg-white/60 border border-slate-100">
                     <p className="text-[10px] text-slate-500 leading-relaxed">
                         {vi 
                             ? "⚠️ Chú ý: Vui lòng nhập ĐÚNG nội dung chuyển khoản để hệ thống tự động xác nhận đơn hàng sau 1-3 phút. Nếu quá thời gian chưa thấy cập nhật, vui lòng liên hệ CSKH." 
@@ -166,10 +166,10 @@ export default function PaymentInvoice({ orderId, amount, method, language }: Pa
             <button 
                 onClick={handleConfirm}
                 disabled={isConfirmed}
-                className={`w-full py-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-xl ${
+                className={`w-full h-11 rounded-xl font-semibold text-base flex items-center justify-center gap-2 transition-all shadow-sm ${
                     isConfirmed 
                         ? "bg-emerald-500 text-white cursor-default shadow-emerald-500/20" 
-                        : "bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20"
+                        : "bg-primary text-white hover:bg-primary/90"
                 }`}
             >
                  {isConfirmed 

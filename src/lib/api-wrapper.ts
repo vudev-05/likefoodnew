@@ -10,6 +10,7 @@
  * - withErrorHandler: Centralized error handling
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -101,7 +102,7 @@ export function withAuth(handler: ApiHandler): ApiHandler {
  */
 export function withAdmin(handler: ApiHandler): ApiHandler {
   return withAuth(async (req, ctx, params) => {
-    if (ctx.session.user.role !== "ADMIN") {
+    if (!isAdminRole(ctx.session.user.role)) {
       return NextResponse.json(
         { error: "Không có quyền truy cập" },
         { status: 403 }

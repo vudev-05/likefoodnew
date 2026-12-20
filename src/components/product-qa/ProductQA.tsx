@@ -114,10 +114,10 @@ export function ProductQA({ productSlug, productName }: ProductQAProps) {
     const displayedQuestions = showAll ? questions : questions.slice(0, 5);
 
     return (
-        <section className="mt-16">
-            <div className="flex items-center gap-3 mb-8">
+        <section id="qa" aria-labelledby="qa-title" className="scroll-mt-16 pt-14 lg:pt-16">
+            <div className="flex flex-wrap items-center gap-3 mb-6">
                 <MessageCircle className="w-6 h-6 text-primary" />
-                <h2 className="text-2xl font-black uppercase tracking-tighter">
+                <h2 id="qa-title" className="font-outfit text-2xl font-bold text-slate-900">
                     {t("productQA.title")} {productName}
                 </h2>
                 <span className="text-sm font-medium text-slate-500">
@@ -126,7 +126,7 @@ export function ProductQA({ productSlug, productName }: ProductQAProps) {
             </div>
 
             {/* Ask Question Form */}
-            <Card className="rounded-3xl border border-slate-100 shadow-lg shadow-slate-100/50 bg-white overflow-hidden mb-8">
+            <Card className="rounded-2xl border border-slate-100 shadow-sm bg-white overflow-hidden mb-6">
                 <CardContent className="p-6">
                     <h3 className="font-bold text-slate-900 mb-4">{t("productQA.askQuestion")}</h3>
                     
@@ -135,7 +135,7 @@ export function ProductQA({ productSlug, productName }: ProductQAProps) {
                             <p className="text-slate-500 mb-4">{t("productQA.loginRequired")}</p>
                             <a 
                                 href={`/login?callbackUrl=/products/${productSlug}`}
-                                className="inline-block px-6 py-3 bg-primary text-white rounded-full font-bold text-sm hover:bg-primary/90 transition-colors"
+                                className="inline-block px-6 py-3 bg-primary text-white rounded-xl font-bold text-sm hover:bg-primary/90 transition-colors"
                             >
                                 {t("productQA.loginBtn")}
                             </a>
@@ -161,7 +161,7 @@ export function ProductQA({ productSlug, productName }: ProductQAProps) {
                                 <Button
                                     type="submit"
                                     disabled={isSubmitting || newQuestion.trim().length < 5}
-                                    className="rounded-full bg-primary hover:bg-primary/90 font-bold px-6"
+                                    className="rounded-xl bg-primary hover:bg-primary/90 font-bold px-6"
                                 >
                                     {isSubmitting ? (
                                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -184,7 +184,7 @@ export function ProductQA({ productSlug, productName }: ProductQAProps) {
                     <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto" />
                 </div>
             ) : questions.length === 0 ? (
-                <Card className="rounded-3xl border border-slate-100 bg-slate-50">
+                <Card className="rounded-2xl border border-slate-100 bg-slate-50">
                     <CardContent className="p-8 text-center">
                         <HelpCircle className="w-12 h-12 text-slate-300 mx-auto mb-4" />
                         <p className="text-slate-500">{t("productQA.noQuestions")}</p>

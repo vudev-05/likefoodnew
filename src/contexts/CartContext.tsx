@@ -7,29 +7,23 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { tracking } from "@/lib/tracking";
 import { analytics } from "@/lib/analytics/sdk";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/lib/i18n/context";
 
-// Helper: đọc language từ localStorage (tương thích với i18n context)
-function getLanguage(): string {
-    if (typeof window === "undefined") return "vi";
-    try {
-        return localStorage.getItem("language") || "vi";
-    } catch {
-        return "vi";
-    }
-}
 
-interface CartItem {
+export interface CartItem {
     id: string | number; // Can be productId (number) or "productId_variantId" (string)
     productId: number;
     variantId?: number;
     slug?: string;
     name: string;
+    /** English product name; shown instead of `name` when the site language is English */
+    nameEn?: string | null;
     price: number;
     originalPrice?: number;
     salePrice?: number;
@@ -39,6 +33,9 @@ interface CartItem {
     inventory?: number; // For stock checking
     category?: string;
 }
+
+/** Server-confirmed fields for one cart line (see /api/cart/reprice). */
+export type CartItemPriceUpdate = Partial<Pick<CartItem, "price" | "originalPrice" | "salePrice" | "isOnSale" | "inventory">>;
 
 export type AddableProduct = Omit<CartItem, "id" | "quantity"> & {
     id?: string | number;
@@ -58,6 +55,8 @@ interface CartActionsContextType {
     removeItem: (id: string) => void;
     updateQuantity: (id: string, quantity: number) => void;
     clearCart: () => void;
+    /** Silently overwrite price/stock fields of existing lines, keyed by cart item id. */
+    applyItemUpdates: (updates: Record<string, CartItemPriceUpdate>) => void;
     clearLastAddedId: () => void;
     setCartOpen: (isOpen: boolean) => void;
 }
@@ -68,6 +67,14 @@ const CartActionsContext = createContext<CartActionsContextType | undefined>(und
 export function CartProvider({ children }: { children: React.ReactNode }) {
     const { data: session } = useSession();
     const router = useRouter();
+    // CartProvider is rendered inside LanguageProvider (see src/app/layout.tsx),
+    // so read the active language from context. A ref keeps memoized callbacks current.
+    const { language } = useLanguage();
+    const languageRef = useRef<string>(language);
+    useEffect(() => {
+        languageRef.current = language;
+    }, [language]);
+    const getLanguage = React.useCallback(() => languageRef.current, []);
     const [items, setItems] = useState<CartItem[]>(() => {
         if (typeof window === "undefined") return [];
         const savedCart = window.localStorage.getItem("likefood-cart");
@@ -127,14 +134,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                     toast.error(
                         lang === "vi"
                             ? `${product.name} đã hết hàng`
-                            : `${product.name} is out of stock`,
+                            : `${product.nameEn || product.name} is out of stock`,
                         { id: `cart-stock-${cartItemId}` }
                     );
                 } else {
                     toast.error(
                         lang === "vi"
                             ? `Chỉ còn ${product.inventory} "${product.name}" trong kho (bạn đã có ${currentQty} trong giỏ)`
-                            : `Only ${product.inventory} "${product.name}" in stock (${currentQty} already in cart)`,
+                            : `Only ${product.inventory} "${product.nameEn || product.name}" in stock (${currentQty} already in cart)`,
                         { id: `cart-stock-${cartItemId}` }
                     );
                 }
@@ -154,7 +161,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                 toast.success(
                     lang === "vi"
                         ? `Đã cập nhật ${product.name} (${newQuantity} sản phẩm)`
-                        : `Updated ${product.name} (${newQuantity} items)`,
+                        : `Updated ${product.nameEn || product.name} (${newQuantity} items)`,
                     {
                         description: lang === "vi" ? "Sản phẩm đã có trong giỏ hàng" : "Product already in cart",
                         id: `cart-${cartItemId}`,
@@ -193,7 +200,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
             const lang = getLanguage();
             toast.success(
-                lang === "vi" ? `Đã thêm ${product.name} vào giỏ hàng` : `Added ${product.name} to cart`,
+                lang === "vi" ? `Đã thêm ${product.name} vào giỏ hàng` : `Added ${product.nameEn || product.name} to cart`,
                 {
                     description: lang === "vi" ? "Sản phẩm đã được thêm thành công" : "Product added successfully",
                     id: `cart-${cartItemId}`,
@@ -204,7 +211,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                             toast.info(
                                 lang === "vi"
                                     ? `Đã hoàn tác: ${product.name} đã được gỡ khỏi giỏ hàng`
-                                    : `Undone: ${product.name} removed from cart`
+                                    : `Undone: ${product.nameEn || product.name} removed from cart`
                             );
                         },
                     },
@@ -214,7 +221,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             return newItems;
         });
         return true;
-    }, [session, router, items]);
+    }, [session, router, items, getLanguage]);
 
     const removeItem = React.useCallback((id: string) => {
         setItems((current) => {
@@ -241,7 +248,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             }
             return current.filter((item) => String(item.id) !== String(id));
         });
-    }, []);
+    }, [getLanguage]);
 
     const updateQuantity = React.useCallback((id: string, quantity: number) => {
         if (quantity <= 0) {
@@ -264,9 +271,25 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             }
             return current.map((item) => (String(item.id) === String(id) ? { ...item, quantity } : item));
         });
-    }, [removeItem]);
+    }, [removeItem, getLanguage]);
 
     const clearCart = React.useCallback(() => setItems([]), []);
+
+    const applyItemUpdates = React.useCallback((updates: Record<string, CartItemPriceUpdate>) => {
+        setItems((current) => {
+            let changed = false;
+            const next = current.map((item) => {
+                const patch = updates[String(item.id)];
+                if (!patch) return item;
+                const merged = { ...item, ...patch };
+                const same = (Object.keys(patch) as (keyof CartItemPriceUpdate)[]).every((k) => item[k] === merged[k]);
+                if (same) return item;
+                changed = true;
+                return merged;
+            });
+            return changed ? next : current;
+        });
+    }, []);
 
     const totalItems = React.useMemo(() =>
         items.reduce((sum, item) => sum + item.quantity, 0),
@@ -289,9 +312,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         removeItem,
         updateQuantity,
         clearCart,
+        applyItemUpdates,
         clearLastAddedId,
         setCartOpen,
-    }), [addItem, removeItem, updateQuantity, clearCart, clearLastAddedId]);
+    }), [addItem, removeItem, updateQuantity, clearCart, applyItemUpdates, clearLastAddedId]);
 
     return (
         <CartStateContext.Provider value={stateValue}>

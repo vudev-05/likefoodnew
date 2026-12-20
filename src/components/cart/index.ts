@@ -9,3 +9,4 @@ export { CartItemList } from "./CartItemList";
 export { CartSummary } from "./CartSummary";
 export { CouponSection } from "./CouponSection";
 export { SavedItemsList } from "./SavedItemsList";
+export { CartRepriceNotice } from "./CartRepriceNotice";

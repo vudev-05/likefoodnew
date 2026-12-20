@@ -6,6 +6,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -20,6 +21,7 @@ export async function GET(
     request: NextRequest,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     try {
         const { slug } = await params;
         const { searchParams } = new URL(request.url);
@@ -35,7 +37,7 @@ export async function GET(
         });
 
         if (!product) {
-            return NextResponse.json({ error: "Product not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
         }
 
         const orderTotal = product.price * quantity;
@@ -59,7 +61,7 @@ export async function GET(
         logger.error("Get shipping info error", error as Error, {
             context: "shipping-api-get",
         });
-        return NextResponse.json({ error: "Failed to fetch shipping info" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải thông tin vận chuyển", "Failed to fetch shipping info") }, { status: 500 });
     }
 }
 
@@ -68,8 +70,9 @@ export async function POST(
     _request: NextRequest,
     _params: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(_request);
     return NextResponse.json(
-        { error: "Shipping model not available. Add productshipping to prisma schema to enable." },
+        { error: tr(lang, "Chức năng vận chuyển chưa khả dụng. Thêm productshipping vào prisma schema để bật.", "Shipping model not available. Add productshipping to prisma schema to enable.") },
         { status: 501 }
     );
 }

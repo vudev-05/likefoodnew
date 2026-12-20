@@ -5,7 +5,9 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { cache } from "react";
 import { Metadata } from "next";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cookies } from "next/headers";
 import prisma from "@/lib/prisma";
 import PostDetailClient from "./PostDetailClient";
@@ -13,171 +15,163 @@ import RelatedPosts from "@/components/seo/RelatedPosts";
 
 export const revalidate = 3600; // 1 hour for blog posts
 
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
+
 interface PageProps {
  params: Promise<{ slug: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
- const { slug } = await params;
- const cookieStore = await cookies();
- const lang = cookieStore.get("language")?.value === "en" ? "en" : "vi";
+const normalizeMediaPath = (value?: string | null): string | null => {
+ if (!value) return null;
+ const trimmed = value.trim();
+ if (!trimmed) return null;
+ if (trimmed.startsWith("/uploads/")) return `/api${trimmed}`;
+ return trimmed;
+};
 
- try {
+const absoluteUrl = (path: string) => (path.startsWith("http") ? path : `${BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`);
+
+/** Published post by slug, or by numeric id (legacy links). Deduped between metadata and page. */
+const getPost = cache(async (slug: string) => {
+ const decoded = decodeURIComponent(slug);
+ const numericId = /^\d+$/.test(decoded) ? Number(decoded) : null;
  const post = await prisma.post.findFirst({
  where: {
- OR: [{ slug }, { id: Number(slug)}],
+ // Only query by id when the slug is numeric: Number("abc") is NaN and makes Prisma throw
+ OR: [{ slug: decoded }, ...(numericId !== null ? [{ id: numericId }] : [])],
  isPublished: true,
  },
- select: {
- title: true,
- summary: true,
- image: true,
- authorName: true,
- category: true,
- },
+ include: { images: { orderBy: { order: "asc" } } },
  });
-
- if (!post) {
+ if (!post) return null;
  return {
- title: lang === "en" ? "Post not found" : "Bài viết không tìm thấy",
- description: lang === "en" ? "The content you requested does not exist." : "Nội dung bạn tìm kiếm không tồn tại.",
+ ...post,
+ image: normalizeMediaPath(post.image),
+ images: post.images.map((img) => ({ ...img, imageUrl: normalizeMediaPath(img.imageUrl) || "" })),
  };
- }
+});
 
- const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
- const url = `${baseUrl}/posts/${slug}`;
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+ const { slug } = await params;
+ const lang = (await cookies()).get("language")?.value === "en" ? "en" : "vi";
+
+ const post = await getPost(slug);
+ // Missing post: 404 (thrown here too so the status is set before the page streams)
+ if (!post) notFound();
+
+ const url = `${BASE_URL}/posts/${post.slug}`;
+ const postTitle = (lang === "en" && post.titleEn) ? post.titleEn : post.title;
+ const postSummary = (lang === "en" && post.summaryEn) ? post.summaryEn : post.summary;
+ const description = postSummary || (lang === "en" ? `Read "${postTitle}" on the LIKEFOOD Blog` : `Đọc bài viết "${postTitle}" trên LIKEFOOD Blog`);
+ const cover = post.image ? absoluteUrl(post.image) : `${BASE_URL}/og-image.png`;
 
  return {
- title: post.title,
- description: post.summary || (lang === "en" ? `Read "${post.title}" on LIKEFOOD Blog` : `Đọc bài viết "${post.title}" trên LIKEFOOD Blog`),
- alternates: {
- canonical: url,
- languages: {
- 'vi': url,
- 'en': `${url}?lang=en`,
- 'x-default': url,
- },
- },
+ title: postTitle,
+ description,
+ alternates: { canonical: url },
  openGraph: {
- title: post.title,
- description: post.summary || (lang === "en" ? `${post.title} - LIKEFOOD Blog` : `${post.title} - LIKEFOOD Blog`),
+ title: postTitle,
+ description,
  type: "article",
  locale: lang === "en" ? "en_US" : "vi_VN",
  alternateLocale: lang === "en" ? "vi_VN" : "en_US",
  siteName: "LIKEFOOD",
  url,
- images: post.image ? [{ url: post.image, width: 1200, height: 630 }] : [],
- authors: post.authorName ? [post.authorName] : ["LIKEFOOD"],
+ images: [{ url: cover, width: 1200, height: 630, alt: postTitle }],
+ authors: [post.authorName || "LIKEFOOD"],
+ publishedTime: post.publishedAt.toISOString(),
+ modifiedTime: post.updatedAt.toISOString(),
  },
  twitter: {
  card: "summary_large_image",
- title: post.title,
- description: post.summary || `${post.title} - LIKEFOOD Blog`,
- images: post.image ? [post.image] : [],
+ title: postTitle,
+ description,
+ images: [cover],
  },
  };
- } catch {
- const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
- return {
- title: lang === "en" ? "LIKEFOOD Blog" : "Blog LIKEFOOD",
- description: lang === "en" ? "News and articles from LIKEFOOD" : "Tin tức và bài viết từ LIKEFOOD",
- alternates: {
- canonical: `${baseUrl}/posts`,
- languages: {
- 'vi': `${baseUrl}/posts`,
- 'en': `${baseUrl}/posts?lang=en`,
- 'x-default': `${baseUrl}/posts`,
- },
- },
- };
- }
 }
 
 export default async function PostDetailPage({ params }: PageProps) {
  const { slug } = await params;
+ const isEn = (await cookies()).get("language")?.value === "en";
 
- // Fetch post for structured data (server-side)
- // eslint-disable-next-line @typescript-eslint/no-explicit-any
- let blogJsonLd: Record<string, any> | null = null;
- // eslint-disable-next-line @typescript-eslint/no-explicit-any
- let breadcrumbJsonLd: Record<string, any> | null = null;
- try {
- const post = await prisma.post.findFirst({
- where: {
- OR: [{ slug }, { id: Number(slug)}],
- isPublished: true,
- },
- select: {
- title: true,
- summary: true,
- image: true,
- authorName: true,
- createdAt: true,
- updatedAt: true,
- },
- });
+ const post = await getPost(slug);
+ if (!post) notFound();
+ // Legacy numeric links → canonical slug URL
+ if (decodeURIComponent(slug) !== post.slug) permanentRedirect(`/posts/${post.slug}`);
 
- if (post) {
- const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
- blogJsonLd = {
+ const postTitle = (isEn && post.titleEn) ? post.titleEn : post.title;
+ const postSummary = (isEn && post.summaryEn) ? post.summaryEn : post.summary;
+ const url = `${BASE_URL}/posts/${post.slug}`;
+
+ const blogJsonLd = {
  "@context": "https://schema.org",
  "@type": "BlogPosting",
- headline: post.title,
- description: post.summary || "",
- image: post.image ? (post.image.startsWith("http") ? post.image : `${baseUrl}${post.image}`) : undefined,
- author: {
- "@type": "Person",
- name: post.authorName || "LIKEFOOD",
- },
+ headline: postTitle,
+ description: postSummary || "",
+ image: post.image ? absoluteUrl(post.image) : `${BASE_URL}/og-image.png`,
+ inLanguage: isEn ? "en" : "vi",
+ author: { "@type": "Person", name: post.authorName || "LIKEFOOD" },
  publisher: {
  "@type": "Organization",
  name: "LIKEFOOD",
- url: baseUrl,
- logo: {
- "@type": "ImageObject",
- url: `${baseUrl}/logo.png`,
+ url: BASE_URL,
+ logo: { "@type": "ImageObject", url: `${BASE_URL}/logo.png` },
  },
- },
- datePublished: post.createdAt.toISOString(),
+ datePublished: post.publishedAt.toISOString(),
  dateModified: post.updatedAt.toISOString(),
- mainEntityOfPage: {
- "@type": "WebPage",
- "@id": `${baseUrl}/posts/${slug}`,
- },
+ mainEntityOfPage: { "@type": "WebPage", "@id": url },
  };
 
- // Breadcrumb schema for blog posts
- breadcrumbJsonLd = {
+ const breadcrumbJsonLd = {
  "@context": "https://schema.org",
  "@type": "BreadcrumbList",
  itemListElement: [
- { "@type": "ListItem", position: 1, name: "LIKEFOOD", item: baseUrl },
- { "@type": "ListItem", position: 2, name: "Blog", item: `${baseUrl}/posts` },
- { "@type": "ListItem", position: 3, name: post.title, item: `${baseUrl}/posts/${slug}` },
+ { "@type": "ListItem", position: 1, name: "LIKEFOOD", item: BASE_URL },
+ { "@type": "ListItem", position: 2, name: isEn ? "Blog" : "Bài viết", item: `${BASE_URL}/posts` },
+ { "@type": "ListItem", position: 3, name: postTitle, item: url },
  ],
  };
- }
- } catch {
- // Non-blocking: structured data is optional
- }
+
+ // Serializable post for the client: rendered on the server (h1, body) without a client fetch
+ const initialPost = {
+ id: post.id,
+ title: post.title,
+ titleEn: post.titleEn,
+ slug: post.slug,
+ summary: post.summary ?? undefined,
+ summaryEn: post.summaryEn,
+ content: post.content,
+ contentEn: post.contentEn,
+ image: post.image ?? undefined,
+ authorName: post.authorName ?? undefined,
+ category: post.category ?? undefined,
+ categoryEn: post.categoryEn,
+ publishedAt: post.publishedAt.toISOString(),
+ images: post.images.map((img) => ({
+ id: img.id,
+ imageUrl: img.imageUrl,
+ altText: img.altText,
+ altTextEn: img.altTextEn,
+ order: img.order,
+ })),
+ };
 
  return (
  <>
- {blogJsonLd && (
  <script
  type="application/ld+json"
- dangerouslySetInnerHTML={{ __html: JSON.stringify(blogJsonLd) }}
+ dangerouslySetInnerHTML={{ __html: JSON.stringify(blogJsonLd).replace(/</g, "\\u003c") }}
  />
- )}
- {breadcrumbJsonLd && (
  <script
  type="application/ld+json"
- dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+ dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c") }}
  />
- )}
- <PostDetailClient slug={slug} />
- <div style={{ maxWidth: 900, margin: '0 auto', padding: '0 1rem' }}>
- <RelatedPosts currentSlug={slug} maxPosts={4} />
+ <PostDetailClient slug={post.slug} initialPost={initialPost} />
+ <div className="bg-slate-50 pb-12 -mt-6">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
+ <RelatedPosts currentSlug={post.slug} maxPosts={4} />
+ </div>
  </div>
  </>
  );

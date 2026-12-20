@@ -8,7 +8,10 @@
  * Place this as the first child of body/layout.
  */
 
+import { useLanguage } from "@/lib/i18n/context";
+
 export function SkipToContent() {
+    const { isVietnamese } = useLanguage();
     return (
         <a
             href="#main-content"
@@ -35,7 +38,7 @@ export function SkipToContent() {
                 e.currentTarget.style.top = "-100%";
             }}
         >
-            Chuyển đến nội dung chính
+            {isVietnamese ? "Chuyển đến nội dung chính" : "Skip to main content"}
         </a>
     );
 }

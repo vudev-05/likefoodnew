@@ -6,13 +6,16 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr, type Lang } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { effectivePrice, getActiveFlashPrices } from "@/lib/ai/catalog";
 import { logger } from "@/lib/logger";
 
 // GET /api/cart - Get user's cart
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
         // Check for guest token in cookies
@@ -36,6 +39,8 @@ export async function GET(request: NextRequest) {
                                     price: true,
                                     salePrice: true,
                                     isOnSale: true,
+                                    saleStartAt: true,
+                                    saleEndAt: true,
                                     image: true,
                                     inventory: true
                                 }
@@ -70,6 +75,8 @@ export async function GET(request: NextRequest) {
                                     price: true,
                                     salePrice: true,
                                     isOnSale: true,
+                                    saleStartAt: true,
+                                    saleEndAt: true,
                                     image: true,
                                     inventory: true
                                 }
@@ -98,37 +105,12 @@ export async function GET(request: NextRequest) {
         // Fetch active flash sale prices for products in cart
         const cartProductIds = [...new Set(cart.items.map((item: { productId: number }) => item.productId))] as number[];
         const now = new Date();
-        const flashSalePrices = await prisma.flashsaleproduct.findMany({
-            where: {
-                productId: { in: cartProductIds },
-                campaign: {
-                    isActive: true,
-                    startAt: { lte: now },
-                    endAt: { gte: now },
-                },
-            },
-            select: {
-                productId: true,
-                flashSalePrice: true,
-                stockLimit: true,
-                soldCount: true,
-            },
-        });
-        const flashSalePriceMap = new Map(flashSalePrices.map(fp => [fp.productId, fp]));
+        const flashSalePriceMap = await getActiveFlashPrices(cartProductIds, now);
 
         // Calculate totals with flash sale priority
         const formattedItems = cart.items.map(item => {
-            let basePrice = item.product.price;
-
-            // Priority 1: Flash Sale Campaign price
-            const flashSale = flashSalePriceMap.get(item.productId);
-            if (flashSale && (!flashSale.stockLimit || flashSale.soldCount < flashSale.stockLimit)) {
-                basePrice = flashSale.flashSalePrice;
-            }
-            // Priority 2: Product-level sale price
-            else if (item.product.isOnSale && item.product.salePrice) {
-                basePrice = item.product.salePrice;
-            }
+            // Same rule as checkout: flash price > sale price inside its window > regular price
+            const basePrice = effectivePrice(item.product, flashSalePriceMap.get(item.productId), now);
 
             const variantAdjustment = item.variant?.priceAdjustment || 0;
             const finalPrice = basePrice + variantAdjustment;
@@ -156,7 +138,7 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         logger.error("Get cart error", error as Error, { context: "cart-api-get" });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi lấy giỏ hàng" },
+            { error: tr(lang, "Có lỗi xảy ra khi lấy giỏ hàng", "Something went wrong while loading your cart") },
             { status: 500 }
         );
     }
@@ -164,6 +146,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/cart - Add item to cart
 export async function POST(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
     let productId: number | undefined;
 
@@ -293,7 +276,7 @@ export async function POST(request: NextRequest) {
         // Build response with Set-Cookie for guest
         const response = NextResponse.json({
             success: true,
-            message: "Đã thêm vào giỏ hàng",
+            message: tr(lang, "Đã thêm vào giỏ hàng", "Added to cart"),
             cartItemId: result.cartItem.id
         });
 
@@ -309,19 +292,19 @@ export async function POST(request: NextRequest) {
         return response;
 
     } catch (error) {
-        const message = error instanceof Error ? error.message : "Có lỗi xảy ra khi thêm vào giỏ hàng";
+        const message = error instanceof Error ? error.message : tr(lang, "Có lỗi xảy ra khi thêm vào giỏ hàng", "Something went wrong while adding to cart");
         logger.error("Add to cart error", error as Error, { context: "cart-api-post", userId: session?.user?.id ? String(session.user.id) : undefined, productId });
         
         // Handle known errors with appropriate status codes
         if (message.includes("không tồn tại") || message.includes("đã bị xóa") || message.includes("không hợp lệ")) {
-            return NextResponse.json({ error: message }, { status: 404 });
+            return NextResponse.json({ error: localizeCartError(message, lang) }, { status: 404 });
         }
         if (message.includes("Chỉ còn")) {
-            return NextResponse.json({ error: message }, { status: 400 });
+            return NextResponse.json({ error: localizeCartError(message, lang) }, { status: 400 });
         }
         
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi thêm vào giỏ hàng" },
+            { error: tr(lang, "Có lỗi xảy ra khi thêm vào giỏ hàng", "Something went wrong while adding to cart") },
             { status: 500 }
         );
     }
@@ -329,6 +312,7 @@ export async function POST(request: NextRequest) {
 
 // DELETE /api/cart - Clear cart
 export async function DELETE(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     const session = await getServerSession(authOptions);
     try {
         const guestToken = request.cookies.get('guest_cart_token')?.value;
@@ -351,13 +335,27 @@ export async function DELETE(request: NextRequest) {
             });
         }
 
-        return NextResponse.json({ success: true, message: "Đã xóa giỏ hàng" });
+        return NextResponse.json({ success: true, message: tr(lang, "Đã xóa giỏ hàng", "Cart cleared") });
 
     } catch (error) {
         logger.error("Clear cart error", error as Error, { context: "cart-api-delete", userId: session?.user?.id ? String(session.user.id) : undefined });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi xóa giỏ hàng" },
+            { error: tr(lang, "Có lỗi xảy ra khi xóa giỏ hàng", "Something went wrong while clearing your cart") },
             { status: 500 }
         );
     }
+}
+
+/** English text for the stock/product errors thrown inside the add-to-cart transaction. */
+function localizeCartError(message: string, lang: Lang): string {
+    if (lang !== "en") return message;
+    const known: Record<string, string> = {
+        "Sản phẩm không tồn tại": "Product not found",
+        "Sản phẩm đã bị xóa": "This product has been removed",
+        "Loại sản phẩm không hợp lệ": "Invalid product option",
+    };
+    if (known[message]) return known[message];
+    const stock = message.match(/^Chỉ còn (\d+) sản phẩm trong kho$/);
+    if (stock) return `Only ${stock[1]} left in stock`;
+    return message;
 }

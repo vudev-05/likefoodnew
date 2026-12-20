@@ -54,6 +54,8 @@ model user {
   twoFactorTokens              twofactortoken[]
   refundRequests               refundrequest[]
   referralCashouts             referralcashout[]
+  customerScore                CustomerScore?
+  marketingEmailLogs           MarketingEmailLog[]
 
   @@map("nguoi_dung")
 }
@@ -274,6 +276,7 @@ model productimage {
   productId Int      @map("ma_san_pham")
   imageUrl  String   @map("duong_dan_anh")
   altText   String?  @map("van_ban_thay_the")
+  altTextEn String?  @map("van_ban_thay_the_en")
   order     Int      @default(0) @map("thu_tu_hien_thi")
   isPrimary Boolean  @default(false) @map("la_anh_chinh")
   createdAt DateTime @default(now()) @map("ngay_tao")
@@ -568,7 +571,9 @@ model notification {
   userId    Int      @map("ma_nguoi_dung")
   type      String   @map("loai_thong_bao")
   title     String   @map("tieu_de")
+  titleEn   String?  @map("tieu_de_en")
   message   String   @map("noi_dung") @db.Text
+  messageEn String?  @map("noi_dung_en") @db.Text
   link      String?  @map("duong_dan")
   isRead    Boolean  @default(false) @map("da_doc")
   createdAt DateTime @default(now()) @map("ngay_tao")
@@ -633,6 +638,7 @@ model postimage {
   postId    Int      @map("ma_bai_viet")
   imageUrl  String   @map("duong_dan_anh")
   altText   String?  @map("van_ban_thay_the")
+  altTextEn String?  @map("van_ban_thay_the_en")
   order     Int      @default(0) @map("thu_tu_hien_thi")
   createdAt DateTime @default(now()) @map("ngay_tao")
   post      post     @relation(fields: [postId], references: [id], onDelete: Cascade)
@@ -700,6 +706,7 @@ model newslettersubscriber {
 model flashsalecampaign {
   id        Int                @id @default(autoincrement()) @map("ma_chien_dich")
   name      String             @map("ten_chien_dich")
+  nameEn    String?            @map("ten_chien_dich_en")
   startAt   DateTime           @map("ngay_bat_dau")
   endAt     DateTime           @map("ngay_ket_thuc")
   isActive  Boolean            @default(true) @map("dang_hoat_dong")
@@ -848,6 +855,7 @@ model BehaviorEvent {
   id         Int      @id @default(autoincrement()) @map("ma_su_kien")
   userId     Int?     @map("ma_nguoi_dung")
   sessionId  String   @map("ma_phien_lam_viec")
+  anonymousId String? @map("ma_khach_an_danh") @db.VarChar(64)
   eventType  String   @map("loai_su_kien")
   eventData  String?  @map("du_lieu_su_kien") @db.LongText
   url        String?  @map("duong_dan_url") @db.VarChar(500)
@@ -861,7 +869,55 @@ model BehaviorEvent {
   @@index([userId])
   @@index([userId, eventType, createdAt])
   @@index([eventType, createdAt])
+  @@index([anonymousId])
   @@map("su_kien_hanh_vi")
+}
+
+/// Điểm quan tâm của khách (0-100, tuyệt đối) — dùng cho gửi mail tự động & tư vấn
+model CustomerScore {
+  id                    Int       @id @default(autoincrement()) @map("ma_diem")
+  userId                Int       @unique @map("ma_nguoi_dung")
+  score                 Int       @default(0) @map("diem_quan_tam")
+  tier                  String    @default("COLD") @map("muc_do") @db.VarChar(20)
+  topProductId          Int?      @map("ma_san_pham_quan_tam")
+  topProductScore       Int       @default(0) @map("diem_san_pham_quan_tam")
+  topCategory           String?   @map("danh_muc_quan_tam") @db.VarChar(191)
+  breakdown             String?   @map("chi_tiet_diem") @db.LongText
+  eventCount30d         Int       @default(0) @map("so_su_kien_30_ngay")
+  orderCount            Int       @default(0) @map("so_don_hang")
+  totalSpent            Float     @default(0) @map("tong_chi_tieu")
+  lastActivityAt        DateTime? @map("hoat_dong_cuoi")
+  lastOrderAt           DateTime? @map("don_hang_cuoi")
+  consultPriority       Int       @default(0) @map("diem_uu_tien_tu_van")
+  consultReason         String?   @map("ly_do_tu_van") @db.Text
+  lastMarketingEmailAt  DateTime? @map("lan_gui_mail_cuoi")
+  marketingEmailCount   Int       @default(0) @map("so_mail_da_gui")
+  computedAt            DateTime  @default(now()) @map("ngay_tinh_diem")
+  updatedAt             DateTime  @updatedAt @map("ngay_cap_nhat")
+  user                  user      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([score])
+  @@index([consultPriority])
+  @@index([tier])
+  @@map("diem_khach_hang")
+}
+
+/// Nhật ký mail marketing tự động / thủ công
+model MarketingEmailLog {
+  id         Int      @id @default(autoincrement()) @map("ma_nhat_ky_mail")
+  userId     Int      @map("ma_nguoi_dung")
+  productId  Int?     @map("ma_san_pham")
+  trigger    String   @map("kich_hoat") @db.VarChar(30)
+  score      Int      @default(0) @map("diem_luc_gui")
+  status     String   @map("trang_thai") @db.VarChar(20)
+  subject    String?  @map("tieu_de") @db.VarChar(255)
+  error      String?  @map("loi") @db.Text
+  createdAt  DateTime @default(now()) @map("ngay_tao")
+  user       user     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("nhat_ky_mail_marketing")
 }
 
 /// Hồ sơ giới thiệu — số dư, mã, cấp bậc của người dùng
@@ -1080,20 +1136,23 @@ model referralwallettx {
 
 /// Cấu hình các section hiển thị trên trang chủ
 model homepageSection {
-  id          Int       @id @default(autoincrement()) @map("ma_section")
-  key         String    @unique @map("khoa_section") @db.VarChar(100)
-  title       String?   @map("tieu_de") @db.VarChar(255)
-  subtitle    String?   @map("phu_de") @db.VarChar(500)
-  description String?   @map("mo_ta") @db.Text
-  config      String?   @map("cau_hinh") @db.LongText
-  type        String    @default("grid") @map("loai_section") @db.VarChar(50)
-  isActive    Boolean   @default(true) @map("kich_hoat")
-  position    Int       @default(0) @map("vi_tri")
-  limit       Int       @default(10) @map("gioi_han_hien_thi")
-  startAt     DateTime? @map("thoi_gian_bat_dau")
-  endAt       DateTime? @map("thoi_gian_ket_thuc")
-  createdAt   DateTime  @default(now()) @map("ngay_tao")
-  updatedAt   DateTime  @default(now()) @updatedAt @map("ngay_cap_nhat")
+  id            Int       @id @default(autoincrement()) @map("ma_section")
+  key           String    @unique @map("khoa_section") @db.VarChar(100)
+  title         String?   @map("tieu_de") @db.VarChar(255)
+  titleEn       String?   @map("tieu_de_en") @db.VarChar(255)
+  subtitle      String?   @map("phu_de") @db.VarChar(500)
+  subtitleEn    String?   @map("phu_de_en") @db.VarChar(500)
+  description   String?   @map("mo_ta") @db.Text
+  descriptionEn String?   @map("mo_ta_en") @db.Text
+  config        String?   @map("cau_hinh") @db.LongText
+  type          String    @default("grid") @map("loai_section") @db.VarChar(50)
+  isActive      Boolean   @default(true) @map("kich_hoat")
+  position      Int       @default(0) @map("vi_tri")
+  limit         Int       @default(10) @map("gioi_han_hien_thi")
+  startAt       DateTime? @map("thoi_gian_bat_dau")
+  endAt         DateTime? @map("thoi_gian_ket_thuc")
+  createdAt     DateTime  @default(now()) @map("ngay_tao")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("ngay_cap_nhat")
 
   @@index([isActive])
   @@index([position])

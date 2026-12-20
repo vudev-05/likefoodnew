@@ -12,6 +12,21 @@ import { positiveNumberSchema } from './common';
  * Coupon validation schemas
  */
 
+/** "" / null / undefined from forms mean "no value". */
+const emptyToNull = (v: unknown) => (v === "" || v === null || v === undefined ? null : v);
+/** usageLimit: empty, null or 0 = unlimited (stored as NULL). */
+const unlimitedToNull = (v: unknown) => (v === "" || v === null || v === undefined || v === 0 || v === "0" ? null : v);
+
+/** Minimum order value: 0 allowed (no minimum), never negative. */
+export const couponMinOrderValueSchema = z
+    .preprocess(emptyToNull, z.coerce.number().nonnegative('Giá trị đơn hàng tối thiểu không được âm').nullable())
+    .optional();
+
+/** Usage limit: positive integer, or null = unlimited. */
+export const couponUsageLimitSchema = z
+    .preprocess(unlimitedToNull, z.coerce.number().int('Giới hạn sử dụng phải là số nguyên').min(1, 'Giới hạn sử dụng phải lớn hơn 0').nullable())
+    .optional();
+
 // Coupon query parameters
 export const couponQuerySchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
@@ -29,9 +44,9 @@ const couponBaseSchema = z.object({
     discountType: z.enum(['PERCENTAGE', 'FIXED']),
     discountValue: z.coerce.number()
         .min(0, 'Giá trị giảm không được âm'),
-    minOrderValue: positiveNumberSchema.optional().nullable(),
-    maxDiscount: positiveNumberSchema.optional().nullable(),
-    usageLimit: z.coerce.number().int().min(1).optional().nullable(),
+    minOrderValue: couponMinOrderValueSchema,
+    maxDiscount: z.preprocess(emptyToNull, positiveNumberSchema.nullable()).optional(),
+    usageLimit: couponUsageLimitSchema,
     usagePerUser: z.coerce.number().int().min(1).default(1),
     startDate: z.string().refine(
         (val) => !isNaN(Date.parse(val)),

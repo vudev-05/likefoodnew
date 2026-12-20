@@ -40,7 +40,7 @@ export interface GPTResult {
 
 export interface AIHealthStatus {
   ok: boolean;
-  provider: "openai";
+  provider: "openai" | "muse" | "none";
   model: string;
   latencyMs: number;
   error?: string;

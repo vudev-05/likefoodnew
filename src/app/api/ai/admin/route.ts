@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -32,10 +33,15 @@ import {
   getProspectCustomers,
 } from "@/lib/ai/admin-service";
 import { getAIUsageStats } from "@/lib/ai/ai-logger";
+import { NON_PURCHASE_ORDER_STATUSES } from "@/lib/ai/catalog";
+import { getCache, setCache } from "@/lib/cache";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 async function requireAdminSession() {
   const session = await getServerSession(authOptions);
-  if (!session?.user || (session.user.role !== "ADMIN")) {
+  if (!session?.user || (!isAdminRole(session.user.role))) {
     return null;
   }
   return session;
@@ -94,6 +100,7 @@ export async function GET(req: NextRequest) {
 
       case "inventory": {
         const products = await prisma.product.findMany({
+          where: { isDeleted: false },
           select: {
             id: true,
             name: true,
@@ -127,28 +134,35 @@ export async function GET(req: NextRequest) {
       }
 
       case "customers": {
-        const customers = await prisma.user.findMany({
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            orders: {
-              select: { total: true, createdAt: true },
-              orderBy: { createdAt: "desc" },
-            },
-            createdAt: true,
-          },
-        });
+        // Real customers only (role USER); revenue excludes cancelled / refunded / failed orders.
+        const [customers, spend] = await Promise.all([
+          prisma.user.findMany({
+            where: { role: "USER" },
+            select: { id: true, name: true, email: true, createdAt: true },
+          }),
+          prisma.order.groupBy({
+            by: ["userId"],
+            where: { status: { notIn: NON_PURCHASE_ORDER_STATUSES }, user: { role: "USER" } },
+            _sum: { total: true },
+            _count: { _all: true },
+            _max: { createdAt: true },
+          }),
+        ]);
+        const spendMap = new Map(spend.map((s) => [s.userId, s]));
 
-        const customerData = customers.map((customer) => ({
-          id: customer.id,
-          name: customer.name || "Unknown",
-          email: customer.email,
-          totalSpent: customer.orders.reduce((sum, order) => sum + order.total, 0),
-          orderCount: customer.orders.length,
-          lastOrderDate: customer.orders[0]?.createdAt?.toISOString() || customer.createdAt.toISOString(),
-          segment: customer.orders.reduce((sum, order) => sum + order.total, 0) >= 500 ? "VIP" : "Regular",
-        }));
+        const customerData = customers.map((customer) => {
+          const s = spendMap.get(customer.id);
+          const totalSpent = s?._sum.total ?? 0;
+          return {
+            id: customer.id,
+            name: customer.name || "Unknown",
+            email: customer.email,
+            totalSpent,
+            orderCount: s?._count._all ?? 0,
+            lastOrderDate: (s?._max.createdAt ?? customer.createdAt).toISOString(),
+            segment: totalSpent >= 500 ? "VIP" : "Regular",
+          };
+        });
 
         const segments = await getAICustomerInsights(customerData);
         return NextResponse.json({ segments });
@@ -174,18 +188,29 @@ export async function GET(req: NextRequest) {
       }
 
       case "summary": {
+        // Same definition as the rest of the dashboard: cancelled / refunded / failed orders are not revenue.
+        const validOrders = { status: { notIn: NON_PURCHASE_ORDER_STATUSES } };
         const [orderCount, revenue, customerCount] = await Promise.all([
-          prisma.order.count(),
-          prisma.order.aggregate({ _sum: { total: true } }),
+          prisma.order.count({ where: validOrders }),
+          prisma.order.aggregate({ where: validOrders, _sum: { total: true } }),
           prisma.user.count({ where: { role: "USER" } }),
         ]);
 
+        // Cache per data snapshot (30 min) so the slow LLM runs only when the numbers change.
+        const totalRevenue = Math.round((revenue._sum.total || 0) * 100) / 100;
+        const cacheKey = `admin-summary:${orderCount}:${totalRevenue}:${customerCount}`;
+        const cached = await getCache<string>(cacheKey, "ai").catch(() => null);
+        if (cached) return NextResponse.json({ summary: cached, cached: true });
+
         const summary = await getAISummary({
-          revenue: revenue._sum.total || 0,
+          revenue: totalRevenue,
           orders: orderCount,
           customers: customerCount,
-          period: "overall",
+          period: "toàn thời gian, không tính đơn huỷ/hoàn tiền",
         });
+        // The deterministic fallback (LLM timed out) is kept only briefly so the AI is retried soon.
+        const isFallback = summary.startsWith("- Doanh thu (");
+        await setCache(cacheKey, summary, { ttl: isFallback ? 120 : 30 * 60, prefix: "ai" }).catch(() => {});
 
         return NextResponse.json({ summary });
       }
@@ -248,7 +273,13 @@ export async function GET(req: NextRequest) {
       case "lead-scores": {
         const { calculateLeadScores } = await import("@/lib/ai/behavioral-intelligence");
         const leadDays = parseInt(searchParams.get("days") || "30", 10);
-        const leadScores = await calculateLeadScores(leadDays);
+        const leadScoresAll = await calculateLeadScores(leadDays);
+        // Only real customers — staff accounts browsing the shop are not leads.
+        const staffIds = new Set((await prisma.user.findMany({
+          where: { id: { in: leadScoresAll.map((l) => l.userId) }, role: { not: "USER" } },
+          select: { id: true },
+        })).map((u) => u.id));
+        const leadScores = leadScoresAll.filter((l) => !staffIds.has(l.userId));
         // Enrich with user info + orders + cart
         const leadUserIds = leadScores.map(l => l.userId);
         const leadUsers = leadUserIds.length > 0
@@ -260,7 +291,6 @@ export async function GET(req: NextRequest) {
                   where: { status: { in: ["COMPLETED", "DELIVERED"] } },
                   select: { total: true, createdAt: true },
                   orderBy: { createdAt: "desc" },
-                  take: 5,
                 },
                 cart: { select: { items: { select: { product: { select: { name: true, price: true } }, quantity: true } } } },
               },
@@ -276,7 +306,7 @@ export async function GET(req: NextRequest) {
 
           // AI recommendations
           const recs: string[] = [];
-          if (cartItems.length > 0) recs.push(`${cartItems.length} SP trong giỏ (${Math.round(cartValue).toLocaleString()}đ) — Gửi voucher giảm giá`);
+          if (cartItems.length > 0) recs.push(`${cartItems.length} SP trong giỏ ($${cartValue.toFixed(2)}) — Gửi voucher giảm giá`);
           if (l.intentScore >= 60) recs.push("Ý định mua cao — Liên hệ ngay");
           if (l.churnRisk >= 50) recs.push("Có nguy cơ rời bỏ — Gửi ưu đãi re-engage");
           if (totalSpent >= 200 && totalSpent < 500) recs.push("Gần VIP ($500+) — Ưu đãi nâng tier");
@@ -310,16 +340,16 @@ export async function GET(req: NextRequest) {
       case "customer-intelligence": {
         // Tổng hợp tất cả khách hàng có tài khoản + hành vi
         const allUsers = await prisma.user.findMany({
+          where: { role: "USER" },
           select: {
             id: true, name: true, email: true, phone: true, points: true, createdAt: true,
             orders: {
               where: { status: { in: ["COMPLETED", "DELIVERED"] } },
               select: { total: true, createdAt: true },
               orderBy: { createdAt: "desc" },
-              take: 3,
             },
             cart: { select: { items: { select: { product: { select: { name: true, price: true } }, quantity: true } } } },
-            _count: { select: { orders: true } },
+            _count: { select: { orders: { where: { status: { notIn: NON_PURCHASE_ORDER_STATUSES } } } } },
           },
           orderBy: { createdAt: "desc" },
           take: 50,

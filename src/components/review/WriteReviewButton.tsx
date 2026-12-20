@@ -26,6 +26,7 @@ interface OrderItem {
     product: {
         id: number;
         name: string;
+        nameEn?: string | null;
         image?: string | null;
     };
     order: {
@@ -218,7 +219,7 @@ export function OrderReviewButton({ orderItem, onReviewSubmitted }: OrderReviewB
                 isOpen={isOpen}
                 productId={orderItem.productId}
                 orderItemId={String(orderItem.id)}
-                productName={orderItem.product.name}
+                productName={language === "en" && orderItem.product.nameEn ? orderItem.product.nameEn : orderItem.product.name}
                 productImage={orderItem.product.image || undefined}
                 onSuccess={() => {
                     setIsOpen(false);

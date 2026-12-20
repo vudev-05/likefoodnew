@@ -3,6 +3,7 @@
  * GET /api/ai/health → trạng thái hệ thống AI
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { checkAIHealth } from "@/lib/ai/ai-provider";
 import { getServerSession } from "next-auth";
@@ -11,7 +12,7 @@ import { authOptions } from "@/lib/auth";
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id || session.user.role !== "ADMIN") {
+    if (!session?.user?.id || !isAdminRole(session.user.role)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

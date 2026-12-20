@@ -15,11 +15,14 @@ interface CreateNotificationParams {
     type: NotificationType;
     title: string;
     message: string;
+    /** English versions (shown when the customer browses in English) */
+    titleEn?: string;
+    messageEn?: string;
     link?: string;
 }
 
 export async function createNotification(params: CreateNotificationParams) {
-    const { userId, type, title, message, link } = params;
+    const { userId, type, title, message, titleEn, messageEn, link } = params;
 
     try {
         const notification = await prisma.notification.create({
@@ -28,6 +31,8 @@ export async function createNotification(params: CreateNotificationParams) {
                 type,
                 title,
                 message,
+                titleEn: titleEn || null,
+                messageEn: messageEn || null,
                 link,
                 isRead: false,
             },
@@ -45,6 +50,19 @@ export async function createOrderNotification(
     status: string,
     total?: number
 ) {
+    const code = String(orderId).slice(-8).toUpperCase();
+    const statusMessagesEn: Record<string, { title: string; message: string }> = {
+        PENDING: { title: "Order placed", message: `Your order #${code} has been placed successfully${total ? `. Total: $${total.toFixed(2)}` : ""}.` },
+        CONFIRMED: { title: "Order confirmed", message: `Order #${code} has been confirmed and is being prepared.` },
+        PROCESSING: { title: "Order being prepared", message: `Order #${code} is being packed for delivery.` },
+        SHIPPING: { title: "Order on the way", message: `Order #${code} is on its way to you.` },
+        DELIVERED: { title: "Order delivered", message: `Order #${code} has been delivered.` },
+        COMPLETED: { title: "Order completed", message: `Order #${code} is complete. Thank you!` },
+        CANCELLED: { title: "Order cancelled", message: `Order #${code} has been cancelled.` },
+        REFUNDED: { title: "Order refunded", message: `The refund for order #${code} has been processed.` },
+    };
+    const statusInfoEn = statusMessagesEn[status] || { title: "Order update", message: `Order #${code} has a new status.` };
+
     const statusMessages: Record<string, { title: string; message: string }> = {
         PENDING: {
             title: "Đơn hàng đã được đặt",
@@ -90,6 +108,8 @@ export async function createOrderNotification(
         type: "order",
         title: statusInfo.title,
         message: statusInfo.message,
+        titleEn: statusInfoEn.title,
+        messageEn: statusInfoEn.message,
         link: "/profile/orders",
     });
 }
@@ -105,6 +125,8 @@ export async function createPromoNotification(
         type: "promo",
         title: `Mã giảm giá mới: ${couponCode}`,
         message: `Chúc mừng! Bạn nhận được mã giảm giá ${discount}${expiryDate ? `. Hạn sử dụng: ${expiryDate}` : ""}.`,
+        titleEn: `New voucher: ${couponCode}`,
+        messageEn: `Congratulations! You received a ${discount} discount code${expiryDate ? `. Expires: ${expiryDate}` : ""}.`,
         link: "/vouchers",
     });
 }
@@ -115,6 +137,8 @@ export async function createWelcomeNotification(userId: number) {
         type: "system",
         title: "Chào mừng đến LIKEFOOD!",
         message: "Cảm ơn bạn đã đăng ký tài khoản. Nhận ngay voucher LIKEFOOD10 giảm 10% cho đơn đầu tiên!",
+        titleEn: "Welcome to LIKEFOOD!",
+        messageEn: "Thanks for signing up. Use voucher LIKEFOOD10 for 10% off your first order!",
         link: "/vouchers",
     });
 }

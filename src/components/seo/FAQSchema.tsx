@@ -4,9 +4,11 @@
  * Targets: "like food", "likefood", "đặc sản Việt Nam tại Mỹ"
  */
 
+import { DEFAULT_CONTACT, PAYMENT_METHODS_TEXT } from "@/lib/contact-defaults";
+
 const SITE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
 
-const FAQ_ITEMS = [
+const FAQ_ITEMS_VI = [
   {
     question: "LIKEFOOD (Like Food) là gì?",
     answer: "LIKEFOOD (Like Food) là cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. Chuyên cung cấp 100+ sản phẩm chính gốc từ Việt Nam: cá khô miền Tây, tôm khô Cà Mau, mực khô, trái cây sấy, mắm truyền thống, gia vị Việt. Giao hàng nhanh 2-3 ngày toàn nước Mỹ. Website: likefood.app",
@@ -25,11 +27,11 @@ const FAQ_ITEMS = [
   },
   {
     question: "LIKEFOOD có chấp nhận thanh toán gì?",
-    answer: "LIKEFOOD chấp nhận nhiều phương thức thanh toán: Credit Card, Debit Card, Stripe, Apple Pay, Google Pay. Tất cả giao dịch đều được bảo mật qua Stripe payment gateway. Bạn có thể thanh toán an toàn tại likefood.app.",
+    answer: `LIKEFOOD chấp nhận: ${PAYMENT_METHODS_TEXT.vi}`,
   },
   {
     question: "Làm sao để liên hệ LIKEFOOD?",
-    answer: "Bạn có thể liên hệ LIKEFOOD qua: Điện thoại +1-402-315-8105, Email tranquocvu3011@gmail.com, hoặc chat trực tiếp với AI trợ lý trên website likefood.app. LIKEFOOD hỗ trợ cả Tiếng Việt và Tiếng Anh, hoạt động 24/7.",
+    answer: `Bạn có thể liên hệ LIKEFOOD qua: Điện thoại ${DEFAULT_CONTACT.phone}, Email ${DEFAULT_CONTACT.email}, hoặc chat trực tiếp với AI trợ lý trên website likefood.app. LIKEFOOD hỗ trợ cả Tiếng Việt và Tiếng Anh, hoạt động 24/7.`,
   },
   {
     question: "Chất lượng sản phẩm LIKEFOOD có đảm bảo không?",
@@ -41,12 +43,54 @@ const FAQ_ITEMS = [
   },
 ];
 
-export default function FAQSchema() {
+const FAQ_ITEMS_EN = [
+  {
+    question: "What is LIKEFOOD (Like Food)?",
+    answer: "LIKEFOOD (Like Food) is the #1 trusted Vietnamese specialty food store in the USA. We offer 100+ authentic products from Vietnam: Mekong Delta dried fish, Cà Mau dried shrimp, dried squid, dried fruit, traditional fish sauces, and Vietnamese spices. Fast 2-3 day delivery across the USA. Website: likefood.app",
+  },
+  {
+    question: "Where can I buy Vietnamese specialty foods in the USA?",
+    answer: "You can buy authentic Vietnamese specialty foods at LIKEFOOD (likefood.app). LIKEFOOD ships nationwide in 2-3 days, with free shipping on orders of $500 or more. Products meet FDA quality standards and are carefully packed. Order online 24/7 at likefood.app.",
+  },
+  {
+    question: "Does LIKEFOOD ship across the USA?",
+    answer: "Yes! LIKEFOOD delivers to all 50 U.S. states. Delivery takes 2-3 business days. Shipping is free on orders of $500 or more. You can track your order in real time on likefood.app.",
+  },
+  {
+    question: "What are LIKEFOOD's best-selling Vietnamese specialty products?",
+    answer: "LIKEFOOD's best sellers include Mekong Delta dried fish (dried snakehead, dried gourami, dried pangasius), whole Cà Mau dried shrimp, dried squid, beef jerky, Phú Quốc fish sauce, dried fruit (dried mango, dried jackfruit), and specialty gift bundles. All products are authentically sourced from Vietnam.",
+  },
+  {
+    question: "What payment methods does LIKEFOOD accept?",
+    answer: `LIKEFOOD accepts: ${PAYMENT_METHODS_TEXT.en}`,
+  },
+  {
+    question: "How can I contact LIKEFOOD?",
+    answer: `You can reach LIKEFOOD by phone at ${DEFAULT_CONTACT.phone}, by email at ${DEFAULT_CONTACT.email}, or by chatting with the AI assistant on likefood.app. LIKEFOOD supports both Vietnamese and English and is available 24/7.`,
+  },
+  {
+    question: "Is LIKEFOOD product quality guaranteed?",
+    answer: "All LIKEFOOD products meet U.S. FDA (Food and Drug Administration) standards. Products go through strict quality checks, are vacuum-sealed, and are shipped under optimal storage conditions. LIKEFOOD offers a 100% refund if a product does not meet quality standards.",
+  },
+  {
+    question: "Does LIKEFOOD offer discounts?",
+    answer: "Yes! LIKEFOOD regularly runs Flash Sales with up to 50% off, discount vouchers, and bundle deals. Visit likefood.app/flash-sale for the hottest deals. Create an account to be the first to hear about promotions.",
+  },
+];
+
+interface FAQSchemaProps {
+  /** "en" renders the English FAQ; anything else renders Vietnamese. */
+  locale?: "vi" | "en";
+}
+
+export default function FAQSchema({ locale = "vi" }: FAQSchemaProps) {
+  const items = locale === "en" ? FAQ_ITEMS_EN : FAQ_ITEMS_VI;
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     "@id": `${SITE_URL}/#faq`,
-    mainEntity: FAQ_ITEMS.map((item) => ({
+    inLanguage: locale === "en" ? "en-US" : "vi-VN",
+    mainEntity: items.map((item) => ({
       "@type": "Question",
       name: item.question,
       acceptedAnswer: {

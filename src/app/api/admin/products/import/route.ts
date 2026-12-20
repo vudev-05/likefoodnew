@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -15,7 +16,7 @@ import { logger } from "@/lib/logger";
 export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     
-    if (!session?.user || (session.user.role !== "ADMIN")) {
+    if (!session?.user || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

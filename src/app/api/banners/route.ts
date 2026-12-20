@@ -5,31 +5,14 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { z } from "zod";
-
-const ALLOWED_PLACEMENTS = ["home", "category", "product", "flash-sale"] as const;
-
-const bannerSchema = z.object({
-    imageUrl: z.string().url("imageUrl phải là URL hợp lệ"),
-    title: z.string().max(200).default(""),
-    subtitle: z.string().max(500).optional().nullable(),
-    ctaText: z.string().max(100).optional().nullable(),
-    ctaLink: z
-        .string()
-        .url("ctaLink phải là URL hợp lệ")
-        .refine((v) => v.startsWith("https://"), { message: "ctaLink phải bắt đầu bằng https://" })
-        .optional()
-        .nullable(),
-    startAt: z.string().datetime().optional().nullable(),
-    endAt: z.string().datetime().optional().nullable(),
-    priority: z.number().int().min(0).max(100).default(0),
-    placement: z.enum(ALLOWED_PLACEMENTS).default("home"),
-});
+import { bannerSchema } from "@/lib/validations/banner";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // GET active banners
 export async function GET(req: Request) {
@@ -80,9 +63,10 @@ export async function GET(req: Request) {
 
 // POST new banner (Admin only)
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -91,18 +75,22 @@ export async function POST(req: Request) {
         const parsed = bannerSchema.safeParse(body);
         if (!parsed.success) {
             return NextResponse.json(
-                { error: "Dữ liệu không hợp lệ", details: parsed.error.flatten().fieldErrors },
+                { error: tr(lang, "Dữ liệu không hợp lệ", "Invalid data"), details: parsed.error.flatten().fieldErrors },
                 { status: 400 }
             );
         }
-        const { imageUrl, title, subtitle, ctaText, ctaLink, startAt, endAt, priority, placement } = parsed.data;
+        const { imageUrl, title, titleEn, subtitle, subtitleEn, ctaText, ctaTextEn, ctaLink, startAt, endAt, priority, placement } = parsed.data;
+        const optEn = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
         const banner = await prisma.banner.create({
             data: {
                 imageUrl,
                 title,
+                titleEn: optEn(titleEn),
                 subtitle: subtitle ?? null,
+                subtitleEn: optEn(subtitleEn),
                 ctaText: ctaText ?? null,
+                ctaTextEn: optEn(ctaTextEn),
                 ctaLink: ctaLink ?? null,
                 startAt: startAt ? new Date(startAt) : null,
                 endAt: endAt ? new Date(endAt) : null,

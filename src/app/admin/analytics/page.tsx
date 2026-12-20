@@ -91,7 +91,7 @@ export default function AnalyticsPage() {
               <button
                 key={r.value}
                 onClick={() => setDays(r.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                   days === r.value
                     ? "bg-emerald-500 text-white shadow-sm"
                     : "text-slate-500 hover:text-slate-700"

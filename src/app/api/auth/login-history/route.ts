@@ -9,14 +9,16 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/prisma";
+import { getServerLanguage, tr } from "@/lib/i18n/server";
 
 // GET /api/auth/login-history — Lấy lịch sử đăng nhập gần nhất
 export async function GET() {
+    const lang = await getServerLanguage();
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
         }
 
         const history = await prisma.loginhistory.findMany({
@@ -37,6 +39,6 @@ export async function GET() {
         return NextResponse.json({ history });
     } catch (error) {
         logger.error("Login history error", error as Error, { context: "auth-login-history-api" });
-        return NextResponse.json({ error: "Failed to fetch" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải dữ liệu", "Failed to fetch") }, { status: 500 });
     }
 }

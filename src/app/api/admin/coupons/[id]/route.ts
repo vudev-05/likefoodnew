@@ -5,26 +5,30 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import prisma from "../../../../../lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { z } from "zod";
+import { couponMinOrderValueSchema, couponUsageLimitSchema } from "@/lib/validations/coupon";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
+
+const dateString = z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: "Ngày không hợp lệ" });
 
 const updateCouponSchema = z.object({
     code: z.string().min(1).max(50).optional(),
     discountType: z.enum(["PERCENTAGE", "FIXED"]).optional(),
-    discountValue: z
+    discountValue: z.coerce
         .number()
-        .positive("discountValue phải dương")
-        .max(100, "Tỷ lệ giảm tối đa 100%")
+        .positive("Giá trị giảm phải lớn hơn 0")
         .optional(),
-    minOrderValue: z.number().min(0).optional().nullable(),
-    maxDiscount: z.number().positive().optional().nullable(),
-    usageLimit: z.number().int().positive().optional().nullable(),
-    startDate: z.string().datetime().optional(),
-    endDate: z.string().datetime().optional(),
+    minOrderValue: couponMinOrderValueSchema,
+    maxDiscount: z.preprocess((v) => (v === "" ? null : v), z.coerce.number().positive().nullable()).optional(),
+    usageLimit: couponUsageLimitSchema,
+    startDate: dateString.optional(),
+    endDate: dateString.optional(),
     isActive: z.boolean().optional(),
     category: z.string().max(100).optional(),
 });
@@ -35,10 +39,11 @@ export async function PUT(
     { params }: { params: Promise<{ id: string }> }
 ) {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const lang = getRequestLanguage(req);
     try {
         const { id } = await params;
         const body = await req.json();
@@ -46,15 +51,30 @@ export async function PUT(
         const parsed = updateCouponSchema.safeParse(body);
         if (!parsed.success) {
             return NextResponse.json(
-                { error: "Dữ liệu không hợp lệ", details: parsed.error.flatten().fieldErrors },
+                { error: tr(lang, "Dữ liệu không hợp lệ", "Invalid data"), details: parsed.error.flatten().fieldErrors },
                 { status: 400 }
             );
         }
         const data = parsed.data;
 
-        // Validate PERCENTAGE <= 100
-        if (data.discountType === "PERCENTAGE" && data.discountValue && data.discountValue > 100) {
-            return NextResponse.json({ error: "Tỷ lệ giảm giá không thể vượt quá 100%" }, { status: 400 });
+        const current = await prisma.coupon.findUnique({
+            where: { id: Number(id) },
+            select: { discountType: true, discountValue: true, startDate: true, endDate: true },
+        });
+        if (!current) {
+            return NextResponse.json({ error: tr(lang, "Mã giảm giá không tồn tại", "Coupon not found") }, { status: 404 });
+        }
+
+        // PERCENTAGE must stay <= 100 (checked against the resulting type/value, FIXED has no cap)
+        const nextType = data.discountType ?? current.discountType;
+        const nextValue = data.discountValue ?? current.discountValue;
+        if (nextType === "PERCENTAGE" && nextValue > 100) {
+            return NextResponse.json({ error: tr(lang, "Tỷ lệ giảm giá không thể vượt quá 100%", "A percentage discount cannot exceed 100%") }, { status: 400 });
+        }
+        const nextStart = data.startDate ? new Date(data.startDate) : current.startDate;
+        const nextEnd = data.endDate ? new Date(data.endDate) : current.endDate;
+        if (nextEnd <= nextStart) {
+            return NextResponse.json({ error: tr(lang, "Ngày kết thúc phải sau ngày bắt đầu", "The end date must be after the start date") }, { status: 400 });
         }
 
         const coupon = await prisma.coupon.update({
@@ -86,7 +106,7 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string }> }
 ) {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

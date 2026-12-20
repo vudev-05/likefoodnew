@@ -87,20 +87,20 @@ export function CouponSection({
     };
 
     return (
-        <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-            <h3 className="font-black text-lg mb-4">{t("cart.couponCode")}</h3>
+        <div className="bg-white rounded-2xl p-4 md:p-5 border border-slate-100 shadow-sm">
+            <h3 className="text-base font-extrabold text-slate-900 mb-3">{t("cart.couponCode")}</h3>
 
             {couponApplied ? (
-                <div className="flex items-center justify-between p-4 bg-green-50 border border-green-200 rounded-2xl">
+                <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
                     <div className="flex items-center gap-2">
-                        <span className="text-green-600 font-bold">{appliedCouponCode}</span>
-                        <span className="text-green-600 text-sm">
+                        <span className="text-emerald-600 font-bold">{appliedCouponCode}</span>
+                        <span className="text-emerald-600 text-sm">
                             -{formatPrice(couponDiscount)}
                         </span>
                     </div>
                     <button
                         onClick={handleRemoveCoupon}
-                        className="text-sm text-red-500 hover:text-red-600 font-medium"
+                        className="text-sm text-rose-600 hover:text-rose-700 font-medium"
                     >
                         {t('cart.remove')}
                     </button>
@@ -112,12 +112,12 @@ export function CouponSection({
                         value={couponCode}
                         onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                         placeholder={t('cart.enterCouponCode')}
-                        className="flex-1 h-14 px-5 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-sm"
+                        className="flex-1 min-w-0 h-10 px-3.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
                     />
                     <Button
                         onClick={handleApplyCoupon}
                         disabled={couponLoading}
-                        className="h-14 px-8 rounded-2xl font-bold uppercase tracking-wide"
+                        className="h-10 px-4 rounded-xl font-semibold"
                     >
                         {couponLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : t("cart.apply")}
                     </Button>

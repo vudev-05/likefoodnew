@@ -177,7 +177,7 @@ export function BehaviorTab() {
           <button
             key={tab.id}
             onClick={() => setSubTab(tab.id)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
               subTab === tab.id
                 ? "bg-emerald-500 text-white"
                 : "text-slate-500 hover:text-slate-700 hover:bg-white"

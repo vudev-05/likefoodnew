@@ -21,11 +21,6 @@ export async function generateMetadata(): Promise<Metadata> {
  description,
  alternates: {
  canonical: "/policies/return",
- languages: {
- 'vi': '/policies/return?lang=vi',
- 'en': '/policies/return?lang=en',
- 'x-default': '/policies/return',
- },
  },
  openGraph: {
  title,
@@ -34,6 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
  locale: isEn ? "en_US" : "vi_VN",
  alternateLocale: isEn ? "vi_VN" : "en_US",
  url: `${baseUrl}/policies/return`,
+ images: [{ url: `${baseUrl}/og-image.png`, width: 1200, height: 630, alt: "LIKEFOOD" }],
  },
  };
 }

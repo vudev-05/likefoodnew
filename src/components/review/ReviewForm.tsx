@@ -181,7 +181,7 @@ export function ReviewForm({
 
     if (!session) {
         return (
-            <div className="text-center p-8 bg-slate-50 rounded-3xl">
+            <div className="text-center p-8 bg-slate-50 rounded-2xl">
                 <p className="text-slate-600 font-medium mb-4">
                     {language === "vi" ? "Vui lòng đăng nhập để đánh giá" : "Please login to write a review"}
                 </p>
@@ -284,7 +284,7 @@ export function ReviewForm({
                             ) : (
                                 <Image
                                     src={item.url}
-                                    alt="Review media"
+                                    alt={language === "vi" ? "Ảnh/video đánh giá" : "Review media"}
                                     fill
                                     className="object-cover"
                                     sizes="80px"
@@ -374,8 +374,8 @@ export function ReviewModal({ isOpen, ...props }: ReviewModalProps) {
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="bg-white rounded-[3rem] p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto">
-                <h3 className="text-2xl font-black uppercase tracking-tighter mb-6">
+            <div className="bg-white rounded-2xl p-5 md:p-6 shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+                <h3 className="text-lg md:text-xl font-extrabold tracking-tight text-slate-900 mb-4">
                     {language === "vi" ? "Viết đánh giá" : "Write a Review"}
                 </h3>
                 <ReviewForm {...props} />

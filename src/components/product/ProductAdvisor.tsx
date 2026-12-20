@@ -204,7 +204,7 @@ export default function ProductAdvisor({
                 <h5>Gợi ý sản phẩm:</h5>
                 <div className="advisor-product-grid">
                   {result.products.map((p) => (
-                    <a key={p.id} href={`/product/${p.slug}`} className="advisor-product-card">
+                    <a key={p.id} href={`/products/${p.slug}`} className="advisor-product-card">
                       <span className="ap-name">{p.name}</span>
                       <span className="ap-price">${p.price.toFixed(2)}</span>
                     </a>

@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth";
 import type { Session } from "next-auth";
+import { isAdminRole as isAdminLevelRole } from "./roles";
 
 export type UserRole = "USER" | "ADMIN" | "SUPER_ADMIN";
 
@@ -43,7 +44,7 @@ export async function requireAdmin(): Promise<AuthResult> {
   if (!auth.authorized || !auth.session) return { authorized: false, error: auth.error };
 
   const role = (auth.session.user.role as UserRole) || "USER";
-  if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
+  if (!isAdminLevelRole(role)) {
     return { 
       authorized: false, 
       error: NextResponse.json({ error: "Forbidden - Admin access required" }, { status: 403 }) 
@@ -71,8 +72,8 @@ export async function requireSuperAdmin(): Promise<AuthResult> {
 /**
  * Helper to check if a role is admin-level
  */
-export function isAdminRole(role?: string): boolean {
-  return role === "ADMIN" || role === "SUPER_ADMIN";
+export function isAdminRole(role?: string | null): boolean {
+  return isAdminLevelRole(role);
 }
 
 /**

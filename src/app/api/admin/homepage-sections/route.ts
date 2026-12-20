@@ -3,17 +3,54 @@
  * Full CRUD for homepage sections
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
 
+/** Giới hạn độ dài cột tiếng Anh theo schema: VarChar(255), VarChar(500), Text */
+const SECTION_EN_LIMITS = {
+  titleEn: 255,
+  subtitleEn: 500,
+  descriptionEn: 65535,
+} as const;
+
+type SectionEnField = keyof typeof SECTION_EN_LIMITS;
+
+/**
+ * Chuẩn hoá các trường tiếng Anh (tùy chọn).
+ * undefined → không đổi; null/"" → null (fallback tiếng Việt).
+ */
+function parseSectionEnFields(
+  source: Record<string, unknown>
+): { data: Partial<Record<SectionEnField, string | null>>; error?: string } {
+  const data: Partial<Record<SectionEnField, string | null>> = {};
+  for (const field of Object.keys(SECTION_EN_LIMITS) as SectionEnField[]) {
+    const raw = source[field];
+    if (raw === undefined) continue;
+    if (raw === null) {
+      data[field] = null;
+      continue;
+    }
+    if (typeof raw !== "string") {
+      return { data, error: `${field} phải là chuỗi` };
+    }
+    const trimmed = raw.trim();
+    if (trimmed.length > SECTION_EN_LIMITS[field]) {
+      return { data, error: `${field} tối đa ${SECTION_EN_LIMITS[field]} ký tự` };
+    }
+    data[field] = trimmed || null;
+  }
+  return { data };
+}
+
 // GET - Get all homepage sections (admin)
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -32,7 +69,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -41,6 +78,11 @@ export async function POST(request: Request) {
 
     if (!key) {
       return NextResponse.json({ error: "Key là bắt buộc" }, { status: 400 });
+    }
+
+    const enParsed = parseSectionEnFields(body);
+    if (enParsed.error) {
+      return NextResponse.json({ error: enParsed.error }, { status: 400 });
     }
 
     // Check for duplicate key
@@ -54,11 +96,13 @@ export async function POST(request: Request) {
 
     const section = await prisma.homepageSection.create({
       data: {
-        id: Number(crypto.randomUUID()),
         key,
         title: title || null,
+        titleEn: enParsed.data.titleEn ?? null,
         subtitle: subtitle || null,
+        subtitleEn: enParsed.data.subtitleEn ?? null,
         description: description || null,
+        descriptionEn: enParsed.data.descriptionEn ?? null,
         config: config || null,
         type: type || "grid",
         isActive: isActive !== false,
@@ -81,7 +125,7 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -92,9 +136,19 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Danh sách items không hợp lệ" }, { status: 400 });
     }
 
+    // Validate các trường tiếng Anh trước khi ghi DB
+    const parsedEn: Array<Partial<Record<SectionEnField, string | null>>> = [];
+    for (const item of items) {
+      const enParsed = parseSectionEnFields(item && typeof item === "object" ? (item as Record<string, unknown>) : {});
+      if (enParsed.error) {
+        return NextResponse.json({ error: enParsed.error }, { status: 400 });
+      }
+      parsedEn.push(enParsed.data);
+    }
+
     await Promise.all(
-      items.map(async (item: { id: string; position?: number; isActive?: boolean; title?: string; subtitle?: string; description?: string; config?: unknown; limit?: number }) => {
-        const updateData: Record<string, unknown> = {};
+      items.map(async (item: { id: string; position?: number; isActive?: boolean; title?: string; subtitle?: string; description?: string; config?: unknown; limit?: number }, index: number) => {
+        const updateData: Record<string, unknown> = { ...parsedEn[index] };
         
         if (item.position !== undefined) updateData.position = item.position;
         if (item.isActive !== undefined) updateData.isActive = item.isActive;
@@ -122,7 +176,7 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

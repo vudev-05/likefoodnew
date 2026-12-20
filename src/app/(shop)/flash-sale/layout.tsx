@@ -28,11 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
  ],
  alternates: {
  canonical: "/flash-sale",
- languages: {
- 'vi': '/flash-sale?lang=vi',
- 'en': '/flash-sale?lang=en',
- 'x-default': '/flash-sale',
- },
  },
  openGraph: {
  title,

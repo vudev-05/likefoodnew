@@ -9,11 +9,15 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useCart } from "@/contexts/CartContext";
+import { useCartReprice } from "@/hooks/useCartReprice";
+import { CartRepriceNotice } from "@/components/cart/CartRepriceNotice";
 import { ShoppingBag, ArrowLeft, Bookmark } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import ProductCard from "@/components/product/ProductCard";
-import { RelatedProduct } from "@/types/product";
+import { analytics } from "@/lib/analytics/sdk";
+import { recToCard, type RecCardProduct } from "@/lib/recommendations/to-card";
+import type { RecProduct } from "@/lib/ai/recommendation-engine";
 import { logger } from "@/lib/logger";
 import { useLanguage } from "@/lib/i18n/context";
 import { CartItemList, CartSummary, CouponSection, SavedItemsList } from "@/components/cart";
@@ -23,8 +27,10 @@ import EmptyState from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 
 export default function CartPage() {
-    const { items, removeItem, updateQuantity, addItem } = useCart();
-    const { t, isVietnamese } = useLanguage();
+    const { items, removeItem, updateQuantity, addItem, applyItemUpdates } = useCart();
+    const { t, language } = useLanguage();
+    // Re-price stored lines against the server (sale windows, flash sales, stock)
+    const { notice: repriceNotice, dismissNotice: dismissRepriceNotice } = useCartReprice(items, applyItemUpdates, language);
     const [couponCode, setCouponCode] = useState("");
     const [couponApplied, setCouponApplied] = useState(false);
     const [couponDiscount, setCouponDiscount] = useState(0);
@@ -66,9 +72,9 @@ export default function CartPage() {
         return items.filter(item => selectedIds.has(String(item.id))).reduce((sum, item) => sum + item.quantity, 0);
     }, [items, selectedIds]);
 
-    // Memoize to prevent RelatedProductsSection from refetching on every render
-    const relatedCategories = useMemo(() =>
-        [...new Set(items.map(i => i.category || 'all'))],
+    // Stable key of cart product ids so the suggestions only refetch when the cart contents change
+    const cartProductKey = useMemo(() =>
+        [...new Set(items.map(i => i.productId))].sort((a, b) => a - b).join(","),
         [items]
     );
 
@@ -102,14 +108,14 @@ export default function CartPage() {
             return [...prev, { ...item, productId: item.productId }];
         });
         removeItem(String(item.id));
-        toast.success(t('cart.savedForLater').replace('{name}', item.name));
+        toast.success(t('cart.savedForLater').replace('{name}', (language === "en" && item.nameEn) || item.name));
     };
 
     const moveToCart = (item: SavedItem) => {
         if (!item.productId) return;
         addItem(item);
         setSavedForLater(prev => prev.filter(i => i.id !== item.id));
-        toast.success(t('cart.addedToCart').replace('{name}', item.name));
+        toast.success(t('cart.addedToCart').replace('{name}', (language === "en" && item.nameEn) || item.name));
     };
 
     const removeSaved = (id: string) => {
@@ -123,32 +129,32 @@ export default function CartPage() {
 
     if (items.length === 0) {
         const quickLinks = [
-            { label: t('navbar.driedFish'), href: "/products?category=C%C3%A1+kh%C3%B4" },
-            { label: t('navbar.shrimpSquid'), href: "/products?category=H%E1%BA%A3i+s%E1%BA%A3n" },
-            { label: t('navbar.spices'), href: "/products?category=Gia+v%E1%BB%8B" },
-            { label: t('shopPage.tagGift'), href: "/products?tag=gift" },
+            { label: t('navbar.driedFish'), href: "/products?category=ca-kho" },
+            { label: t('navbar.shrimpSquid'), href: "/products?category=tom-muc-kho" },
+            { label: t('navbar.spices'), href: "/products?category=gia-vi-viet" },
+            { label: t('shopPage.tagGift'), href: "/products?category=gifts" },
         ];
         return (
-            <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-8">
+            <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 <EmptyState
                     icon={ShoppingBag}
                     title={t("cart.emptyCart")}
                     description={t("cart.emptyCartDesc")}
                     action={
-                        <div className="flex flex-col items-center gap-8">
+                        <div className="flex flex-col items-center gap-4">
                             <Link href="/products" prefetch={true}>
-                                <Button size="lg" className="rounded-full px-10 py-7 font-black uppercase tracking-widest shadow-xl shadow-primary/20 hover:scale-105 active:scale-95 transition-all">
+                                <Button className="h-11 px-5 text-base font-semibold rounded-xl shadow-sm">
                                     {t("cart.shopNow")}
                                 </Button>
                             </Link>
 
-                            <div className="mt-2 flex flex-wrap justify-center gap-3">
+                            <div className="flex flex-wrap justify-center gap-2">
                                 {quickLinks.map((link) => (
                                     <Link
                                         key={link.href}
                                         href={link.href}
                                         prefetch={true}
-                                        className="px-5 py-2.5 rounded-full border-2 border-slate-200 text-sm font-bold text-slate-600 hover:border-primary hover:text-primary transition-colors bg-white shadow-sm"
+                                        className="px-3.5 py-1.5 rounded-full border border-slate-200 text-sm font-medium text-slate-600 hover:border-emerald-200 hover:text-emerald-700 transition-colors bg-white"
                                     >
                                         {link.label}
                                     </Link>
@@ -162,56 +168,55 @@ export default function CartPage() {
     }
 
     return (
-        <div className="min-h-screen bg-white pb-24 lg:pb-20">
-            {/* Hero Section */}
-            <div className="relative overflow-hidden bg-white text-slate-800 border-b border-slate-100">
-                <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
-                <div className="absolute top-0 right-0 w-96 h-96 bg-white/5 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3" />
+        <div className="min-h-screen bg-slate-50 pb-24 lg:pb-12">
+            {/* Page header */}
+            <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+                <nav className="mb-3 flex items-center gap-1.5 text-xs text-slate-500" aria-label="Breadcrumb">
+                    <Link href="/" className="hover:text-emerald-700 transition-colors">{t("common.home")}</Link>
+                    <span className="text-slate-300">/</span>
+                    <span className="text-slate-700 font-medium">{t("common.cart")}</span>
+                </nav>
+                <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+                    <div>
+                        <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
+                            {t("cart.yourCart")} <span className="text-emerald-600">({items.length})</span>
+                        </h1>
+                        <Link href="/products" prefetch={true} className="mt-1 inline-flex items-center text-sm text-slate-500 hover:text-emerald-700 transition-colors group">
+                            <ArrowLeft className="w-3.5 h-3.5 mr-1 group-hover:-translate-x-1 transition-transform" /> {t("shop.continueShopping")}
+                        </Link>
+                    </div>
 
-                <div className="relative w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-4 lg:py-8">
-                    <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center">
-                                <ShoppingBag className="w-6 h-6 text-white" />
-                            </div>
-                            <div>
-                                <h1 className="text-xl sm:text-2xl lg:text-3xl font-black uppercase tracking-tighter text-white">
-                                    {t("cart.yourCart")} <span className="text-white/60">({items.length})</span>
-                                </h1>
-                                <Link href="/products" prefetch={true} className="inline-flex items-center text-xs font-bold text-white/50 hover:text-white transition-colors group">
-                                    <ArrowLeft className="w-3 h-3 mr-1 group-hover:-translate-x-1 transition-transform" /> {t("shop.continueShopping")}
-                                </Link>
-                            </div>
-                        </div>
-
-                        <div className="flex gap-1.5">
-                            <button
-                                onClick={() => setShowSavedTab(false)}
-                                className={`px-5 py-2.5 rounded-full font-bold text-xs transition-all ${!showSavedTab
-                                    ? "bg-white text-primary shadow-lg"
-                                    : "bg-white/15 text-white/80 hover:bg-white/25"
-                                    }`}
-                            >
-                                {t("common.cart")} ({items.length})
-                            </button>
-                            <button
-                                onClick={() => setShowSavedTab(true)}
-                                className={`px-5 py-2.5 rounded-full font-bold text-xs transition-all ${showSavedTab
-                                    ? "bg-white text-primary shadow-lg"
-                                    : "bg-white/15 text-white/80 hover:bg-white/25"
-                                    }`}
-                            >
-                                <Bookmark className="w-3.5 h-3.5 inline mr-1" />
-                                {t('cart.savedItems')} ({savedForLater.length})
-                            </button>
-                        </div>
+                    <div className="inline-flex gap-1 p-1 bg-white border border-slate-100 rounded-xl shadow-sm self-start md:self-auto">
+                        <button
+                            onClick={() => setShowSavedTab(false)}
+                            className={`h-9 px-4 rounded-lg font-semibold text-sm transition-all ${!showSavedTab
+                                ? "bg-primary text-white shadow-sm"
+                                : "text-slate-600 hover:bg-slate-50"
+                                }`}
+                        >
+                            <ShoppingBag className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+                            {t("common.cart")} ({items.length})
+                        </button>
+                        <button
+                            onClick={() => setShowSavedTab(true)}
+                            className={`h-9 px-4 rounded-lg font-semibold text-sm transition-all ${showSavedTab
+                                ? "bg-primary text-white shadow-sm"
+                                : "text-slate-600 hover:bg-slate-50"
+                                }`}
+                        >
+                            <Bookmark className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+                            {t('cart.savedItems')} ({savedForLater.length})
+                        </button>
                     </div>
                 </div>
             </div>
 
-            <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] mt-8">
-                <div className="lg:grid lg:grid-cols-12 lg:gap-8">
+            <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 mt-4 md:mt-6">
+                <div className="lg:grid lg:grid-cols-12 lg:gap-6">
                 <div className="lg:col-span-8">
+                    {!showSavedTab && (
+                        <CartRepriceNotice notice={repriceNotice} onDismiss={dismissRepriceNotice} className="mb-3" />
+                    )}
                     {showSavedTab ? (
                         <SavedItemsList
                             items={savedForLater}
@@ -234,7 +239,7 @@ export default function CartPage() {
                     )}
                 </div>
 
-                <div className="lg:col-span-4 mt-6 lg:mt-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
+                <div className="lg:col-span-4 mt-4 lg:mt-0 space-y-4 lg:sticky lg:top-24 lg:self-start">
                     <CouponSection
                         couponCode={couponCode}
                         setCouponCode={setCouponCode}
@@ -259,45 +264,49 @@ export default function CartPage() {
 
             {/* Related Products Suggestions */}
             {items.length > 0 && (
-                <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] mt-10">
-                    <h2 className="text-xl font-black uppercase tracking-tighter mb-5">{t('cart.youMayAlsoLike')}</h2>
-                    <RelatedProductsSection categories={relatedCategories} />
+                <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 mt-6 md:mt-8">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-4">{t('cart.youMayAlsoLike')}</h2>
+                    <RelatedProductsSection cartProductKey={cartProductKey} />
                 </div>
             )}
         </div>
     );
 }
 
-function RelatedProductsSection({ categories }: { categories: string[] }) {
-    const [products, setProducts] = useState<RelatedProduct[]>([]);
+/** Personalized complements for the cart (bought-together with cart items, behavior, trending fallback). */
+function RelatedProductsSection({ cartProductKey }: { cartProductKey: string }) {
+    const [products, setProducts] = useState<RecCardProduct[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        const controller = new AbortController();
         const fetchRelated = async () => {
             try {
-                const params = new URLSearchParams();
-                if (categories.length > 0 && categories[0] !== 'all') {
-                    params.set('category', categories[0]);
-                }
-                params.set('limit', '4');
-                const res = await fetch(`/api/products?${params}`);
-                const data = await res.json();
-                setProducts(data.products?.slice(0, 4) || []);
-            } catch {
+                const { anonymousId, sessionId } = analytics.getIdentity();
+                const params = new URLSearchParams({ limit: '6' });
+                if (cartProductKey) params.set('exclude', cartProductKey);
+                if (anonymousId) params.set('anonymousId', anonymousId);
+                if (sessionId) params.set('sessionId', sessionId);
+                const res = await fetch(`/api/recommendations/personalized?${params}`, { cache: 'no-store', signal: controller.signal });
+                const data: { products?: RecProduct[] } = await res.json();
+                setProducts((data.products ?? []).slice(0, 4).map(recToCard));
+            } catch (error) {
+                if ((error as Error).name === 'AbortError') return;
                 logger.warn('Failed to load related products', { context: 'cart-page' });
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
         fetchRelated();
-    }, [categories]);
+        return () => controller.abort();
+    }, [cartProductKey]);
 
-    if (loading) return <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6"><div className="h-48 sm:h-64 bg-slate-100 rounded-2xl animate-pulse" /><div className="h-48 sm:h-64 bg-slate-100 rounded-2xl animate-pulse" /></div>;
+    if (loading) return <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3"><div className="aspect-[3/4] bg-slate-100 rounded-2xl animate-pulse" /><div className="aspect-[3/4] bg-slate-100 rounded-2xl animate-pulse" /></div>;
 
     if (products.length === 0) return null;
 
     return (
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3">
             {products.map((product) => (
                 <ProductCard key={product.id} product={product} />
             ))}

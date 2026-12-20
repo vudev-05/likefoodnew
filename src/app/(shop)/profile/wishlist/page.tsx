@@ -41,7 +41,7 @@ export default function WishlistPage() {
  const router = useRouter();
  const { status: sessionStatus } = useSession();
  const { addItem } = useCart();
- const { t, isVietnamese } = useLanguage();
+ const { t, isVietnamese, language } = useLanguage();
  const [products, setProducts] = useState<WishlistProduct[]>([]);
  const [isLoading, setIsLoading] = useState(true);
  const [removingId, setRemovingId] = useState<number | null>(null);
@@ -59,7 +59,10 @@ export default function WishlistPage() {
  } finally {
  setIsLoading(false);
  }
- }, []);
+ // The API localizes product/category names from the language cookie,
+ // so refetch when the user switches language.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [language]);
 
  useEffect(() => {
  if (sessionStatus === "unauthenticated") {
@@ -119,14 +122,14 @@ export default function WishlistPage() {
 
  if (products.length === 0) {
  return (
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-8">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
  <EmptyState
  icon={Heart}
  title={isVietnamese ? "Chưa có sản phẩm yêu thích" : "No favorites yet"}
  description={isVietnamese ? "Hãy thêm sản phẩm bạn thích vào danh sách yêu thích để dễ dàng tìm lại sau nhé!" : "Add products you love to your favorites to easily find them later!"}
  action={
  <Link href="/products" prefetch={true}>
- <Button className="bg-primary text-slate-900 px-10 py-5 rounded-full font-black uppercase tracking-widest shadow-2xl shadow-primary/30 hover:bg-primary/90 transition-all transform hover:scale-105 active:scale-95">
+ <Button className="bg-primary text-white px-5 py-2.5 rounded-xl font-semibold shadow-sm hover:bg-primary/90 transition-all transform active:scale-[0.98] text-sm">
  {isVietnamese ? "Khám phá sản phẩm" : "Explore Products"}
  </Button>
  </Link>
@@ -137,33 +140,30 @@ export default function WishlistPage() {
  }
 
  return (
- <div className="min-h-screen bg-white pb-20">
+ <div className="min-h-screen bg-slate-50 pb-12">
  {/* Hero Section */}
- <div className="relative overflow-hidden bg-white text-slate-800 border-b border-slate-100">
- <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
- <div className="absolute top-0 right-0 w-96 h-96 bg-slate-50 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3" />
-
- <div className="relative w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-6 lg:py-8">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+ <div className="rounded-2xl bg-white border border-slate-100 shadow-sm p-5 md:p-6">
  <div className="flex items-center gap-3 mb-3">
- <div className="w-12 h-12 bg-white border-slate-200 border  rounded-2xl flex items-center justify-center">
- <Heart className="w-6 h-6 text-slate-900" />
+ <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center">
+ <Heart className="w-5 h-5 text-emerald-600" />
  </div>
  <Link href="/products" prefetch={true} className="flex items-center gap-1.5 text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">
  <ArrowLeft className="w-4 h-4" />
  {isVietnamese ? "Tiếp tục mua sắm" : "Continue Shopping"}
  </Link>
  </div>
- <h1 className="text-3xl lg:text-4xl font-black uppercase tracking-tighter text-slate-900 mb-2">
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 mb-1">
  {isVietnamese ? "Danh sách yêu thích" : "Wishlist"} <span className="text-slate-500">({products.length})</span>
  </h1>
- <p className="text-slate-600 font-medium">
+ <p className="text-sm text-slate-500">
  {isVietnamese ? "Những sản phẩm bạn đã lưu vào danh sách yêu thích" : "Products you've saved to your favorites"}
  </p>
  </div>
  </div>
 
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] mt-8">
- <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+ <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3">
  {products.map((product) => (
  (() => {
  const hasSalePrice = product.salePrice != null && product.salePrice < product.price;
@@ -177,45 +177,45 @@ export default function WishlistPage() {
  return (
  <div
  key={product.id}
- className="bg-white rounded-xl border border-slate-100 shadow-md shadow-slate-100/50 overflow-hidden group hover:shadow-xl transition-all duration-300"
+ className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden group hover:shadow-md transition-all duration-300 flex flex-col"
  >
  <Link href={`/products/${product.slug || product.id}`} prefetch={true}>
- <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
+ <div className="relative aspect-square bg-slate-100 overflow-hidden">
  {product.image ? (
  <Image
  src={product.image}
  alt={product.name}
  fill
- className="object-cover transition-transform duration-500 group-hover:scale-110"
- sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+ className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+ sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
  />
  ) : (
  <div className="absolute inset-0 flex items-center justify-center">
- <ShoppingBag className="w-16 h-16 text-slate-200" />
+ <ShoppingBag className="w-10 h-10 text-slate-200" />
  </div>
  )}
  {product.isFlashSale && (
- <div className="absolute top-3 left-3 bg-slate-100 border border-slate-200 px-3 py-1 rounded-full text-xs font-black text-slate-900 uppercase tracking-widest shadow-lg">
+ <div className="absolute top-2 left-2 bg-rose-600 px-2 py-0.5 rounded-full text-[10px] font-bold text-white uppercase">
  {isVietnamese ? "Giảm sốc" : "Flash Sale"}
  </div>
  )}
  </div>
  </Link>
 
- <div className="p-5">
+ <div className="p-3 flex flex-col flex-1">
  <Link href={`/products/${product.slug || product.id}`} prefetch={true}>
- <h3 className="font-black text-lg hover:text-primary transition-colors line-clamp-2 mb-2">
+ <h3 className="text-sm font-semibold text-slate-800 hover:text-emerald-700 transition-colors line-clamp-2 mb-1.5 min-h-[2.5rem]">
  {product.name}
  </h3>
  </Link>
 
- <div className="mb-4">
+ <div className="mb-3 mt-auto">
  <PriceDisplay
  currentPrice={currentPrice}
  originalPrice={comparePrice}
  salePrice={comparePrice ? currentPrice : undefined}
  isOnSale={!!comparePrice}
- size="md"
+ size="sm"
  showDiscountBadge={false}
  />
  </div>
@@ -224,9 +224,9 @@ export default function WishlistPage() {
  <Button
  onClick={() => handleAddToCart(product)}
  disabled={product.inventory <= 0}
- className="flex-1 h-11 rounded-full bg-primary hover:bg-primary/90 text-slate-900 font-bold text-sm"
+ className="flex-1 h-9 px-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-xs"
  >
- <ShoppingCart className="w-4 h-4 mr-2" />
+ <ShoppingCart className="w-4 h-4 mr-1" />
  {product.inventory > 0 ? t('shop.addToCart') : t('shop.outOfStock')}
  </Button>
  <Button
@@ -235,7 +235,7 @@ export default function WishlistPage() {
  onClick={() => handleRemoveFromWishlist(product.id)}
  disabled={removingId === product.id}
  aria-label={t('shop.removeFromWishlist')}
- className="h-11 w-11 rounded-full border-2 border-slate-200 hover:border-red-500 hover:bg-red-50 hover:text-red-500 transition-all"
+ className="h-9 w-9 shrink-0 rounded-xl border border-slate-200 hover:border-red-500 hover:bg-red-50 hover:text-red-500 transition-all"
  >
  {removingId === product.id ? (
  <Loader2 className="w-4 h-4 animate-spin" />

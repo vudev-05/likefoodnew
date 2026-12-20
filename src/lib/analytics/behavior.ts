@@ -1,13 +1,13 @@
-"use server";
-
 /**
+ * Server-only behavior tracking helpers (used by API routes / webhooks).
+ * Intentionally NOT a "use server" module: these must never be callable as client server actions.
+ *
  * LIKEFOOD - Vietnamese Specialty Marketplace
  * Copyright (c) 2026 LIKEFOOD Team
  * Licensed under the MIT License
  * https://github.com/tranquocvu-3011/likefood
  */
 
-import type { Prisma } from "@/generated/client";
 import prisma from "@/lib/prisma";
 
 const EVENT_TYPES = [
@@ -33,6 +33,7 @@ const EVENT_TYPES = [
   "signup",
   "login",
   "logout",
+  "voucher_save",
 ] as const;
 
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -41,6 +42,7 @@ export interface BehaviorEvent {
   id?: number;
   userId?: number;
   sessionId: string;
+  anonymousId?: string;
   eventType: EventType;
   eventData: Record<string, unknown>;
   url?: string;
@@ -57,33 +59,63 @@ function normalizeEventType(value: string): EventType {
   return isEventType(value) ? value : "page_view";
 }
 
-function toInputJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
-  return value as Prisma.InputJsonObject;
+/** eventData is stored as a JSON string (LongText) — parse it back into an object. */
+function toRecord(value: unknown): Record<string, unknown> {
+  if (!value) return {};
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+  if (typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  return {};
 }
 
-function toRecord(value: Prisma.JsonValue | null): Record<string, unknown> {
-  if (!value || Array.isArray(value) || typeof value !== "object") {
-    return {};
-  }
-
-  return value as Record<string, unknown>;
+/** True when a purchase event for this order was already stored (client page + Stripe webhook). */
+async function purchaseAlreadyTracked(orderId: unknown): Promise<boolean> {
+  const id = Number(orderId);
+  if (!Number.isInteger(id) || id <= 0) return false;
+  const existing = await prisma.behaviorEvent.findFirst({
+    where: {
+      eventType: "purchase",
+      OR: [
+        { eventData: { contains: `"orderId":${id},` } },
+        { eventData: { contains: `"orderId":${id}}` } },
+      ],
+    },
+    select: { id: true },
+  });
+  return !!existing;
 }
 
 export async function trackEvent(event: Omit<BehaviorEvent, "id" | "createdAt">): Promise<number> {
   try {
-    const createdEvent = await prisma.behaviorEvent.create({
-      data: {
-        userId: event.userId ?? null,
-        sessionId: event.sessionId,
-        eventType: event.eventType,
-        eventData: JSON.stringify(event.eventData),
-        url: event.url,
-        referrer: event.referrer,
-        deviceType: event.deviceType,
-      },
-    });
-
-    return createdEvent.id;
+    if (event.eventType === "purchase" && (await purchaseAlreadyTracked(event.eventData.orderId))) {
+      return 0;
+    }
+    const data = {
+      userId: event.userId ?? null,
+      sessionId: event.sessionId,
+      eventType: event.eventType,
+      eventData: JSON.stringify(event.eventData),
+      url: event.url,
+      referrer: event.referrer,
+      deviceType: event.deviceType,
+    };
+    try {
+      const created = await prisma.behaviorEvent.create({
+        data: event.anonymousId ? { ...data, anonymousId: event.anonymousId } : data,
+      });
+      return created.id;
+    } catch (error) {
+      // A server started before the anonymousId column/client existed rejects the field — keep tracking without it.
+      if (!event.anonymousId) throw error;
+      const created = await prisma.behaviorEvent.create({ data });
+      return created.id;
+    }
   } catch (error) {
     console.error("trackEvent error:", error);
     return 0;
@@ -231,6 +263,7 @@ export async function getRecentEvents(sessionId: string, limit = 50): Promise<Be
   return events.map((event) => ({
     ...event,
     userId: event.userId ?? undefined,
+    anonymousId: event.anonymousId ?? undefined,
     url: event.url ?? undefined,
     referrer: event.referrer ?? undefined,
     eventType: normalizeEventType(event.eventType),

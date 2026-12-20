@@ -11,11 +11,12 @@ import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { decryptForDisplay, encrypt } from "@/lib/encryption";
+import { decryptForDisplay, encrypt } from "@/lib/encryption";
+import { getRequestLanguage, tr, type Lang } from "@/lib/i18n/server";
 
-const addressUpdateSchema = z.object({
+const addressUpdateSchema = (lang: Lang) => z.object({
     fullName: z.string().min(1).max(100),
-    phone: z.string().regex(/^[0-9+\-\s]{7,20}$/, "Số điện thoại không hợp lệ"),
+    phone: z.string().regex(/^[0-9+\-\s]{7,20}$/, tr(lang, "Số điện thoại không hợp lệ", "Invalid phone number")),
     address: z.string().min(1).max(500),
     city: z.string().min(1).max(100),
     state: z.string().max(100).optional().nullable(),
@@ -29,19 +30,20 @@ export async function PUT(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
         const { id } = await params;
         const body = await req.json();
-        const parsed = addressUpdateSchema.safeParse(body);
+        const parsed = addressUpdateSchema(lang).safeParse(body);
         if (!parsed.success) {
             return NextResponse.json(
-                { error: "Dữ liệu không hợp lệ", details: parsed.error.flatten().fieldErrors },
+                { error: tr(lang, "Dữ liệu không hợp lệ", "Invalid data"), details: parsed.error.flatten().fieldErrors },
                 { status: 400 }
             );
         }
@@ -56,7 +58,7 @@ export async function PUT(
         });
 
         if (!existingAddress) {
-            return NextResponse.json({ error: "Address not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy địa chỉ", "Address not found") }, { status: 404 });
         }
 
         // If this is set as default, unset other defaults
@@ -92,7 +94,7 @@ export async function PUT(
         });
     } catch (error) {
         logger.error("Address update error", error as Error, { context: "user-addresses-id-api" });
-        return NextResponse.json({ error: "Failed to update address" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể cập nhật địa chỉ", "Failed to update address") }, { status: 500 });
     }
 }
 
@@ -101,10 +103,11 @@ export async function DELETE(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -118,16 +121,16 @@ export async function DELETE(
         });
 
         if (!existingAddress) {
-            return NextResponse.json({ error: "Address not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy địa chỉ", "Address not found") }, { status: 404 });
         }
 
         await prisma.address.delete({
             where: { id: Number(id) },
         });
 
-        return NextResponse.json({ message: "Address deleted successfully" });
+        return NextResponse.json({ message: tr(lang, "Đã xóa địa chỉ", "Address deleted successfully") });
     } catch (error) {
         logger.error("Address delete error", error as Error, { context: "user-addresses-id-api" });
-        return NextResponse.json({ error: "Failed to delete address" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể xóa địa chỉ", "Failed to delete address") }, { status: 500 });
     }
 }

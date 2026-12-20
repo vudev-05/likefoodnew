@@ -5,7 +5,10 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { validateFlashPrice } from "@/lib/products/price-rules";
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -24,6 +27,7 @@ export async function GET(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     try {
         const { id } = await params;
 
@@ -34,6 +38,7 @@ export async function GET(
                     select: {
                         id: true,
                         name: true,
+                        nameEn: true,
                         slug: true,
                         image: true,
                         price: true,
@@ -56,7 +61,7 @@ export async function GET(
             context: "flash-sales-products-api-get"
         });
         return NextResponse.json(
-            { error: "Lỗi khi tải sản phẩm Flash Sale" },
+            { error: tr(lang, "Lỗi khi tải sản phẩm Flash Sale", "Failed to load Flash Sale products") },
             { status: 500 }
         );
     }
@@ -67,10 +72,11 @@ export async function POST(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
-        if (!session?.user || session.user.role !== "ADMIN") {
-            return NextResponse.json({ error: "Bạn không có quyền thực hiện thao tác này" }, { status: 403 });
+        if (!session?.user || !isAdminRole(session.user.role)) {
+            return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "You do not have permission to do this") }, { status: 403 });
         }
 
         const { id } = await params;
@@ -78,7 +84,7 @@ export async function POST(
 
         const parsed = addProductSchema.safeParse(body);
         if (!parsed.success) {
-            const firstError = parsed.error.issues[0]?.message || "Dữ liệu không hợp lệ";
+            const firstError = parsed.error.issues[0]?.message || tr(lang, "Dữ liệu không hợp lệ", "Invalid data");
             return NextResponse.json({ error: firstError }, { status: 400 });
         }
 
@@ -91,7 +97,7 @@ export async function POST(
 
         if (!campaign) {
             return NextResponse.json(
-                { error: "Không tìm thấy chiến dịch Flash Sale" },
+                { error: tr(lang, "Không tìm thấy chiến dịch Flash Sale", "Flash Sale campaign not found") },
                 { status: 404 }
             );
         }
@@ -104,9 +110,14 @@ export async function POST(
 
         if (!product) {
             return NextResponse.json(
-                { error: "Không tìm thấy sản phẩm" },
+                { error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") },
                 { status: 404 }
             );
+        }
+
+        const flashPriceError = validateFlashPrice(flashSalePrice, product.price, lang);
+        if (flashPriceError) {
+            return NextResponse.json({ error: flashPriceError }, { status: 400 });
         }
 
         // Check if product already in campaign
@@ -121,7 +132,7 @@ export async function POST(
 
         if (existing) {
             return NextResponse.json(
-                { error: "Sản phẩm này đã có trong chiến dịch" },
+                { error: tr(lang, "Sản phẩm này đã có trong chiến dịch", "This product is already in the campaign") },
                 { status: 409 }
             );
         }
@@ -139,6 +150,7 @@ export async function POST(
                 product: {
                     select: {
                         name: true,
+                        nameEn: true,
                         slug: true,
                         price: true
                     }
@@ -158,7 +170,7 @@ export async function POST(
             context: "flash-sales-products-api-post"
         });
         return NextResponse.json(
-            { error: "Lỗi khi thêm sản phẩm vào Flash Sale. Vui lòng thử lại." },
+            { error: tr(lang, "Lỗi khi thêm sản phẩm vào Flash Sale. Vui lòng thử lại.", "Failed to add the product to the Flash Sale. Please try again.") },
             { status: 500 }
         );
     }
@@ -169,10 +181,11 @@ export async function DELETE(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
-        if (!session?.user || session.user.role !== "ADMIN") {
-            return NextResponse.json({ error: "Bạn không có quyền thực hiện thao tác này" }, { status: 403 });
+        if (!session?.user || !isAdminRole(session.user.role)) {
+            return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "You do not have permission to do this") }, { status: 403 });
         }
 
         const { id } = await params;
@@ -181,7 +194,7 @@ export async function DELETE(
 
         if (!productId) {
             return NextResponse.json(
-                { error: "productId là bắt buộc" },
+                { error: tr(lang, "productId là bắt buộc", "productId is required") },
                 { status: 400 }
             );
         }
@@ -189,7 +202,7 @@ export async function DELETE(
         const numProductId = Number(productId);
         if (isNaN(numProductId) || numProductId <= 0) {
             return NextResponse.json(
-                { error: "productId không hợp lệ" },
+                { error: tr(lang, "productId không hợp lệ", "Invalid productId") },
                 { status: 400 }
             );
         }
@@ -209,7 +222,7 @@ export async function DELETE(
             context: "flash-sales-products-api-delete"
         });
         return NextResponse.json(
-            { error: "Lỗi khi xoá sản phẩm khỏi Flash Sale" },
+            { error: tr(lang, "Lỗi khi xoá sản phẩm khỏi Flash Sale", "Failed to remove the product from the Flash Sale") },
             { status: 500 }
         );
     }

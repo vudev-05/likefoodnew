@@ -5,26 +5,41 @@
  * Smart Hybrid ChatbotAI — AI Chat + Live Chat nhân viên
  * Powered by ChatGPT + Polling realtime
  * Copyright (c) 2026 LIKEFOOD Team
+ *
+ * UI rules (see src/lib/motion.ts):
+ *  - Launcher: 56px bg-primary circle, fades/scales in once after load, no loops.
+ *  - Panel: 300 ms EASE_OUT from the launcher corner (desktop) / spring bottom sheet (< 640px).
+ *  - Bubbles: popIn only for messages that arrive while the panel is open.
+ *  - Only loops: typing dots, streaming caret, "waiting for agent" dot.
  */
 
-// Force Turbopack recompile - no Bot icon used here
-import { useEffect, useRef, useState, useCallback, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useChatOpen } from "@/contexts/ChatOpenContext";
+import { DEFAULT_CONTACT, telHref } from "@/lib/contact-defaults";
 import { analytics } from "@/lib/analytics/sdk";
 import { useLanguage } from "@/lib/i18n/context";
+import { DURATION, EASE_OUT, popIn } from "@/lib/motion";
+import ChatProductCards, { extractProductSlugs } from "@/components/chat/ChatProductCards";
+import {
+  LAUNCHER_BOTTOM,
+  LAUNCHER_SHAPE,
+  useFloatingVisibility,
+  useIsMobileViewport,
+} from "@/components/chat/useFloatingVisibility";
 import DOMPurify from "isomorphic-dompurify";
 import {
-  ArrowUp,
-  RotateCcw,
-  Sparkles,
-  X,
-  Minus,
-  Zap,
-  Headphones,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  Headphones,
+  Minus,
+  RotateCcw,
+  X,
 } from "lucide-react";
 
 /* ─── Types ─── */
@@ -34,10 +49,18 @@ interface Message {
   content: string;
   timestamp: Date;
   senderType?: "USER" | "ADMIN" | "AI";
+  /** Failed request: shows a retry button that re-sends `retryText`. */
+  isError?: boolean;
+  retryText?: string;
+  /** Stable React key when `id` is swapped for the server id (live chat). */
+  uiKey?: number;
 }
 
 type ChatMode = "ai" | "live";
 type LiveChatStatus = "OPEN" | "ASSIGNED" | "CLOSED" | null;
+
+const MAX_MESSAGE_LENGTH = 2000; // same limit as /api/ai/chat/stream
+const AI_TIMEOUT_MS = 90_000;
 
 const INITIAL_MESSAGE_VI = {
   id: 1,
@@ -69,6 +92,8 @@ const QUICK_REPLIES_EN = [
   { emoji: "📦", text: "Track order" },
 ];
 
+const STATUS_LINE = /^_[^_]+_$/;
+
 /* ─── Helpers ─── */
 function formatTime(date: Date) {
   return date.toLocaleTimeString("vi-VN", {
@@ -86,95 +111,153 @@ function renderMarkdown(text: string) {
 
   const rawHtml = processedText
     // Links: [text](url)
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" class="text-emerald-600 underline hover:text-emerald-700" target="_blank" rel="noopener noreferrer">$1</a>')
-    .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold">$1</strong>')
+    // Internal links (/products/...) open in the same tab, external ones in a new tab
+    .replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a href="$2" class="font-semibold text-emerald-700 underline decoration-emerald-300 underline-offset-2 hover:decoration-emerald-600">$1</a>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" class="font-medium text-emerald-700 underline decoration-emerald-300 underline-offset-2 hover:decoration-emerald-600" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/^#{1,4}\s+(.+)$/gm, '<strong class="font-semibold text-slate-900">$1</strong>')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>')
+    .replace(/~~(.*?)~~/g, '<s class="text-slate-400">$1</s>')
+    .replace(/^_([^_<>]+)_$/gm, '<em class="text-slate-500">$1</em>')
     .replace(/\*(.*?)\*/g, '<em>$1</em>')
     .replace(/\n/g, '<br/>');
 
   return DOMPurify.sanitize(rawHtml, {
-    ALLOWED_TAGS: ['br', 'strong', 'em', 'a'],
+    ALLOWED_TAGS: ['br', 'strong', 'em', 'a', 's'],
     ALLOWED_ATTR: ['class', 'href', 'target', 'rel'],
   });
 }
 
-/* ─── Typing Indicator ─── */
-function TypingIndicator() {
-  return (
-    <div className="flex items-end gap-2.5">
-      <BotAvatar size="sm" />
-      <div className="rounded-2xl rounded-bl-md bg-white px-4 py-3 shadow-sm border border-slate-100">
-        <div className="flex items-center gap-1">
-          <motion.span className="block h-2 w-2 rounded-full bg-emerald-400" animate={{ y: [0, -6, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0 }} />
-          <motion.span className="block h-2 w-2 rounded-full bg-emerald-400" animate={{ y: [0, -6, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.15 }} />
-          <motion.span className="block h-2 w-2 rounded-full bg-emerald-400" animate={{ y: [0, -6, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.3 }} />
-        </div>
-      </div>
-    </div>
-  );
-}
+/** Soft blinking caret appended while an answer is streaming (trusted markup, added after sanitising). */
+const CARET_HTML =
+  '<span aria-hidden="true" class="ml-0.5 inline-block h-[1.05em] w-[2px] translate-y-[3px] rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none"></span>';
 
-/* ─── Bot Avatar ─── */
-function BotAvatar({ size = "md" }: { size?: "sm" | "md" }) {
+/* ─── Avatars ─── */
+function BotAvatar({ size = "sm" }: { size?: "sm" | "md" }) {
   const dims = size === "sm" ? "h-7 w-7" : "h-9 w-9";
-  const imgSize = size === "sm" ? 20 : 26;
+  const imgSize = size === "sm" ? 18 : 24;
   return (
-    <div className={`${dims} shrink-0 rounded-full bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 flex items-center justify-center shadow-lg shadow-emerald-200/50 ring-2 ring-white overflow-hidden`}>
-      <Image src="/ChatBotAI.png" alt="AI" width={imgSize} height={imgSize} className="object-contain" />
+    <div className={`${dims} flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-50 ring-1 ring-emerald-100`}>
+      <Image src="/ChatBotAI.png" alt="" width={imgSize} height={imgSize} className="object-contain" />
     </div>
   );
 }
 
-/* ─── Admin Avatar (for live chat) ─── */
 function AdminAvatar({ size = "sm" }: { size?: "sm" | "md" }) {
   const dims = size === "sm" ? "h-7 w-7" : "h-9 w-9";
   return (
-    <div className={`${dims} shrink-0 rounded-full bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-200/50 ring-2 ring-white`}>
-      <Headphones className={size === "sm" ? "h-3.5 w-3.5 text-white" : "h-4.5 w-4.5 text-white"} />
+    <div className={`${dims} flex shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-600 ring-1 ring-sky-100`}>
+      <Headphones className={size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4"} />
+    </div>
+  );
+}
+
+/* ─── Typing Indicator (3 dots + optional status text) ─── */
+function TypingBubble({ status, isVietnamese }: { status?: string; isVietnamese: boolean }) {
+  return (
+    <div className="flex items-end gap-2">
+      <BotAvatar size="sm" />
+      <div
+        className="flex min-h-10 items-center gap-2.5 rounded-2xl rounded-bl-md border border-slate-200 bg-white px-3.5 py-2.5"
+        role="status"
+        aria-label={isVietnamese ? "LIKEFOOD AI đang trả lời" : "LIKEFOOD AI is typing"}
+      >
+        <span className="flex items-center gap-1" aria-hidden>
+          {[0, 0.15, 0.3].map((delay) => (
+            <motion.span
+              key={delay}
+              className="block h-1.5 w-1.5 rounded-full bg-emerald-500"
+              animate={{ opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
+              transition={{ duration: 0.9, repeat: Infinity, ease: "easeInOut", delay }}
+            />
+          ))}
+        </span>
+        {status && <span className="text-[13px] text-slate-500">{status}</span>}
+      </div>
     </div>
   );
 }
 
 /* ─── Message Bubble ─── */
-function MessageBubble({ message, isLast }: { message: Message; isLast: boolean }) {
+function MessageBubble({
+  message,
+  isLast,
+  animateIn,
+  isStreaming,
+  isVietnamese,
+  onRetry,
+  onProductNavigate,
+}: {
+  message: Message;
+  isLast: boolean;
+  animateIn: boolean;
+  isStreaming: boolean;
+  isVietnamese: boolean;
+  onRetry: (message: Message) => void;
+  onProductNavigate: () => void;
+}) {
   const isModel = message.role === "model";
   const isAdmin = message.senderType === "ADMIN";
+  const html = useMemo(
+    () => renderMarkdown(message.content) + (isStreaming ? CARET_HTML : ""),
+    [message.content, isStreaming]
+  );
+  const productSlugs = useMemo(
+    () => (isModel && !isStreaming && !message.isError ? extractProductSlugs(message.content) : []),
+    [isModel, isStreaming, message.isError, message.content]
+  );
+
+  const bubbleClass = !isModel
+    ? "rounded-br-md bg-primary text-white"
+    : message.isError
+      ? "rounded-bl-md border border-rose-100 bg-rose-50 text-rose-700"
+      : isAdmin
+        ? "rounded-bl-md border border-sky-100 bg-sky-50 text-slate-700"
+        : "rounded-bl-md border border-slate-200 bg-white text-slate-700";
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.2, ease: "easeOut" }}
-      className={`flex items-end gap-2.5 ${isModel ? "justify-start" : "justify-end"}`}
+      variants={popIn}
+      initial={animateIn ? "hidden" : false}
+      animate="show"
+      className={`flex items-end gap-2 ${isModel ? "justify-start" : "justify-end"}`}
     >
       {isModel && (isAdmin ? <AdminAvatar size="sm" /> : <BotAvatar size="sm" />)}
 
-      <div className={`group relative max-w-[82%] ${isModel ? "" : "order-1"}`}>
-        <div
-          className={`rounded-2xl px-4 py-2.5 text-[13.5px] leading-relaxed ${isModel
-            ? isAdmin
-              ? "rounded-bl-md bg-blue-50 text-slate-700 shadow-sm border border-blue-100"
-              : "rounded-bl-md bg-white text-slate-700 shadow-sm border border-slate-100"
-            : "rounded-br-md bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-200/30"
-            }`}
-        >
+      <div className={`group relative min-w-0 ${isModel ? "max-w-[85%]" : "max-w-[80%]"}`}>
+        <div className={`rounded-2xl px-3.5 py-2.5 text-sm leading-6 ${bubbleClass}`}>
           {isAdmin && (
-            <p className="text-[10px] font-bold text-blue-500 mb-0.5">Nhân viên LIKEFOOD</p>
+            <p className="mb-0.5 text-[11px] font-semibold text-sky-600">
+              {isVietnamese ? "Nhân viên LIKEFOOD" : "LIKEFOOD support"}
+            </p>
           )}
           <div
-            className="whitespace-pre-wrap [&_strong]:font-semibold"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }}
+            className={`break-words [overflow-wrap:anywhere] ${!isModel ? "[&_a]:text-white [&_a]:decoration-white/60 [&_strong]:text-white" : ""}`}
+            dangerouslySetInnerHTML={{ __html: html }}
           />
+          {message.isError && message.retryText && (
+            <button
+              type="button"
+              onClick={() => onRetry(message)}
+              className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 transition-colors duration-150 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              {isVietnamese ? "Thử lại" : "Retry"}
+            </button>
+          )}
         </div>
 
+        {productSlugs.length > 0 && (
+          <ChatProductCards slugs={productSlugs} isVietnamese={isVietnamese} onNavigate={onProductNavigate} />
+        )}
+
         <div
-          className={`mt-1 text-[10px] font-medium transition-opacity ${isLast ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-            } ${isModel ? "text-slate-400 pl-1" : "text-slate-400 text-right pr-1"}`}
+          className={`mt-1 text-[11px] text-slate-400 transition-opacity duration-150 ${isLast ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+            } ${isModel ? "pl-1" : "pr-1 text-right"}`}
         >
           {formatTime(message.timestamp)}
         </div>
       </div>
-
-      
     </motion.div>
   );
 }
@@ -182,72 +265,86 @@ function MessageBubble({ message, isLast }: { message: Message; isLast: boolean 
 /* ─── Waiting for Agent Banner ─── */
 function WaitingBanner({ isVietnamese, status }: { isVietnamese: boolean; status: "OPEN" | "ASSIGNED" }) {
   const isAssigned = status === "ASSIGNED";
+  const chip =
+    "inline-flex h-7 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-600 transition-colors duration-150 hover:border-emerald-200 hover:text-emerald-700";
   return (
     <motion.div
-      initial={{ opacity: 0, y: 4 }}
+      initial={{ opacity: 0, y: -4 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`mx-3 mb-2 rounded-xl border px-3.5 py-3 ${
-        isAssigned
-          ? "bg-gradient-to-br from-emerald-50 to-teal-50 border-emerald-100"
-          : "bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-100"
-      }`}
+      transition={{ duration: DURATION.base, ease: EASE_OUT }}
+      className="shrink-0 border-b border-slate-100 bg-white px-4 py-3"
     >
-      {/* Pulsing indicator */}
-      <div className="flex items-center gap-2 mb-2.5">
-        <div className="relative flex items-center justify-center">
-          <span className={`absolute h-3 w-3 rounded-full animate-ping opacity-50 ${isAssigned ? "bg-emerald-400" : "bg-blue-400"}`} />
-          <span className={`relative h-2.5 w-2.5 rounded-full ${isAssigned ? "bg-emerald-500" : "bg-blue-500"}`} />
-        </div>
-        <p className={`text-[11.5px] font-semibold ${isAssigned ? "text-emerald-700" : "text-blue-700"}`}>
+      <div className="mb-2 flex items-center gap-2">
+        <span className="relative flex h-2.5 w-2.5" aria-hidden>
+          {!isAssigned && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-60 motion-reduce:animate-none" />}
+          <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${isAssigned ? "bg-emerald-500" : "bg-sky-500"}`} />
+        </span>
+        <p className={`text-[13px] font-semibold ${isAssigned ? "text-emerald-700" : "text-sky-700"}`} role="status">
           {isAssigned
             ? (isVietnamese ? "Đã kết nối với nhân viên" : "Connected with support agent")
             : (isVietnamese ? "Vui lòng đợi nhân viên kết nối..." : "Please wait for an agent to connect...")}
         </p>
       </div>
 
-      {/* Contact links */}
-      <p className="text-[10.5px] text-slate-500 mb-2">
-        {isVietnamese
-          ? "Trong khi đợi, bạn có thể liên hệ qua:"
-          : "While waiting, you can reach us via:"}
+      <p className="mb-2 text-xs text-slate-500">
+        {isVietnamese ? "Trong khi đợi, bạn có thể liên hệ qua:" : "While waiting, you can reach us via:"}
       </p>
-      <div className="flex flex-wrap gap-1.5 mb-2.5">
-        <a href="mailto:tranquocvu3011@gmail.com" target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-red-600 border border-red-100 hover:bg-red-50 transition shadow-sm">
-          <span>✉️</span> Gmail
+      <div className="mb-2.5 flex flex-wrap gap-1.5">
+        <a href={`mailto:${DEFAULT_CONTACT.email}`} target="_blank" rel="noopener noreferrer" className={chip}>
+          <span aria-hidden>✉️</span> Gmail
         </a>
-        <a href="https://t.me/tranquocvu3011" target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-sky-600 border border-sky-100 hover:bg-sky-50 transition shadow-sm">
-          <span>✈️</span> Telegram
+        <a href="https://t.me/tranquocvu3011" target="_blank" rel="noopener noreferrer" className={chip}>
+          <span aria-hidden>✈️</span> Telegram
         </a>
-        <a href="https://www.facebook.com/vudev05" target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-blue-600 border border-blue-100 hover:bg-blue-50 transition shadow-sm">
-          <span>💬</span> Facebook
+        <a href="https://www.facebook.com/vudev05" target="_blank" rel="noopener noreferrer" className={chip}>
+          <span aria-hidden>💬</span> Facebook
         </a>
-        <a href="tel:+14023158105"
-          className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-emerald-600 border border-emerald-100 hover:bg-emerald-50 transition shadow-sm">
-          <span>📞</span> 402-315-8105
+        <a href={telHref(DEFAULT_CONTACT.phone)} className={chip}>
+          <span aria-hidden>📞</span> {DEFAULT_CONTACT.phone}
         </a>
       </div>
 
-      {/* Browse products suggestion */}
-      <Link href="/products" className="flex items-center gap-2 rounded-lg bg-white/80 border border-emerald-100 px-3 py-2 hover:bg-emerald-50 transition group">
-        <span className="text-base">🛒</span>
-        <div>
-          <p className="text-[11px] font-semibold text-emerald-700 group-hover:text-emerald-800">
-            {isVietnamese
-              ? "Xem toàn bộ sản phẩm LIKEFOOD"
-              : "Browse all LIKEFOOD products"}
-          </p>
-          <p className="text-[9.5px] text-slate-400">
-            {isVietnamese
-              ? "Có lẽ bạn sẽ thích đấy... 😊"
-              : "You might find something you love... 😊"}
-          </p>
-        </div>
-        <span className="ml-auto text-slate-300 group-hover:text-emerald-500 transition">→</span>
+      <Link
+        href="/products"
+        className="group flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 transition-colors duration-150 hover:border-emerald-200 hover:bg-emerald-50"
+      >
+        <span className="text-base" aria-hidden>🛒</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-semibold text-slate-700 group-hover:text-emerald-700">
+            {isVietnamese ? "Xem toàn bộ sản phẩm LIKEFOOD" : "Browse all LIKEFOOD products"}
+          </span>
+          <span className="block text-[11px] text-slate-400">
+            {isVietnamese ? "Có lẽ bạn sẽ thích đấy... 😊" : "You might find something you love... 😊"}
+          </span>
+        </span>
+        <span className="text-slate-300 transition-colors duration-150 group-hover:text-emerald-600" aria-hidden>→</span>
       </Link>
     </motion.div>
+  );
+}
+
+/* ─── Header icon button ─── */
+function HeaderIconButton({
+  onClick,
+  label,
+  children,
+  className = "",
+}: {
+  onClick: () => void;
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 ${className}`}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -256,10 +353,13 @@ function WaitingBanner({ isVietnamese, status }: { isVietnamese: boolean; status
 /* ═══════════════════════════════════════════════════════════ */
 
 export default function ChatbotAI() {
+  const router = useRouter();
+  const { status: authStatus } = useSession();
   const { setChatOpen } = useChatOpen();
   const { t, language, isVietnamese } = useLanguage();
+  const isMobile = useIsMobileViewport();
+  const { visible: launcherVisible } = useFloatingVisibility(400);
   const [isOpen, setIsOpen] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
   const [input, setInput] = useState("");
   const [aiMessages, setAiMessages] = useState<Message[]>([isVietnamese ? INITIAL_MESSAGE_VI : INITIAL_MESSAGE_EN]);
   const [liveMessages, setLiveMessages] = useState<Message[]>([]);
@@ -270,11 +370,13 @@ export default function ChatbotAI() {
       const saved = localStorage.getItem("likefood_ai_chat");
       if (saved) {
         const data = JSON.parse(saved);
-        if (Date.now() - data.lastUpdated < 10 * 60 * 1000) {
-          setAiMessages(data.messages.map((m: any) => ({
-            ...m,
-            timestamp: new Date(m.timestamp)
-          })));
+        if (Date.now() - data.lastUpdated < 24 * 60 * 60 * 1000) {
+          setAiMessages(
+            (data.messages as Array<Omit<Message, "timestamp"> & { timestamp: string }>)
+              // An answer that was still streaming when the page was left has no content: drop it
+              .filter((m) => m.role === "user" || (m.content && !STATUS_LINE.test(m.content.trim())))
+              .map((m) => ({ ...m, timestamp: new Date(m.timestamp) }))
+          );
         } else {
           localStorage.removeItem("likefood_ai_chat");
         }
@@ -291,14 +393,22 @@ export default function ChatbotAI() {
     }));
   }, [aiMessages, isAiStateLoaded]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isVisible, setIsVisible] = useState(true);
-  const [lastScrollY, setLastScrollY] = useState(0);
+  const [streamingId, setStreamingId] = useState<number | null>(null);
   const [showQuickReplies, setShowQuickReplies] = useState(true);
   const [hasNotification, setHasNotification] = useState(false);
   const [notifMessage, setNotifMessage] = useState("");
+  const [showNotifBubble, setShowNotifBubble] = useState(false);
+  const [showNewPill, setShowNewPill] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const userScrolledUp = useRef(false);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const prevCountRef = useRef(0);
+  const notifTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const wasOpenRef = useRef(false);
 
   // ─── Live Chat State ───────────────────────────────────────
   const [chatMode, setChatMode] = useState<ChatMode>("ai");
@@ -308,9 +418,28 @@ export default function ChatbotAI() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [isEndingLiveChat, setIsEndingLiveChat] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastPollTimeRef = useRef<string | null>(null);
+  /** Id cursor: highest live-chat message id already received (null = history not loaded yet). */
+  const lastLiveIdRef = useRef<number | null>(null);
+  const pollBusyRef = useRef(false);
+  const liveChatIdRef = useRef<number | null>(null);
+  liveChatIdRef.current = liveChatId;
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const resumeCheckedRef = useRef(false);
   const closeNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isShowingCloseNoticeRef = useRef(false);
+
+  const busy = isLoading || streamingId !== null;
+
+  /*
+   * Messages that already existed when the panel opened (or the mode changed)
+   * render without an enter animation; only new ones pop in.
+   */
+  const baselineRef = useRef<{ key: string; ids: Set<number> }>({ key: "", ids: new Set() });
+  const baselineKey = `${isOpen}-${chatMode}`;
+  if (baselineRef.current.key !== baselineKey) {
+    baselineRef.current = { key: baselineKey, ids: new Set(messages.map((m) => m.uiKey ?? m.id)) };
+  }
 
   const resetToAiMode = useCallback(() => {
     if (closeNoticeTimerRef.current) {
@@ -321,14 +450,16 @@ export default function ChatbotAI() {
     setChatMode("ai");
     setLiveChatId(null);
     setLiveChatStatus(null);
-    lastPollTimeRef.current = null;
+    setLiveMessages([]);
+    lastLiveIdRef.current = null;
     if (pollRef.current) clearInterval(pollRef.current);
     setInput("");
     setShowQuickReplies(true);
     setAiMessages([isVietnamese ? INITIAL_MESSAGE_VI : INITIAL_MESSAGE_EN]);
   }, [isVietnamese]);
 
-  const showClosedNoticeThenExit = useCallback(() => {
+  /** Show who ended the live chat, then go back to a fresh AI conversation. */
+  const showClosedNoticeThenExit = useCallback((closedBy: "staff" | "self" = "staff") => {
     if (isShowingCloseNoticeRef.current) return;
     isShowingCloseNoticeRef.current = true;
 
@@ -342,9 +473,20 @@ export default function ChatbotAI() {
     setIsEndingLiveChat(false);
     setInput("");
 
-    const closeNotice = isVietnamese
-      ? "Phiên chat đã được đóng bởi nhân viên. Cảm ơn bạn đã liên hệ LIKEFOOD! Đang chuyển hướng🙏"
-      : "The chat session has been closed by support. Thank you for contacting LIKEFOOD! Redirecting🙏";
+    const closeNotice = closedBy === "self"
+      ? (isVietnamese
+        ? "Bạn đã kết thúc phiên chat. Cảm ơn bạn đã liên hệ LIKEFOOD! Đang chuyển hướng🙏"
+        : "You ended the chat session. Thank you for contacting LIKEFOOD! Redirecting🙏")
+      : (isVietnamese
+        ? "Phiên chat đã được đóng bởi nhân viên. Cảm ơn bạn đã liên hệ LIKEFOOD! Đang chuyển hướng🙏"
+        : "The chat session has been closed by support. Thank you for contacting LIKEFOOD! Redirecting🙏");
+
+    // Closed while the panel is hidden: tell the customer on the launcher
+    if (!isOpenRef.current && closedBy === "staff") {
+      setHasNotification(true);
+      setShowNotifBubble(true);
+      setNotifMessage(isVietnamese ? "Phiên hỗ trợ trực tiếp đã kết thúc 🙏" : "Your live support chat has ended 🙏");
+    }
 
     setLiveMessages((prev) => {
       const exists = prev.some((m) => m.content.includes("Đang chuyển hướng🙏") || m.content.includes("Redirecting🙏"));
@@ -365,45 +507,79 @@ export default function ChatbotAI() {
     closeNoticeTimerRef.current = setTimeout(() => {
       resetToAiMode();
       setIsOpen(false);
-      setIsMinimized(false);
       setChatOpen(false);
     }, 3000);
   }, [isVietnamese, resetToAiMode, setChatOpen]);
 
-  /* ─ Scroll hide for FAB ─ */
-  useEffect(() => {
-    const handleScroll = () => {
-      const y = window.scrollY;
-      setIsVisible(y <= lastScrollY || y < 120);
-      setLastScrollY(y);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [lastScrollY]);
+  /* ─ Auto-scroll: follow new content only when the reader is near the bottom ─ */
+  const handleMessagesScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    nearBottomRef.current = near;
+    if (near) setShowNewPill(false);
+  }, []);
 
-  /* ─ Auto-scroll on new message ─ */
-  useEffect(() => {
-    if (!scrollRef.current) return;
-    scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, isLoading]);
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+    nearBottomRef.current = true;
+    setShowNewPill(false);
+  }, []);
 
-  /* ─ Focus textarea ─ */
   useEffect(() => {
-    if (isOpen && !isMinimized) textareaRef.current?.focus();
-  }, [isOpen, isMinimized]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const added = messages.length > prevCountRef.current;
+    prevCountRef.current = messages.length;
+    if (nearBottomRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: added ? "smooth" : "auto" });
+    } else if (added) {
+      setShowNewPill(true);
+    }
+  }, [messages]);
 
-  /* ─ Escape to close ─ */
+  /* ─ Late content (product cards, images) grows the list: keep following it when near the bottom ─ */
   useEffect(() => {
-    const handleEscape = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) closeAssistant();
-    };
-    window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [isOpen]);
+    const content = contentRef.current;
+    const el = scrollRef.current;
+    if (!isOpen || !content || !el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (nearBottomRef.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(content);
+    return () => ro.disconnect();
+  }, [isOpen, chatMode]);
 
-  /* ─ Polling for live chat messages ─ */
+  /* ─ Open: jump to the latest message and focus the input. Close: focus back to the launcher ─ */
   useEffect(() => {
-    if (chatMode !== "live" || !liveChatId || !isOpen) {
+    if (isOpen) {
+      wasOpenRef.current = true;
+      const raf = requestAnimationFrame(() => {
+        const el = scrollRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+        nearBottomRef.current = true;
+        prevCountRef.current = messages.length;
+        setShowNewPill(false);
+        textareaRef.current?.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const active = document.activeElement;
+      if (!active || active === document.body || panelRef.current?.contains(active)) {
+        launcherRef.current?.focus({ preventScroll: true });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, chatMode]);
+
+
+  /* ─ Polling for live chat messages (id cursor). Keeps a slow poll while the panel is closed ─ */
+  useEffect(() => {
+    if (chatMode !== "live" || !liveChatId) {
       if (pollRef.current) {
         clearInterval(pollRef.current);
         pollRef.current = null;
@@ -411,35 +587,51 @@ export default function ChatbotAI() {
       return;
     }
 
-    const poll = async (isInitialPoll = false) => {
+    const chatId = liveChatId;
+    let cancelled = false;
+
+    const poll = async () => {
+      if (pollBusyRef.current) return;
+      pollBusyRef.current = true;
       try {
-        const sinceParam = lastPollTimeRef.current ? `?since=${lastPollTimeRef.current}` : "";
-        const res = await fetch(`/api/live-chat/${liveChatId}/messages${sinceParam}`);
-        if (!res.ok) return;
+        const isInitialPoll = lastLiveIdRef.current === null;
+        const cursor = isInitialPoll ? "" : `?afterId=${lastLiveIdRef.current}`;
+        const res = await fetch(`/api/live-chat/${chatId}/messages${cursor}`);
+        if (cancelled || liveChatIdRef.current !== chatId) return;
+        if (!res.ok) {
+          // Signed out, or the chat is gone / not ours any more: leave live mode quietly
+          if (res.status === 401 || res.status === 403 || res.status === 404) resetToAiMode();
+          return;
+        }
 
         const data = await res.json();
-        if (data.serverTime) lastPollTimeRef.current = data.serverTime;
+        if (cancelled || liveChatIdRef.current !== chatId) return;
+        if (typeof data.lastId === "number") {
+          lastLiveIdRef.current = Math.max(lastLiveIdRef.current ?? 0, data.lastId);
+        } else if (isInitialPoll) {
+          lastLiveIdRef.current = 0;
+        }
 
+        const closed = data.chatStatus === "CLOSED";
         if (data.chatStatus === "OPEN" || data.chatStatus === "ASSIGNED") {
           setLiveChatStatus(data.chatStatus);
         }
 
-        if (data.chatStatus === "CLOSED") {
-          showClosedNoticeThenExit();
-          return;
-        }
+        type ApiMessage = { id: number; senderType: "USER" | "ADMIN" | "AI"; content: string; createdAt: string };
+        const incoming: ApiMessage[] = (Array.isArray(data.messages) ? data.messages : []).filter((m: ApiMessage) => {
+          // Initial load: whole history. Later polls: only staff messages (own ones are added locally)
+          if (!isInitialPoll && m.senderType === "USER") return false;
+          // The server's (Vietnamese-only) close notice is replaced by the bilingual one below
+          if (closed && m.senderType === "AI") return false;
+          return true;
+        });
 
-        if (data.messages?.length > 0) {
+        if (incoming.length > 0) {
           setLiveMessages(prev => {
             const existingIds = new Set(prev.map(m => m.id));
-            const newMsgs: Message[] = data.messages
-              .filter((m: { id: number; senderType: string }) => {
-                if (existingIds.has(m.id)) return false;
-                // Initial load: lấy tất cả (history). Subsequent polls: chỉ ADMIN/AI
-                if (!isInitialPoll && m.senderType === "USER") return false;
-                return true;
-              })
-              .map((m: { id: number; senderType: string; content: string; createdAt: string }) => ({
+            const newMsgs: Message[] = incoming
+              .filter(m => !existingIds.has(m.id))
+              .map(m => ({
                 id: m.id,
                 role: m.senderType === "USER" ? "user" as const : "model" as const,
                 content: m.content,
@@ -448,60 +640,149 @@ export default function ChatbotAI() {
               }));
             return newMsgs.length > 0 ? [...prev, ...newMsgs] : prev;
           });
+
+          // Panel hidden: badge + bubble only for real replies from staff
+          const staffReplies = isInitialPoll ? 0 : incoming.filter(m => m.senderType === "ADMIN").length;
+          if (staffReplies > 0 && !isOpenRef.current) {
+            setHasNotification(true);
+            setShowNotifBubble(true);
+            setNotifMessage(isVietnamese ? "Nhân viên LIKEFOOD vừa trả lời bạn 💬" : "LIKEFOOD support replied to you 💬");
+          }
         }
+
+        if (closed) showClosedNoticeThenExit("staff");
       } catch {
         // Silent fail for polling
+      } finally {
+        pollBusyRef.current = false;
       }
     };
 
-    // Initial fetch of all messages (history)
-    if (!lastPollTimeRef.current) {
-      void poll(true);
-    }
-
-    pollRef.current = setInterval(() => poll(false), 3000);
+    void poll();
+    pollRef.current = setInterval(() => void poll(), isOpen ? 3000 : 10000);
     return () => {
+      cancelled = true;
       if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current = null;
     };
-  }, [chatMode, liveChatId, isOpen, resetToAiMode, showClosedNoticeThenExit]);
+  }, [chatMode, liveChatId, isOpen, isVietnamese, resetToAiMode, showClosedNoticeThenExit]);
+
+  /* ─ After a reload: resume the signed-in user's active live chat ─ */
+  useEffect(() => {
+    if (authStatus !== "authenticated" || resumeCheckedRef.current) return;
+    resumeCheckedRef.current = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/live-chat?mine=1");
+        if (!res.ok) return;
+        const data = await res.json();
+        const chat = data?.chat as { id: number; status: "OPEN" | "ASSIGNED" } | null;
+        // Never take over a session already started here, or an AI answer in progress
+        if (!chat?.id || liveChatIdRef.current || abortRef.current) return;
+        lastLiveIdRef.current = null;
+        setLiveMessages([]);
+        setLiveChatId(chat.id);
+        setLiveChatStatus(chat.status === "ASSIGNED" ? "ASSIGNED" : "OPEN");
+        setChatMode("live");
+        setShowQuickReplies(false);
+      } catch {
+        // Not critical: the user can still start a chat manually
+      }
+    })();
+  }, [authStatus]);
 
   /* ─ Cleanup on unmount ─ */
   useEffect(() => {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
       if (closeNoticeTimerRef.current) clearTimeout(closeNoticeTimerRef.current);
+      if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
+      abortRef.current?.abort();
     };
   }, []);
 
+  /* ─ Notification bubble hides by itself; the dot stays until the chat is opened ─ */
+  useEffect(() => {
+    if (!showNotifBubble) return;
+    const timer = setTimeout(() => setShowNotifBubble(false), 8000);
+    return () => clearTimeout(timer);
+  }, [showNotifBubble]);
+
   const openAssistant = useCallback(() => {
+    if (notifTimerRef.current) {
+      clearTimeout(notifTimerRef.current);
+      notifTimerRef.current = null;
+    }
     setIsOpen(true);
-    setIsMinimized(false);
     setChatOpen(true);
     setHasNotification(false);
+    setShowNotifBubble(false);
     setNotifMessage("");
+  }, [setChatOpen]);
+
+  /** Hide the panel; the conversation stays as it is. */
+  const minimizeAssistant = useCallback(() => {
+    setIsOpen(false);
+    setChatOpen(false);
   }, [setChatOpen]);
 
   const closeAssistant = useCallback(() => {
     setIsOpen(false);
-    setIsMinimized(false);
     setChatOpen(false);
+    if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
+    notifTimerRef.current = null;
+    // Live chat: the launcher only lights up for real staff replies (see the polling effect)
+    if (chatMode === "live") return;
     // Hiển thị notification sau 3 giây khi đóng chat
-    setTimeout(() => {
+    notifTimerRef.current = setTimeout(() => {
+      notifTimerRef.current = null;
       setHasNotification(true);
+      setShowNotifBubble(true);
       setNotifMessage(language === "vi"
-        ? "Bạn có tin nhắn từ LIKEFOOD AI👋"
-        : "You have a message from LIKEFOOD AI👋");
+        ? "Bạn có tin nhắn từ LIKEFOOD AI 👋"
+        : "You have a message from LIKEFOOD AI 👋");
     }, 3000);
-  }, [setChatOpen, language]);
+  }, [setChatOpen, language, chatMode]);
+
+  /* ─ Escape closes the panel ─ */
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") closeAssistant();
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isOpen, closeAssistant]);
+
+
+  /* ─ Internal links inside answers: client-side navigation; on mobile the sheet gets out of the way ─ */
+  const handleMessagesClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const anchor = (e.target as HTMLElement).closest("a");
+    if (!anchor) return;
+    const href = anchor.getAttribute("href") || "";
+    let path = href;
+    if (href.startsWith(window.location.origin)) path = href.slice(window.location.origin.length) || "/";
+    if (!path.startsWith("/") || path.startsWith("//") || anchor.target === "_blank") return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    router.push(path);
+    if (isMobile) minimizeAssistant();
+  };
+
+  const handleProductNavigate = useCallback(() => {
+    if (isMobile) minimizeAssistant();
+  }, [isMobile, minimizeAssistant]);
 
   const resetConversation = () => {
+    abortRef.current?.abort();
     setAiMessages([isVietnamese ? INITIAL_MESSAGE_VI : INITIAL_MESSAGE_EN]);
     setInput("");
     setShowQuickReplies(true);
     setChatMode("ai");
     setLiveChatId(null);
-    lastPollTimeRef.current = null;
+    lastLiveIdRef.current = null;
     if (pollRef.current) clearInterval(pollRef.current);
+    textareaRef.current?.focus();
   };
 
   const endLiveChat = async () => {
@@ -512,11 +793,24 @@ export default function ChatbotAI() {
 
     setIsEndingLiveChat(true);
     try {
-      await fetch(`/api/live-chat/${liveChatId}/close`, { method: "POST" });
-    } catch {
-      // Even if close API fails transiently, user side still resets to a new AI conversation.
-    } finally {
-      showClosedNoticeThenExit();
+      const res = await fetch(`/api/live-chat/${liveChatId}/close`, { method: "POST" });
+      // 404: the chat no longer exists, nothing left to close
+      if (!res.ok && res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || (isVietnamese ? "Không thể kết thúc phiên chat." : "Could not end the chat."));
+      }
+      showClosedNoticeThenExit("self");
+    } catch (error) {
+      // Keep the session: the chat is still open on the server
+      setIsEndingLiveChat(false);
+      setLiveMessages(prev => [...prev, {
+        id: Date.now(),
+        role: "model",
+        content: `❌ ${error instanceof Error && error.message !== "Failed to fetch"
+          ? error.message
+          : (isVietnamese ? "Không thể kết thúc phiên chat. Vui lòng thử lại." : "Could not end the chat. Please try again.")}`,
+        timestamp: new Date(),
+      }]);
     }
   };
 
@@ -525,10 +819,16 @@ export default function ChatbotAI() {
     setChatMode("live");
     setLiveChatId(null);
     setLiveChatStatus(null);
+    setLiveMessages([]);
+    lastLiveIdRef.current = null;
     setShowQuickReplies(false);
   };
 
   const startLiveChatSession = async () => {
+    // A new session never shows messages (or the close notice) of the previous one
+    setLiveMessages([]);
+    lastLiveIdRef.current = null;
+    isShowingCloseNoticeRef.current = false;
     setIsConnecting(true);
     try {
       const res = await fetch("/api/live-chat", {
@@ -555,15 +855,15 @@ export default function ChatbotAI() {
           }]);
           return;
         }
-        throw new Error(data?.error || "Không thể kết nối.");
+        throw new Error(data?.error || (isVietnamese ? "Không thể kết nối." : "Could not connect."));
       }
 
       const data = await res.json();
+      lastLiveIdRef.current = null;
       setLiveChatId(data.chatId);
       setChatMode("live");
-      // Always start in waiting state; switch to ASSIGNED only when admin clicks "Nhận xử lí".
-      setLiveChatStatus("OPEN");
-      lastPollTimeRef.current = null;
+      // Existing chat: keep its real status; a new one always starts waiting (ASSIGNED once staff picks it up).
+      setLiveChatStatus(data.status === "ASSIGNED" ? "ASSIGNED" : "OPEN");
     } catch (error) {
       setLiveMessages(prev => [...prev, {
         id: Date.now(),
@@ -583,16 +883,22 @@ export default function ChatbotAI() {
     setChatMode("ai");
     setLiveChatId(null);
     setLiveChatStatus(null);
-    lastPollTimeRef.current = null;
+    setLiveMessages([]);
+    lastLiveIdRef.current = null;
     if (pollRef.current) clearInterval(pollRef.current);
   };
 
   /* ─ Send message ─ */
   const sendMessage = async (value?: string) => {
-    const nextInput = (value ?? input).trim();
-    if (!nextInput || isLoading) return;
+    const nextInput = (value ?? input).trim().slice(0, MAX_MESSAGE_LENGTH);
+    if (!nextInput || busy) return;
 
     setShowQuickReplies(false);
+    // The reader just sent something: always bring the conversation to the bottom
+    nearBottomRef.current = true;
+
+    const mode = chatMode;
+    const setList = mode === "live" ? setLiveMessages : setAiMessages;
 
     const userMessage: Message = {
       id: Number(Date.now()),
@@ -602,14 +908,20 @@ export default function ChatbotAI() {
       senderType: "USER",
     };
 
-    if (chatMode === "live") { setLiveMessages((prev) => [...prev, userMessage]); } else { setAiMessages((prev) => [...prev, userMessage]); }
+    setList((prev) => [...prev, userMessage]);
     setInput("");
     setIsLoading(true);
 
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
+    let aiPlaceholderId: number | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const timeoutText = isVietnamese
+      ? "Phản hồi đang lâu hơn bình thường. Bạn bấm thử lại nhé! 🙏"
+      : "The answer is taking longer than usual. Please try again! 🙏";
+
     try {
-      if (chatMode === "live" && liveChatId) {
+      if (mode === "live" && liveChatId) {
         // ─── Live Chat Mode: gửi qua API ───────────────
         const res = await fetch(`/api/live-chat/${liveChatId}/messages`, {
           method: "POST",
@@ -619,11 +931,11 @@ export default function ChatbotAI() {
 
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          if (data?.error === "Phiên chat đã được đóng.") {
-            showClosedNoticeThenExit();
+          if (data?.code === "CHAT_CLOSED") {
+            showClosedNoticeThenExit("staff");
             return;
           }
-          throw new Error(data?.error || "Không thể gửi tin nhắn.");
+          throw new Error(data?.error || (isVietnamese ? "Không thể gửi tin nhắn." : "Could not send the message."));
         }
 
         // Update local message ID with server DB ID to prevent polling duplicates
@@ -631,7 +943,7 @@ export default function ChatbotAI() {
         if (data.message?.id) {
           setLiveMessages(prev =>
             prev.map(m =>
-              m.id === userMessage.id ? { ...m, id: data.message.id } : m
+              m.id === userMessage.id ? { ...m, id: data.message.id, uiKey: m.uiKey ?? m.id } : m
             )
           );
         }
@@ -641,6 +953,7 @@ export default function ChatbotAI() {
       } else {
         // ─── AI Chat Mode: SSE Streaming ──────────────
         const currentMsgId = Number(Date.now()) + 1;
+        aiPlaceholderId = currentMsgId;
         // Add an empty model message that will be filled by streaming
         setAiMessages((prev) => [...prev, {
           id: currentMsgId,
@@ -649,14 +962,27 @@ export default function ChatbotAI() {
           timestamp: new Date(),
           senderType: "AI" as const,
         }]);
+        setStreamingId(currentMsgId);
+
+        const controller = new AbortController();
+        abortRef.current = controller;
+        timeoutId = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
 
         const response = await fetch("/api/ai/chat/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             message: nextInput,
             sessionId: analytics.getSessionId(),
-            history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+            anonymousId: analytics.getAnonymousId(),
+            // Only real conversation turns: no welcome text, no italic status lines, no empty placeholders, no error bubbles
+            history: messages
+              .filter((m) => m.id !== INITIAL_MESSAGE_VI.id && m.id !== INITIAL_MESSAGE_EN.id)
+              .filter((m) => !m.isError)
+              .filter((m) => m.content.trim() && !STATUS_LINE.test(m.content.trim()))
+              .slice(-10)
+              .map((m) => ({ role: m.role, content: m.content })),
           }),
         });
 
@@ -672,33 +998,57 @@ export default function ChatbotAI() {
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let fullContent = "";
+          let buffer = "";
+          let eventType = "";
+          let errorOnly = false;
 
           try {
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
 
-              const text = decoder.decode(value, { stream: true });
-              const lines = text.split("\n");
+              // SSE lines can be split across network chunks — keep the partial tail
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() ?? "";
 
               for (const line of lines) {
                 const trimmedLine = line.trim();
-                if (!trimmedLine || !trimmedLine.startsWith("data: ")) continue;
+                if (trimmedLine.startsWith("event:")) {
+                  eventType = trimmedLine.slice(6).trim();
+                  continue;
+                }
+                if (!trimmedLine.startsWith("data:")) continue;
 
                 try {
-                  const dataStr = trimmedLine.slice(6);
-                  const evt = JSON.parse(dataStr);
+                  const evt = JSON.parse(trimmedLine.slice(5).trim());
+                  if (eventType === "thinking" && !fullContent && evt?.message) {
+                    // Status while the AI is reading the database
+                    const status = `_${evt.message}_`;
+                    setAiMessages((prev) =>
+                      prev.map((m) => (m.id === currentMsgId ? { ...m, content: status } : m))
+                    );
+                    continue;
+                  }
+                  if (eventType === "error" && !fullContent && evt?.message) {
+                    fullContent = evt.message;
+                    errorOnly = true;
+                  }
                   const content = evt?.data?.content || evt?.content || "";
                   if (content) {
                     fullContent = content;
+                    errorOnly = false;
+                  }
+                  if (fullContent) {
+                    const shown = fullContent;
                     setAiMessages((prev) =>
                       prev.map((m) =>
-                        m.id === currentMsgId ? { ...m, content: fullContent } : m
+                        m.id === currentMsgId ? { ...m, content: shown } : m
                       )
                     );
                   }
                 } catch {
-                  // Skip invalid JSON lines (e.g. event types)
+                  // Skip invalid JSON lines
                 }
               }
             }
@@ -707,11 +1057,14 @@ export default function ChatbotAI() {
           }
 
           // Ensure we have content, otherwise show error
-          if (!fullContent) {
+          if (!fullContent || errorOnly) {
+            const fallback = controller.signal.aborted
+              ? timeoutText
+              : fullContent || (isVietnamese ? "Mình đang cập nhật dữ liệu. Bạn thử hỏi lại nhé! 😊" : "I'm updating data. Please try again! 😊");
             setAiMessages((prev) =>
               prev.map((m) =>
                 m.id === currentMsgId
-                  ? { ...m, content: isVietnamese ? "Mình đang cập nhật dữ liệu. Bạn thử hỏi lại nhé! 😊" : "I'm updating data. Please try again! 😊" }
+                  ? { ...m, content: fallback, isError: true, retryText: nextInput }
                   : m
               )
             );
@@ -728,21 +1081,54 @@ export default function ChatbotAI() {
         }
       }
     } catch (error) {
-      setAiMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 2,
-          role: "model",
-          content: error instanceof Error ? error.message : (isVietnamese ? "Kết nối tạm gián đoạn. Thử lại sau ít phút nhé! 🙏" : "Connection interrupted. Try again later! 🙏"),
-          timestamp: new Date(),
-        },
-      ]);
+      const isAbort = error instanceof DOMException && error.name === "AbortError";
+      const errorText = isAbort
+        ? timeoutText
+        : error instanceof Error
+          ? error.message
+          : (isVietnamese ? "Kết nối tạm gián đoạn. Thử lại sau ít phút nhé! 🙏" : "Connection interrupted. Try again later! 🙏");
+      const errorMessage: Message = {
+        id: Date.now() + 2,
+        role: "model",
+        content: errorText,
+        timestamp: new Date(),
+        isError: true,
+        retryText: nextInput,
+      };
+      if (aiPlaceholderId !== null) {
+        const placeholderId = aiPlaceholderId;
+        // Reuse the (empty) answer placeholder so no blank bubble is left behind
+        setAiMessages((prev) =>
+          prev.map((m) => (m.id === placeholderId ? { ...m, content: errorText, isError: true, retryText: nextInput } : m))
+        );
+      } else {
+        setList((prev) => [...prev, errorMessage]);
+      }
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      abortRef.current = null;
       setIsLoading(false);
+      setStreamingId(null);
     }
   };
 
+  /** Remove the failed answer (and the question before it), then ask again. */
+  const retryMessage = (failed: Message) => {
+    const text = failed.retryText;
+    if (!text || busy) return;
+    const setList = chatMode === "live" ? setLiveMessages : setAiMessages;
+    setList((prev) => {
+      const idx = prev.findIndex((m) => m.id === failed.id);
+      if (idx < 0) return prev;
+      const start = idx > 0 && prev[idx - 1].role === "user" && prev[idx - 1].content === text ? idx - 1 : idx;
+      return [...prev.slice(0, start), ...prev.slice(idx + 1)];
+    });
+    void sendMessage(text);
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Do not send while a Vietnamese IME (Telex/VNI) is still composing a character
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void sendMessage();
@@ -756,315 +1142,364 @@ export default function ChatbotAI() {
     el.style.height = Math.min(el.scrollHeight, 120) + "px";
   };
 
-  const headerGradient = chatMode === "live"
-    ? "from-blue-600 via-indigo-600 to-purple-600"
-    : "from-emerald-600 via-teal-600 to-green-600";
+  /* ─── Derived UI ─── */
+  const lastMessage = messages[messages.length - 1];
+  const streamingMessage = streamingId !== null ? messages.find((m) => m.id === streamingId) : undefined;
+  const isWaitingFirstToken =
+    !!streamingMessage && (!streamingMessage.content.trim() || STATUS_LINE.test(streamingMessage.content.trim()));
+  const statusText = isWaitingFirstToken && streamingMessage?.content
+    ? streamingMessage.content.trim().replace(/^_|_$/g, "")
+    : undefined;
+
+  const headerTitle = chatMode === "live"
+    ? (isVietnamese ? "Hỗ trợ trực tiếp" : "Live support")
+    : (isVietnamese ? "Trợ lý LIKEFOOD" : "LIKEFOOD Assistant");
+  const headerStatus = chatMode === "live"
+    ? !liveChatId
+      ? (isVietnamese ? "Chat trực tiếp với nhân viên" : "Chat with a support agent")
+      : liveChatStatus === "ASSIGNED"
+        ? (isVietnamese ? "Nhân viên đã kết nối" : "Agent connected")
+        : (isVietnamese ? "Đang chờ nhân viên" : "Waiting for an agent")
+    : busy
+      ? (isVietnamese ? "Đang trả lời…" : "Typing…")
+      : (isVietnamese ? "Trực tuyến • Sẵn sàng hỗ trợ" : "Online • Ready to help");
+
+  const panelLabel = isVietnamese ? "Trò chuyện với LIKEFOOD AI" : "Chat with LIKEFOOD AI";
+  const showLauncher = launcherVisible;
+  const charCount = input.length;
+
+  // Floating chat box on every screen size (phones included), opening from the launcher corner.
+  const panelMotion = {
+        initial: { opacity: 0, scale: 0.96, y: 12 },
+        animate: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.3, ease: EASE_OUT } },
+        exit: { opacity: 0, scale: 0.96, y: 12, transition: { duration: DURATION.fast, ease: EASE_OUT } },
+      };
 
   return (
-    <AnimatePresence>
-      {isVisible && (
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 24 }}
-          transition={{ duration: 0.25 }}
-          className="fixed bottom-[5.5rem] right-3 z-[90] lg:bottom-6 lg:right-6 lg:z-[110]"
+    <>
+      {/* ═══════ Launcher (toggle) ═══════ */}
+      <motion.div
+        initial={false}
+        animate={showLauncher ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.9, y: 8 }}
+        transition={{ duration: DURATION.base, ease: EASE_OUT }}
+        style={{ pointerEvents: showLauncher ? "auto" : "none" }}
+        className={`fixed right-3 z-[90] lg:right-6 ${LAUNCHER_BOTTOM}`}
+        aria-hidden={!showLauncher}
+      >
+        <button
+          ref={launcherRef}
+          type="button"
+          onClick={isOpen ? minimizeAssistant : openAssistant}
+          tabIndex={showLauncher ? 0 : -1}
+          aria-expanded={isOpen}
+          aria-controls="likefood-ai-chat-panel"
+          aria-label={isOpen
+            ? (isVietnamese ? "Thu nhỏ khung chat" : "Minimize chat")
+            : (language === "vi" ? "LIKEFOOD AI - Mở chat" : "LIKEFOOD AI - Open chat")}
+          className={`${LAUNCHER_SHAPE} bg-primary text-white hover:bg-primary/90`}
         >
-          {/* ═══════ FAB Button ═══════ */}
-          {!isOpen && (
-            <motion.button
-              whileHover={{ scale: 1.08, y: -3 }}
-              whileTap={{ scale: 0.94 }}
-              onClick={openAssistant}
-              className="group relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white shadow-xl shadow-emerald-500/30 ring-4 ring-white/80 transition-shadow hover:shadow-2xl hover:shadow-emerald-500/40"
-              aria-label={language === "vi" ? "LIKEFOOD AI - Mở chat" : "LIKEFOOD AI - Open chat"}
-            >
-              <span className="absolute inset-0 rounded-full animate-ping bg-emerald-400/20" />
-              <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.3),transparent_50%)]" />
-              <Image src="/ChatBotAI.png" alt="AI" width={28} height={28} className="relative drop-shadow object-contain" />
-              <div className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 shadow-lg ring-2 ring-white">
-                <Zap className="h-2.5 w-2.5 text-amber-900" />
-              </div>
+          <AnimatePresence initial={false} mode="wait">
+            {isOpen ? (
+              <motion.span
+                key="close"
+                initial={{ opacity: 0, rotate: -45, scale: 0.8 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={{ opacity: 0, rotate: 45, scale: 0.8 }}
+                transition={{ duration: DURATION.fast, ease: EASE_OUT }}
+                className="flex"
+              >
+                <X className="h-6 w-6" />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="bot"
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ duration: DURATION.fast, ease: EASE_OUT }}
+                className="flex"
+              >
+                <Image src="/ChatBotAI.png" alt="" width={28} height={28} className="object-contain" />
+              </motion.span>
+            )}
+          </AnimatePresence>
 
-              {/* Notification badge + tooltip */}
-              {hasNotification && (
-                <>
-                  {/* Red dot */}
-                  <span className="absolute -left-1 -top-1 flex h-4 w-4">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-                    <span className="relative inline-flex h-4 w-4 rounded-full bg-red-500 ring-2 ring-white" />
-                  </span>
-                  {/* Notification popup */}
-                  <motion.div
-                    initial={{ opacity: 0, x: 10, scale: 0.9 }}
-                    animate={{ opacity: 1, x: 0, scale: 1 }}
-                    className="absolute right-[4.2rem] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl bg-white px-3.5 py-2 text-[11.5px] font-medium text-slate-700 shadow-xl border border-slate-200 max-w-[200px]"
-                  >
-                    <div className="absolute right-[-6px] top-1/2 -translate-y-1/2 w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent border-l-[6px] border-l-white" />
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-base">🤖</span>
-                      <span>{notifMessage}</span>
-                    </div>
-                  </motion.div>
-                </>
-              )}
+          {/* Unread (rose) or online (emerald) dot */}
+          {!isOpen && (
+            <span
+              className={`absolute right-0.5 top-0.5 h-3 w-3 rounded-full ring-2 ring-white ${hasNotification ? "bg-rose-500" : "bg-emerald-400"}`}
+              aria-hidden
+            />
+          )}
+        </button>
+
+        {/* Notification bubble */}
+        <AnimatePresence>
+          {hasNotification && showNotifBubble && !isOpen && showLauncher && (
+            <motion.button
+              type="button"
+              variants={popIn}
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              onClick={openAssistant}
+              className="absolute right-[4.25rem] top-1/2 flex max-w-[220px] -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-700 shadow-md transition-colors duration-150 hover:border-emerald-200"
+            >
+              <span className="truncate">{notifMessage}</span>
             </motion.button>
           )}
+        </AnimatePresence>
+      </motion.div>
 
-          {/* ═══════ Chat Window ═══════ */}
-          {isOpen && (
-            <>
-              {/* Backdrop */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={closeAssistant}
-                className="fixed inset-0 z-[140] bg-black/20"
-              />
-
-              {/* Chat panel */}
-              <motion.div
-                initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                transition={{ type: "spring", damping: 25, stiffness: 350 }}
-                className="fixed bottom-[5.5rem] left-4 right-4 z-[150] flex h-[calc(75vh-5.5rem)] max-h-[520px] w-auto flex-col overflow-hidden rounded-2xl bg-white shadow-2xl border border-slate-200/80 sm:bottom-4 sm:left-auto sm:right-4 sm:h-[600px] sm:max-h-none sm:w-[400px] sm:rounded-2xl"
-              >
-                {/* ─── Drag Handle (mobile) ─── */}
-                <div className="hidden">
-                  <div className="w-10 h-1 rounded-full bg-slate-300" />
-                </div>
-
-                {/* ─── Header ─── */}
-                <div className={`shrink-0 bg-gradient-to-r ${headerGradient} px-4 py-3`}>
-                  <div className="flex items-center gap-3">
-                    <div className="relative">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 backdrop-blur-md ring-2 ring-white/30">
-                        {chatMode === "live" ? (
-                          <Headphones className="h-5 w-5 text-white" />
-                        ) : (
-                          <Image src="/ChatBotAI.png" alt="AI" width={24} height={24} className="object-contain" />
-                        )}
-                      </div>
-                      <div className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ${chatMode === "live" ? "bg-blue-400 ring-indigo-600" : "bg-green-400 ring-emerald-600"
-                        }`} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-sm font-bold text-white tracking-wide">
-                          {chatMode === "live" ? "Live Chat" : "LIKEFOOD AI"}
-                        </p>
-                        {chatMode === "ai" && <Sparkles className="h-3.5 w-3.5 text-amber-300" />}
-                      </div>
-                      <p className="text-[11px] text-white/80 font-medium">
-                        {chatMode === "live"
-                          ? (isVietnamese ? "Chat trực tiếp với nhân viên" : "Live chat with support")
-                          : isLoading
-                            ? (isVietnamese ? "Đang soạn tin nhắn..." : "Typing...")
-                            : (isVietnamese ? "Trực tuyến • Sẵn sàng hỗ trợ" : "Online • Ready to help")}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {/* Switch mode button */}
-                      {chatMode === "live" ? (
-                        <>
-                          <button
-                            onClick={switchToAI}
-                            className="flex h-8 items-center gap-1 rounded-full bg-white/15 px-2.5 text-[10px] font-bold text-white transition hover:bg-white/25"
-                            title={isVietnamese ? "Quay về AI" : "Back to AI"}
-                            aria-label={isVietnamese ? "Quay về chat AI" : "Switch back to AI chat"}
-                          >
-                            <ArrowLeft className="h-3 w-3" />
-                            AI
-                          </button>
-                          <button
-                            onClick={() => void endLiveChat()}
-                            disabled={isEndingLiveChat}
-                            className="flex h-8 items-center gap-1 rounded-full bg-red-500/20 px-2.5 text-[10px] font-bold text-white transition hover:bg-red-500/30 disabled:opacity-60"
-                            title={isVietnamese ? "Kết thúc đoạn chat" : "End chat session"}
-                            aria-label={isVietnamese ? "Kết thúc đoạn chat" : "End current chat session"}
-                          >
-                            <X className="h-3 w-3" />
-                            {isEndingLiveChat
-                              ? (isVietnamese ? "Đang đóng..." : "Closing...")
-                              : (isVietnamese ? "Kết thúc đoạn chat" : "End chat")}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          onClick={enterLiveChatMode}
-                          disabled={isConnecting}
-                          className="flex h-8 items-center gap-1 rounded-full bg-white/15 px-2.5 text-[10px] font-bold text-white transition hover:bg-white/25 disabled:opacity-50"
-                          title={isVietnamese ? "Chat với nhân viên" : "Chat with agent"}
-                          aria-label={isVietnamese ? "Kết nối nhân viên hỗ trợ" : "Connect to support agent"}
-                        >
-                          <Headphones className="h-3 w-3" />
-                          {isConnecting
-                            ? "..."
-                            : (isVietnamese ? "Nhân viên" : "Agent")}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setIsMinimized(true)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-white/70 transition hover:bg-white/15 hover:text-white"
-                        aria-label={isVietnamese ? "Thu nhỏ" : "Minimize"}
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={closeAssistant}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-white/70 transition hover:bg-white/15 hover:text-white"
-                        aria-label={isVietnamese ? "Đóng" : "Close"}
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {isMinimized ? (
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-sm text-slate-600">{isVietnamese ? "Cuộc trò chuyện đang chờ..." : "Conversation on hold..."}</span>
+      {/* ═══════ Chat Window ═══════ */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="chat-panel"
+            ref={panelRef}
+            id="likefood-ai-chat-panel"
+            role="dialog"
+            aria-modal={false}
+            aria-label={panelLabel}
+            initial={panelMotion.initial}
+            animate={panelMotion.animate}
+            exit={panelMotion.exit}
+            className="fixed left-3 right-3 bottom-[calc(9rem+env(safe-area-inset-bottom))] h-[min(520px,calc(100dvh-11rem-env(safe-area-inset-bottom)))] z-[150] flex origin-bottom-right flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/15 sm:left-auto sm:right-3 sm:h-[min(600px,calc(100dvh-10rem-env(safe-area-inset-bottom)))] sm:w-[380px] lg:right-6 lg:bottom-[5.75rem] lg:h-[min(640px,calc(100dvh-7.5rem))]"
+          >
+            {/* ─── Header ─── */}
+            <div className="flex shrink-0 items-center gap-3 border-b border-slate-100 bg-white px-4 py-3">
+              <div className="relative">
+                {chatMode === "live" ? <AdminAvatar size="md" /> : <BotAvatar size="md" />}
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white ${chatMode === "live" && liveChatStatus !== "ASSIGNED" ? "bg-sky-400" : "bg-emerald-500"}`}
+                  aria-hidden
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-slate-900">{headerTitle}</p>
+                <p className="truncate text-xs text-slate-500" aria-live="polite">{headerStatus}</p>
+              </div>
+              <div className="flex items-center gap-0.5">
+                {chatMode === "live" ? (
+                  <>
+                    <HeaderIconButton onClick={switchToAI} label={isVietnamese ? "Quay về chat AI" : "Switch back to AI chat"}>
+                      <ArrowLeft className="h-4 w-4" />
+                    </HeaderIconButton>
                     <button
-                      onClick={() => setIsMinimized(false)}
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition"
+                      type="button"
+                      onClick={() => void endLiveChat()}
+                      disabled={isEndingLiveChat}
+                      className="inline-flex h-8 shrink-0 items-center rounded-xl px-2.5 text-xs font-semibold text-rose-600 transition-colors duration-150 hover:bg-rose-50 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30"
+                      title={isVietnamese ? "Kết thúc đoạn chat" : "End chat session"}
+                      aria-label={isVietnamese ? "Kết thúc đoạn chat" : "End current chat session"}
                     >
-                      {isVietnamese ? "Mở lại" : "Resume"}
+                      {isEndingLiveChat
+                        ? (isVietnamese ? "Đang đóng..." : "Closing...")
+                        : (isVietnamese ? "Kết thúc" : "End chat")}
                     </button>
-                  </div>
+                  </>
                 ) : (
                   <>
-                    {chatMode === "live" && !liveChatId && (
-                      <div className="mx-3 mt-3 rounded-xl border border-blue-100 bg-gradient-to-br from-blue-50 to-indigo-50 p-3.5">
-                        <p className="text-xs font-semibold text-blue-700">
-                          {isVietnamese
-                            ? "Bấm để bắt đầu cuộc trò chuyện với nhân viên"
-                            : "Click to start conversation with support"}
-                        </p>
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          {isVietnamese
-                            ? "Khi bắt đầu, hệ thống sẽ gửi thông báo đến nhân viên qua Telegram."
-                            : "Once started, the system will notify support via Telegram."}
-                        </p>
-                        <button
-                          onClick={() => void startLiveChatSession()}
-                          disabled={isConnecting}
-                          className="mt-2.5 inline-flex items-center rounded-full bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700 disabled:opacity-60"
-                        >
-                          {isConnecting
-                            ? (isVietnamese ? "Đang bắt đầu..." : "Starting...")
-                            : (isVietnamese ? "Bắt đầu cuộc trò chuyện" : "Start conversation")}
-                        </button>
-                      </div>
-                    )}
-
-                    {/* ─── Live Chat Waiting Banner ─── */}
-                    {chatMode === "live" && liveChatId && liveChatStatus !== "CLOSED" && (
-                      <WaitingBanner
-                        isVietnamese={isVietnamese}
-                        status={liveChatStatus === "ASSIGNED" ? "ASSIGNED" : "OPEN"}
-                      />
-                    )}
-
-                    {/* ─── Messages ─── */}
-                    <div
-                      ref={scrollRef}
-                      className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3 bg-gradient-to-b from-slate-50 to-white"
+                    <button
+                      type="button"
+                      onClick={enterLiveChatMode}
+                      disabled={isConnecting}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                      title={isVietnamese ? "Chat với nhân viên" : "Chat with agent"}
+                      aria-label={isVietnamese ? "Kết nối nhân viên hỗ trợ" : "Connect to support agent"}
                     >
-                      {messages.map((msg, idx) => (
-                        <MessageBubble
-                          key={msg.id}
-                          message={msg}
-                          isLast={idx === messages.length - 1 && !isLoading}
-                        />
-                      ))}
-
-                      {isLoading && <TypingIndicator />}
-
-                      {/* Quick replies */}
-                      {showQuickReplies && messages.length <= 1 && !isLoading && chatMode === "ai" && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.3 }}
-                          className="pt-2"
-                        >
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-2 pl-10">
-                            {isVietnamese ? "Gợi ý nhanh" : "Quick suggestions"}
-                          </p>
-                          <div className="flex flex-wrap gap-1.5 pl-10">
-                            {(isVietnamese ? QUICK_REPLIES_VI : QUICK_REPLIES_EN).map((qr) => (
-                              <button
-                                key={qr.text}
-                                onClick={() => void sendMessage(qr.text)}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100 hover:border-emerald-300 hover:shadow-sm active:scale-95"
-                              >
-                                <span>{qr.emoji}</span>
-                                <span>{qr.text}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </motion.div>
-                      )}
-                    </div>
-
-                    {/* ─── Input Area ─── */}
-                    <div className="shrink-0 border-t border-slate-100 bg-white px-3 py-2.5">
-                      <div className="flex items-end gap-2">
-                        <button
-                          onClick={resetConversation}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-                          aria-label={t("chat.newConversation")}
-                          title={isVietnamese ? "Cuộc trò chuyện mới" : "New conversation"}
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                        </button>
-
-                        <div className="flex-1 flex items-end rounded-2xl border border-slate-200 bg-slate-50/80 px-3.5 py-1.5 transition-colors focus-within:border-emerald-300 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100">
-                          <textarea
-                            ref={textareaRef}
-                            value={input}
-                            onChange={handleInputChange}
-                            onKeyDown={handleKeyDown}
-                            placeholder={chatMode === "live"
-                              ? (isVietnamese ? "Nhắn tin cho nhân viên..." : "Message support agent...")
-                              : (isVietnamese ? "Nhắn tin cho LIKEFOOD AI..." : "Message LIKEFOOD AI...")}
-                            rows={1}
-                            className="flex-1 resize-none border-0 bg-transparent text-sm leading-6 text-slate-700 outline-none placeholder:text-slate-400 max-h-[120px]"
-                            style={{ height: "auto" }}
-                          />
-                        </div>
-
-                        <motion.button
-                          whileTap={{ scale: 0.9 }}
-                          onClick={() => void sendMessage()}
-                          disabled={!input.trim() || isLoading || isEndingLiveChat}
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all ${input.trim() && !isLoading
-                            ? chatMode === "live"
-                              ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-200/50 hover:shadow-lg"
-                              : "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-200/50 hover:shadow-lg"
-                            : "bg-slate-100 text-slate-300 cursor-not-allowed"
-                            }`}
-                          aria-label={t("chat.send")}
-                        >
-                          <ArrowUp className="h-4.5 w-4.5" />
-                        </motion.button>
-                      </div>
-
-                      <p className="mt-1.5 text-center text-[9px] font-medium text-slate-300 tracking-wide">
-                        {chatMode === "live"
-                          ? "LIKEFOOD Live Chat • Hỗ trợ trực tiếp"
-                          : "LIKEFOOD AI"}
-                      </p>
-                    </div>
+                      <Headphones className="h-4 w-4" />
+                      <span className="hidden min-[400px]:inline">{isVietnamese ? "Nhân viên" : "Agent"}</span>
+                    </button>
+                    <HeaderIconButton onClick={resetConversation} label={t("chat.newConversation") || (isVietnamese ? "Cuộc trò chuyện mới" : "New conversation")}>
+                      <RotateCcw className="h-4 w-4" />
+                    </HeaderIconButton>
                   </>
                 )}
-              </motion.div>
-            </>
-          )}
-        </motion.div>
-      )}
-    </AnimatePresence>
+                <HeaderIconButton onClick={minimizeAssistant} label={isVietnamese ? "Thu nhỏ" : "Minimize"} className="hidden sm:flex">
+                  <Minus className="h-4 w-4" />
+                </HeaderIconButton>
+                <HeaderIconButton onClick={closeAssistant} label={isVietnamese ? "Đóng" : "Close"}>
+                  <X className="h-4 w-4" />
+                </HeaderIconButton>
+              </div>
+            </div>
+
+            {chatMode === "live" && !liveChatId && (
+              <div className="shrink-0 border-b border-slate-100 bg-white px-4 py-3">
+                <p className="text-[13px] font-semibold text-slate-800">
+                  {isVietnamese
+                    ? "Bấm để bắt đầu cuộc trò chuyện với nhân viên"
+                    : "Click to start conversation with support"}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {isVietnamese
+                    ? "Khi bắt đầu, hệ thống sẽ gửi thông báo đến nhân viên qua Telegram."
+                    : "Once started, the system will notify support via Telegram."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void startLiveChatSession()}
+                  disabled={isConnecting}
+                  className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-[13px] font-semibold text-white transition-colors duration-150 hover:bg-primary/90 disabled:opacity-60"
+                >
+                  <Headphones className="h-4 w-4" />
+                  {isConnecting
+                    ? (isVietnamese ? "Đang bắt đầu..." : "Starting...")
+                    : (isVietnamese ? "Bắt đầu cuộc trò chuyện" : "Start conversation")}
+                </button>
+              </div>
+            )}
+
+            {/* ─── Live Chat Waiting Banner ─── */}
+            {chatMode === "live" && liveChatId && liveChatStatus !== "CLOSED" && (
+              <WaitingBanner
+                isVietnamese={isVietnamese}
+                status={liveChatStatus === "ASSIGNED" ? "ASSIGNED" : "OPEN"}
+              />
+            )}
+
+            {/* ─── Messages ─── */}
+            <div className="relative min-h-0 flex-1">
+              <div
+                ref={scrollRef}
+                onScroll={handleMessagesScroll}
+                onClick={handleMessagesClick}
+                className="h-full overflow-y-auto overscroll-contain bg-slate-50 px-4 py-4"
+                role="log"
+                aria-live="polite"
+                aria-relevant="additions"
+                aria-label={isVietnamese ? "Tin nhắn" : "Messages"}
+              >
+                <div ref={contentRef} className="space-y-3">
+                {messages.map((msg) => {
+                  const key = msg.uiKey ?? msg.id;
+                  const animateIn = !baselineRef.current.ids.has(key);
+                  if (msg.id === streamingId && isWaitingFirstToken) {
+                    return (
+                      <motion.div key={key} variants={popIn} initial={animateIn ? "hidden" : false} animate="show">
+                        <TypingBubble status={statusText} isVietnamese={isVietnamese} />
+                      </motion.div>
+                    );
+                  }
+                  return (
+                    <MessageBubble
+                      key={key}
+                      message={msg}
+                      isLast={msg === lastMessage && !busy}
+                      animateIn={animateIn}
+                      isStreaming={msg.id === streamingId}
+                      isVietnamese={isVietnamese}
+                      onRetry={retryMessage}
+                      onProductNavigate={handleProductNavigate}
+                    />
+                  );
+                })}
+
+                {/* Live chat: message being delivered */}
+                {isLoading && chatMode === "live" && (
+                  <p className="pr-1 text-right text-[11px] text-slate-400" role="status">
+                    {isVietnamese ? "Đang gửi…" : "Sending…"}
+                  </p>
+                )}
+
+                {/* Quick replies */}
+                {showQuickReplies && messages.length <= 1 && !busy && chatMode === "ai" && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: DURATION.base, ease: EASE_OUT, delay: 0.1 }}
+                    className="pl-9 pt-1"
+                  >
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      {isVietnamese ? "Gợi ý nhanh" : "Quick suggestions"}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(isVietnamese ? QUICK_REPLIES_VI : QUICK_REPLIES_EN).map((qr) => (
+                        <button
+                          key={qr.text}
+                          type="button"
+                          onClick={() => void sendMessage(qr.text)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition-colors duration-150 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                        >
+                          <span aria-hidden>{qr.emoji}</span>
+                          <span>{qr.text}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+                </div>
+              </div>
+
+              {/* "New messages" pill when the reader has scrolled up */}
+              <AnimatePresence>
+                {showNewPill && (
+                  <motion.button
+                    type="button"
+                    variants={popIn}
+                    initial="hidden"
+                    animate="show"
+                    exit="exit"
+                    onClick={() => scrollToBottom("smooth")}
+                    className="absolute bottom-3 left-1/2 z-10 inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-slate-900/90 px-3 text-xs font-semibold text-white shadow-md transition-colors duration-150 hover:bg-slate-900"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                    {isVietnamese ? "Tin nhắn mới" : "New messages"}
+                  </motion.button>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* ─── Input Area ─── */}
+            <div className="shrink-0 border-t border-slate-100 bg-white px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:pb-3">
+              <div className="flex items-end gap-2">
+                <div className="flex min-h-10 flex-1 items-center rounded-xl border border-slate-200 bg-white px-3 py-2 transition-[border-color,box-shadow] duration-150 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                  <textarea
+                    ref={textareaRef}
+                    value={input}
+                    onChange={handleInputChange}
+                    onKeyDown={handleKeyDown}
+                    maxLength={MAX_MESSAGE_LENGTH}
+                    aria-label={isVietnamese ? "Nội dung tin nhắn" : "Message"}
+                    placeholder={chatMode === "live"
+                      ? (isVietnamese ? "Nhắn tin cho nhân viên..." : "Message support agent...")
+                      : (isVietnamese ? "Nhắn tin cho LIKEFOOD AI..." : "Message LIKEFOOD AI...")}
+                    rows={1}
+                    className="block max-h-[120px] w-full resize-none border-0 bg-transparent p-0 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400 focus:ring-0"
+                    // The wrapper shows the focus ring; drop the global :focus-visible outline here
+                    style={{ height: "auto", outline: "none" }}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void sendMessage()}
+                  disabled={!input.trim() || busy || isEndingLiveChat}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white transition-[background-color,opacity,transform] duration-150 hover:bg-primary/90 active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 disabled:active:scale-100"
+                  aria-label={t("chat.send") || (isVietnamese ? "Gửi" : "Send")}
+                >
+                  <ArrowUp className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
+                <span className="hidden sm:inline">
+                  {isVietnamese ? "Enter để gửi · Shift + Enter xuống dòng" : "Enter to send · Shift + Enter for a new line"}
+                </span>
+                <span className="sm:hidden">
+                  {chatMode === "live" ? "LIKEFOOD Live Chat" : "LIKEFOOD AI"}
+                </span>
+                {charCount > MAX_MESSAGE_LENGTH * 0.8 && (
+                  <span className={charCount >= MAX_MESSAGE_LENGTH ? "font-semibold text-rose-600" : ""}>
+                    {charCount}/{MAX_MESSAGE_LENGTH}
+                  </span>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

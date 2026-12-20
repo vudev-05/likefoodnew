@@ -6,13 +6,16 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { 
-  CalendarDays, 
-  ClipboardList, 
-  Download, 
-  Eye, 
-  Loader2, 
-  RefreshCw, 
+import Link from "next/link";
+import {
+  AlertTriangle,
+  CalendarDays,
+  ClipboardList,
+  Download,
+  ExternalLink,
+  Eye,
+  Loader2,
+  RefreshCw,
   Search,
   X,
   Package,
@@ -36,6 +39,7 @@ interface Order {
   itemCount?: number;
   shippingAddress?: string;
   paymentMethod?: string;
+  paymentStatus?: string;
 }
 
 interface OrderDetail extends Order {
@@ -54,29 +58,97 @@ interface OrderDetail extends Order {
 }
 
 const STATUS_CONFIG = [
-  { key: 'ALL', label: 'All', color: 'bg-zinc-500/10 text-slate-500' },
-  { key: 'PENDING', label: 'Pending', color: 'bg-amber-100 text-amber-700' },
-  { key: 'CONFIRMED', label: 'Confirmed', color: 'bg-blue-100 text-blue-700' },
-  { key: 'PROCESSING', label: 'Processing', color: 'bg-purple-100 text-purple-700' },
-  { key: 'SHIPPING', label: 'Shipping', color: 'bg-cyan-100 text-cyan-700' },
-  { key: 'DELIVERED', label: 'Delivered', color: 'bg-emerald-100 text-emerald-700' },
-  { key: 'COMPLETED', label: 'Completed', color: 'bg-emerald-100 text-emerald-700' },
-  { key: 'CANCELLED', label: 'Cancelled', color: 'bg-red-100 text-red-700' },
+  { key: 'ALL', label: 'Tất cả', color: 'bg-zinc-500/10 text-slate-500' },
+  { key: 'PENDING', label: 'Chờ xác nhận', color: 'bg-amber-100 text-amber-700' },
+  { key: 'CONFIRMED', label: 'Đã xác nhận', color: 'bg-blue-100 text-blue-700' },
+  { key: 'PROCESSING', label: 'Đang xử lý', color: 'bg-purple-100 text-purple-700' },
+  { key: 'SHIPPING', label: 'Đang giao', color: 'bg-cyan-100 text-cyan-700' },
+  { key: 'DELIVERED', label: 'Đã giao', color: 'bg-emerald-100 text-emerald-700' },
+  { key: 'COMPLETED', label: 'Hoàn tất', color: 'bg-emerald-100 text-emerald-700' },
+  { key: 'CANCELLED', label: 'Đã hủy', color: 'bg-red-100 text-red-700' },
+  { key: 'REFUNDED', label: 'Đã hoàn tiền', color: 'bg-slate-100 text-slate-600' },
 ];
 
+// Mirrors src/lib/order-state-machine.ts (server is the source of truth)
 const NEXT_ACTIONS: Record<string, string[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['PROCESSING', 'CANCELLED'],
   PROCESSING: ['SHIPPING', 'CANCELLED'],
-  SHIPPING: ['DELIVERED'],
+  SHIPPING: ['DELIVERED', 'CANCELLED'],
   DELIVERED: ['COMPLETED'],
 };
+
+const TIMELINE_STEPS = ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'DELIVERED', 'COMPLETED'];
+
+const BULK_TARGETS = ['CONFIRMED', 'PROCESSING', 'SHIPPING', 'DELIVERED', 'COMPLETED', 'CANCELLED'];
 
 const PAGE_SIZE = 15;
 
 const getStatusConfig = (statusKey: string) => {
-  return STATUS_CONFIG.find(s => s.key === statusKey) || STATUS_CONFIG[0];
+  return STATUS_CONFIG.find(s => s.key === statusKey) || { key: statusKey, label: statusKey, color: 'bg-slate-100 text-slate-600' };
 };
+
+const statusLabel = (statusKey: string) => getStatusConfig(statusKey).label;
+
+async function patchOrderStatus(orderId: number, nextStatus: string) {
+  const response = await fetch(`/api/admin/orders/${orderId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: nextStatus }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.error || 'Không thể cập nhật trạng thái');
+  return data;
+}
+
+type RawOrderItem = {
+  id: number;
+  price: number;
+  quantity: number;
+  nameSnapshot?: string | null;
+  product?: { name?: string; image?: string | null } | null;
+  variant?: { name?: string | null } | null;
+};
+
+type RawOrderDetail = Order & {
+  user?: { name?: string | null; email?: string | null; phone?: string | null } | null;
+  shippingPhone?: string | null;
+  shippingCity?: string | null;
+  shippingZipCode?: string | null;
+  carrier?: string | null;
+  trackingCode?: string | null;
+  orderItems?: RawOrderItem[];
+};
+
+function toOrderDetail(raw: RawOrderDetail): OrderDetail {
+  const items = (raw.orderItems || []).map((item) => ({
+    id: item.id,
+    name: [item.nameSnapshot || item.product?.name || `Sản phẩm #${item.id}`, item.variant?.name].filter(Boolean).join(' – '),
+    price: Number(item.price) || 0,
+    quantity: Number(item.quantity) || 0,
+    image: item.product?.image || undefined,
+  }));
+  const address = [raw.shippingAddress, raw.shippingCity, raw.shippingZipCode].filter(Boolean).join(', ');
+  return {
+    id: raw.id,
+    userId: raw.userId,
+    total: raw.total,
+    status: raw.status,
+    createdAt: raw.createdAt,
+    userName: raw.user?.name || undefined,
+    userEmail: raw.user?.email || undefined,
+    userPhone: raw.shippingPhone || raw.user?.phone || undefined,
+    itemCount: items.length,
+    shippingAddress: address || undefined,
+    paymentMethod: raw.paymentMethod || undefined,
+    paymentStatus: raw.paymentStatus || undefined,
+    items,
+    shipping: {
+      carrier: raw.carrier || undefined,
+      trackingNumber: raw.trackingCode || undefined,
+    },
+  };
+}
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -84,36 +156,43 @@ export default function AdminOrdersPage() {
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
-  
+
   // Selection & Drawer
   const [selectedOrders, setSelectedOrders] = useState<Set<number>>(new Set());
   const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [bulkRunning, setBulkRunning] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const debouncedSearch = search;
+  // Debounce search input (~300 ms)
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
   const loadOrders = useCallback(async () => {
     setIsLoading(true);
     try {
-      const params = new URLSearchParams({ 
-        page: page.toString(), 
-        limit: PAGE_SIZE.toString() 
+      const params = new URLSearchParams({
+        page: page.toString(),
+        limit: PAGE_SIZE.toString()
       });
       if (status !== 'ALL') params.set('status', status);
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (dateFrom) params.set('dateFrom', dateFrom);
       if (dateTo) params.set('dateTo', dateTo);
-      
+
       const response = await fetch(`/api/orders?${params.toString()}`);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || 'Không thể tải danh sách đơn hàng');
-      
+
       setOrders(Array.isArray(data.orders) ? data.orders : []);
       setTotal(data.pagination?.total || data.total || 0);
     } catch (error) {
@@ -129,23 +208,32 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     setPage(1);
+    setSelectedOrders(new Set());
   }, [status, debouncedSearch, dateFrom, dateTo]);
+
+  const loadOrderDetail = useCallback(async (orderId: number) => {
+    setDetailLoading(true);
+    try {
+      const response = await fetch(`/api/admin/orders/${orderId}`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || 'Không thể tải chi tiết đơn hàng');
+      setSelectedOrder(toOrderDetail(data as RawOrderDetail));
+    } catch (error) {
+      setSelectedOrder(null);
+      toast.error(error instanceof Error ? error.message : 'Không thể tải chi tiết đơn hàng');
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
 
   const updateStatus = async (orderId: number, nextStatus: string) => {
     setUpdatingId(orderId);
     try {
-      const response = await fetch(`/api/admin/orders/${orderId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.error || 'Không thể cập nhật trạng thái');
-      
-      toast.success(`Order #${String(orderId).slice(-6)} → ${nextStatus}`);
+      await patchOrderStatus(orderId, nextStatus);
+      toast.success(`Đơn #${orderId} → ${statusLabel(nextStatus)}`);
       await loadOrders();
       if (selectedOrder?.id === orderId) {
-        loadOrderDetail(orderId);
+        void loadOrderDetail(orderId);
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Không thể cập nhật trạng thái');
@@ -157,34 +245,36 @@ export default function AdminOrdersPage() {
   const applyBulkStatus = async () => {
     if (!bulkStatus || selectedOrders.size === 0) return;
     const ids = Array.from(selectedOrders);
+    setBulkRunning(true);
     try {
-      await Promise.all(ids.map(id => updateStatus(id, bulkStatus)));
-      setSelectedOrders(new Set());
-      setBulkStatus('');
-    } catch {
-      toast.error('Một số đơn hàng không thể cập nhật');
-    }
-  };
-
-  const loadOrderDetail = async (orderId: number) => {
-    setDetailLoading(true);
-    try {
-      const response = await fetch(`/api/orders/${orderId}`);
-      const data = await response.json().catch(() => ({}));
-      if (response.ok) {
-        setSelectedOrder(data);
+      const results = await Promise.allSettled(ids.map(id => patchOrderStatus(id, bulkStatus)));
+      const failed = results
+        .map((r, i) => ({ r, id: ids[i] }))
+        .filter((x): x is { r: PromiseRejectedResult; id: number } => x.r.status === 'rejected');
+      const okCount = ids.length - failed.length;
+      if (okCount > 0) {
+        toast.success(`Đã cập nhật ${okCount}/${ids.length} đơn sang "${statusLabel(bulkStatus)}"`);
       }
-    } catch (error) {
-      console.error('Failed to load order detail:', error);
+      if (failed.length > 0) {
+        const first = failed[0];
+        const reason = first.r.reason instanceof Error ? first.r.reason.message : 'Lỗi không xác định';
+        toast.error(`${failed.length} đơn không cập nhật được (VD: #${first.id}: ${reason})`);
+        setSelectedOrders(new Set(failed.map(f => f.id)));
+      } else {
+        setSelectedOrders(new Set());
+        setBulkStatus('');
+      }
     } finally {
-      setDetailLoading(false);
+      setBulkRunning(false);
+      setBulkConfirmOpen(false);
+      await loadOrders();
     }
   };
 
   const openDrawer = (order: Order) => {
     setSelectedOrder(null);
     setDrawerOpen(true);
-    loadOrderDetail(order.id);
+    void loadOrderDetail(order.id);
   };
 
   const closeDrawer = () => {
@@ -216,25 +306,25 @@ export default function AdminOrdersPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-800">Orders</h1>
-          <p className="text-sm text-slate-400 mt-0.5">Manage and track all orders</p>
+          <h1 className="text-xl font-semibold text-slate-800">Đơn hàng</h1>
+          <p className="text-sm text-slate-400 mt-0.5">Quản lý và theo dõi tất cả đơn hàng</p>
         </div>
         <div className="flex items-center gap-2">
-          <a 
-            href="/api/admin/export?type=orders" 
+          <a
+            href="/api/admin/export?type=orders"
             download
-            className="px-3.5 py-2 rounded-md border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
           >
             <Download className="h-4 w-4" />
-            Export
+            Xuất dữ liệu
           </a>
-          <button 
+          <button
             onClick={() => void loadOrders()}
             disabled={isLoading}
-            className="px-3.5 py-2 rounded-md border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
           >
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
+            Làm mới
           </button>
         </div>
       </div>
@@ -247,13 +337,13 @@ export default function AdminOrdersPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search order ID, phone, email..."
+              placeholder="Tìm theo mã đơn hàng..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-8 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
             />
             {search && (
-              <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Xóa tìm kiếm">
                 <X className="h-4 w-4" />
               </button>
             )}
@@ -262,16 +352,16 @@ export default function AdminOrdersPage() {
           {/* Date Range */}
           <div className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-slate-400" />
-            <input 
-              type="date" 
-              value={dateFrom} 
+            <input
+              type="date"
+              value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               className="h-9 rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
             />
-            <span className="text-slate-400">to</span>
-            <input 
-              type="date" 
-              value={dateTo} 
+            <span className="text-slate-400">đến</span>
+            <input
+              type="date"
+              value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               className="h-9 rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
             />
@@ -299,32 +389,32 @@ export default function AdminOrdersPage() {
       {/* Bulk Actions Bar */}
       {selectedOrders.size > 0 && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 flex items-center justify-between">
-          <span className="text-sm font-medium text-blue-600">
-            {selectedOrders.size} selected
+          <span className="text-sm font-medium text-emerald-700">
+            Đã chọn {selectedOrders.size} đơn
           </span>
           <div className="flex items-center gap-2">
-            <select 
+            <select
               value={bulkStatus}
               onChange={(e) => setBulkStatus(e.target.value)}
               className="h-8 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs text-slate-800"
             >
               <option value="">Cập nhật trạng thái</option>
-              {['CONFIRMED','PROCESSING','SHIPPING','DELIVERED','COMPLETED','CANCELLED'].map(s => (
-                <option key={s} value={s}>→ {s}</option>
+              {BULK_TARGETS.map(s => (
+                <option key={s} value={s}>→ {statusLabel(s)}</option>
               ))}
             </select>
-            <button 
-              onClick={() => void applyBulkStatus()}
-              disabled={!bulkStatus}
-              className="h-8 px-3 rounded-md border border-blue-600/50 bg-blue-600/20 text-xs text-blue-300 hover:bg-blue-600/30 disabled:opacity-40 disabled:cursor-not-allowed"
+            <button
+              onClick={() => setBulkConfirmOpen(true)}
+              disabled={!bulkStatus || bulkRunning}
+              className="h-8 px-3 rounded-xl bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Áp dụng
             </button>
             <button
-              onClick={() => { window.open('/api/admin/export?type=orders', '_blank'); toast.success('Đang xuất dữ liệu đơn hàng...'); }}
-              className="h-8 px-3 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white transition-colors"
+              onClick={() => setSelectedOrders(new Set())}
+              className="h-8 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white transition-colors"
             >
-              Xuất dữ liệu
+              Bỏ chọn
             </button>
           </div>
         </div>
@@ -337,19 +427,20 @@ export default function AdminOrdersPage() {
             <thead>
               <tr className="border-b border-slate-200/50 bg-slate-50/50">
                 <th className="w-10 px-4 py-3">
-                  <input 
-                    type="checkbox" 
+                  <input
+                    type="checkbox"
                     checked={selectedOrders.size === orders.length && orders.length > 0}
                     onChange={toggleSelectAll}
                     className="rounded border-slate-300 bg-white text-emerald-600"
+                    aria-label="Chọn tất cả"
                   />
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Order</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Customer</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Items</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Total</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Date</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Đơn hàng</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Khách hàng</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Sản phẩm</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Tổng tiền</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Trạng thái</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Ngày đặt</th>
                 <th className="w-20 px-4 py-3"></th>
               </tr>
             </thead>
@@ -357,48 +448,49 @@ export default function AdminOrdersPage() {
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td className="px-4 py-4"><div className="h-4 w-4 bg-white rounded" /></td>
-                    <td className="px-4 py-4"><div className="h-4 w-24 bg-white rounded" /></td>
-                    <td className="px-4 py-4"><div className="h-4 w-32 bg-white rounded" /></td>
-                    <td className="px-4 py-4"><div className="h-4 w-12 bg-white rounded" /></td>
-                    <td className="px-4 py-4"><div className="h-4 w-16 bg-white rounded" /></td>
-                    <td className="px-4 py-4"><div className="h-6 w-20 bg-white rounded-full" /></td>
-                    <td className="px-4 py-4"><div className="h-4 w-20 bg-white rounded" /></td>
-                    <td className="px-4 py-4"><div className="h-8 w-8 bg-white rounded" /></td>
+                    <td className="px-4 py-4"><div className="h-4 w-4 bg-slate-100 rounded" /></td>
+                    <td className="px-4 py-4"><div className="h-4 w-24 bg-slate-100 rounded" /></td>
+                    <td className="px-4 py-4"><div className="h-4 w-32 bg-slate-100 rounded" /></td>
+                    <td className="px-4 py-4"><div className="h-4 w-12 bg-slate-100 rounded" /></td>
+                    <td className="px-4 py-4"><div className="h-4 w-16 bg-slate-100 rounded" /></td>
+                    <td className="px-4 py-4"><div className="h-6 w-20 bg-slate-100 rounded-full" /></td>
+                    <td className="px-4 py-4"><div className="h-4 w-20 bg-slate-100 rounded" /></td>
+                    <td className="px-4 py-4"><div className="h-8 w-8 bg-slate-100 rounded" /></td>
                   </tr>
                 ))
               ) : orders.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-20 text-center">
                     <ClipboardList className="mx-auto h-10 w-10 text-slate-400" />
-                    <h3 className="mt-4 text-sm font-medium text-slate-500">No orders found</h3>
-                    <p className="mt-1 text-xs text-slate-400">Try adjusting your filters</p>
+                    <h3 className="mt-4 text-sm font-medium text-slate-500">Không có đơn hàng nào</h3>
+                    <p className="mt-1 text-xs text-slate-400">Thử thay đổi bộ lọc</p>
                   </td>
                 </tr>
               ) : (
                 orders.map((order) => {
                   const statusCfg = getStatusConfig(order.status);
                   return (
-                    <tr 
-                      key={order.id} 
+                    <tr
+                      key={order.id}
                       className="transition-colors hover:bg-slate-50/30"
                     >
                       <td className="px-4 py-4">
-                        <input 
-                          type="checkbox" 
+                        <input
+                          type="checkbox"
                           checked={selectedOrders.has(order.id)}
                           onChange={() => toggleSelect(order.id)}
                           className="rounded border-slate-300 bg-white text-emerald-600"
+                          aria-label={`Chọn đơn #${order.id}`}
                         />
                       </td>
                       <td className="px-4 py-4">
-                        <p className="font-mono text-sm font-semibold text-slate-700">
+                        <Link href={`/admin/orders/${order.id}`} className="font-mono text-sm font-semibold text-slate-700 hover:text-emerald-600">
                           #{order.id}
-                        </p>
-                        <p className="text-xs text-slate-400 mt-0.5">{order.itemCount || 0} items</p>
+                        </Link>
+                        <p className="text-xs text-slate-400 mt-0.5">{order.itemCount || 0} sản phẩm</p>
                       </td>
                       <td className="px-4 py-4">
-                        <p className="text-sm font-medium text-slate-700">{order.userName || 'Guest'}</p>
+                        <p className="text-sm font-medium text-slate-700">{order.userName || 'Khách'}</p>
                         <p className="text-xs text-slate-400">{order.userEmail || order.userPhone || '-'}</p>
                       </td>
                       <td className="px-4 py-4 text-sm text-slate-500">
@@ -413,16 +505,17 @@ export default function AdminOrdersPage() {
                         </span>
                       </td>
                       <td className="px-4 py-4 text-sm text-slate-500">
-                        {new Date(order.createdAt).toLocaleDateString('en-US', { 
-                          month: 'short', 
+                        {new Date(order.createdAt).toLocaleDateString('vi-VN', {
                           day: '2-digit',
+                          month: '2-digit',
                           year: 'numeric'
                         })}
                       </td>
                       <td className="px-4 py-4">
-                        <button 
+                        <button
                           onClick={() => openDrawer(order)}
-                          className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
+                          className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors"
+                          aria-label={`Xem nhanh đơn #${order.id}`}
                         >
                           <Eye className="h-4 w-4" />
                         </button>
@@ -451,13 +544,14 @@ export default function AdminOrdersPage() {
           return (
             <div className="flex items-center justify-between border-t border-slate-200/50 px-4 py-3">
               <p className="text-xs text-slate-400">
-                Showing {((page - 1) * PAGE_SIZE) + 1} to {Math.min(page * PAGE_SIZE, total)} of {total} orders
+                Hiển thị {((page - 1) * PAGE_SIZE) + 1}–{Math.min(page * PAGE_SIZE, total)} trên {total} đơn hàng
               </p>
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
+                  className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
+                  aria-label="Trang trước"
                 >
                   ←
                 </button>
@@ -468,7 +562,7 @@ export default function AdminOrdersPage() {
                     <button
                       key={p}
                       onClick={() => setPage(p)}
-                      className={`h-8 w-8 rounded-md text-xs font-medium ${
+                      className={`h-8 w-8 rounded-xl text-xs font-medium ${
                         page === p
                           ? 'bg-emerald-500 text-white'
                           : 'border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700'
@@ -481,7 +575,8 @@ export default function AdminOrdersPage() {
                 <button
                   onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
-                  className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
+                  className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
+                  aria-label="Trang sau"
                 >
                   →
                 </button>
@@ -491,8 +586,49 @@ export default function AdminOrdersPage() {
         })()}
       </div>
 
+      {/* Bulk confirm dialog */}
+      {bulkConfirmOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onClick={() => !bulkRunning && setBulkConfirmOpen(false)}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-800">Xác nhận cập nhật hàng loạt</h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Chuyển <strong className="text-slate-700">{selectedOrders.size} đơn hàng</strong> sang trạng thái{' '}
+                  <strong className="text-slate-700">&quot;{statusLabel(bulkStatus)}&quot;</strong>?
+                </p>
+                <p className="mt-2 text-xs text-slate-400">
+                  Đơn nào không thể chuyển (sai quy trình trạng thái) sẽ được báo lỗi và giữ nguyên.
+                  {bulkStatus === 'CANCELLED' && ' Hủy đơn sẽ hoàn lại tồn kho.'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                onClick={() => setBulkConfirmOpen(false)}
+                disabled={bulkRunning}
+                className="h-9 px-4 rounded-xl border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                onClick={() => void applyBulkStatus()}
+                disabled={bulkRunning}
+                className={`h-9 px-4 rounded-xl text-sm font-medium text-white disabled:opacity-50 flex items-center gap-2 ${bulkStatus === 'CANCELLED' ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+              >
+                {bulkRunning && <Loader2 className="h-4 w-4 animate-spin" />}
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Detail Drawer */}
-      <OrderDrawer 
+      <OrderDrawer
         order={selectedOrder}
         open={drawerOpen}
         onClose={closeDrawer}
@@ -505,16 +641,16 @@ export default function AdminOrdersPage() {
 }
 
 // Order Detail Drawer Component
-function OrderDrawer({ 
-  order, 
-  open, 
-  onClose, 
+function OrderDrawer({
+  order,
+  open,
+  onClose,
   loading,
   updatingId,
-  onUpdateStatus 
-}: { 
-  order: OrderDetail | null; 
-  open: boolean; 
+  onUpdateStatus
+}: {
+  order: OrderDetail | null;
+  open: boolean;
   onClose: () => void;
   loading: boolean;
   updatingId: number | null;
@@ -528,36 +664,48 @@ function OrderDrawer({
   return (
     <>
       {/* Backdrop */}
-      <div 
+      <div
         className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm"
         onClick={onClose}
       />
-      
+
       {/* Drawer */}
       <div className="fixed right-0 top-0 z-50 h-screen w-full max-w-md border-l border-slate-200/50 bg-white shadow-xl overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200/50 bg-white px-4 py-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-800">
-              {loading ? 'Loading...' : order ? `#${order.id}` : 'Order Details'}
+              {loading ? 'Đang tải...' : order ? `Đơn #${order.id}` : 'Chi tiết đơn hàng'}
             </h2>
             {order && (
               <p className="text-xs text-slate-400 mt-0.5">
-                {new Date(order.createdAt).toLocaleDateString('en-US', { 
+                {new Date(order.createdAt).toLocaleDateString('vi-VN', {
                   weekday: 'long',
-                  month: 'long', 
                   day: 'numeric',
+                  month: 'long',
                   year: 'numeric'
                 })}
               </p>
             )}
           </div>
-          <button 
-            onClick={onClose}
-            className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {order && (
+              <Link
+                href={`/admin/orders/${order.id}`}
+                className="p-2 rounded-xl text-slate-400 hover:text-emerald-600 hover:bg-slate-50"
+                title="Mở trang chi tiết"
+              >
+                <ExternalLink className="h-4 w-4" />
+              </Link>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+              aria-label="Đóng"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -577,12 +725,12 @@ function OrderDrawer({
                 <select
                   value=""
                   onChange={(e) => e.target.value && onUpdateStatus(order.id, e.target.value)}
-                  disabled={String(updatingId) === String(order.id)}
+                  disabled={updatingId === order.id}
                   className="h-8 rounded-md border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800"
                 >
-                  <option value="">Update Status</option>
+                  <option value="">Cập nhật trạng thái</option>
                   {nextActions.map(action => (
-                    <option key={action} value={action}>→ {action}</option>
+                    <option key={action} value={action}>→ {statusLabel(action)}</option>
                   ))}
                 </select>
               )}
@@ -591,10 +739,10 @@ function OrderDrawer({
             {/* Customer Info */}
             <div className="rounded-lg border border-slate-200/50 bg-white p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-                <User className="h-4 w-4" /> Customer
+                <User className="h-4 w-4" /> Khách hàng
               </h3>
-              <p className="text-sm font-medium text-slate-700">{order.userName || 'Guest'}</p>
-              <p className="text-xs text-slate-400 mt-1">{order.userEmail || 'No email'}</p>
+              <p className="text-sm font-medium text-slate-700">{order.userName || 'Khách'}</p>
+              <p className="text-xs text-slate-400 mt-1">{order.userEmail || 'Không có email'}</p>
               {order.userPhone && (
                 <p className="text-xs text-slate-400">{order.userPhone}</p>
               )}
@@ -603,39 +751,47 @@ function OrderDrawer({
             {/* Shipping Address */}
             <div className="rounded-lg border border-slate-200/50 bg-white p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-                <MapPin className="h-4 w-4" /> Shipping
+                <MapPin className="h-4 w-4" /> Giao hàng
               </h3>
-              <p className="text-sm text-slate-600">{order.shippingAddress || 'No address provided'}</p>
+              <p className="text-sm text-slate-600">{order.shippingAddress || 'Chưa có địa chỉ'}</p>
+              {(order.shipping?.carrier || order.shipping?.trackingNumber) && (
+                <p className="text-xs text-slate-400 mt-1">
+                  {order.shipping?.carrier || ''} {order.shipping?.trackingNumber ? `· Mã vận đơn: ${order.shipping.trackingNumber}` : ''}
+                </p>
+              )}
             </div>
 
             {/* Payment */}
             <div className="rounded-lg border border-slate-200/50 bg-white p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-                <CreditCard className="h-4 w-4" /> Payment
+                <CreditCard className="h-4 w-4" /> Thanh toán
               </h3>
-              <p className="text-sm text-slate-700">{order.paymentMethod || 'COD'}</p>
+              <p className="text-sm text-slate-700">
+                {order.paymentMethod || 'COD'}
+                {order.paymentStatus && <span className="ml-2 text-xs text-slate-400">({order.paymentStatus === 'PAID' ? 'Đã thanh toán' : order.paymentStatus})</span>}
+              </p>
               <p className="text-lg font-bold text-amber-600 mt-2">{formatPrice(order.total)}</p>
             </div>
 
             {/* Items */}
             <div className="rounded-lg border border-slate-200/50 bg-white p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-                <Package className="h-4 w-4" /> Items ({order.itemCount || 0})
+                <Package className="h-4 w-4" /> Sản phẩm ({order.itemCount || 0})
               </h3>
               <div className="space-y-3">
-                {order.items ? order.items.map((item, i) => (
+                {order.items && order.items.length > 0 ? order.items.map((item, i) => (
                   <div key={i} className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded bg-white flex items-center justify-center text-slate-400">
+                    <div className="h-10 w-10 rounded bg-slate-50 flex items-center justify-center text-slate-400">
                       <Package className="h-4 w-4" />
                     </div>
                     <div className="flex-1">
                       <p className="text-sm font-medium text-slate-700">{item.name}</p>
-                      <p className="text-xs text-slate-400">Qty: {item.quantity} × {formatPrice(item.price)}</p>
+                      <p className="text-xs text-slate-400">SL: {item.quantity} × {formatPrice(item.price)}</p>
                     </div>
                     <p className="text-sm font-medium text-slate-700">{formatPrice(item.quantity * item.price)}</p>
                   </div>
                 )) : (
-                  <p className="text-xs text-slate-400">No item details available</p>
+                  <p className="text-xs text-slate-400">Không có thông tin sản phẩm</p>
                 )}
               </div>
             </div>
@@ -643,23 +799,23 @@ function OrderDrawer({
             {/* Order Timeline */}
             <div className="rounded-lg border border-slate-200/50 bg-white p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-                <Clock className="h-4 w-4" /> Timeline
+                <Clock className="h-4 w-4" /> Tiến trình
               </h3>
               <div className="space-y-3">
-                {['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'DELIVERED', 'COMPLETED'].map((step, i) => {
-                  const stepIdx = STATUS_CONFIG.findIndex(s => s.key === order.status);
-                  const isComplete = STATUS_CONFIG.findIndex(s => s.key === step) <= stepIdx;
+                {TIMELINE_STEPS.map((step, idx) => {
+                  const stepIdx = TIMELINE_STEPS.indexOf(order.status);
+                  const isComplete = stepIdx >= 0 && idx <= stepIdx;
                   const isCurrent = step === order.status;
-                  
+
                   return (
                     <div key={step} className="flex items-center gap-3">
                       <div className={`h-2 w-2 rounded-full ${
-                        isComplete ? 'bg-emerald-500' : 'bg-slate-100'
+                        isComplete ? 'bg-emerald-500' : 'bg-slate-200'
                       }`} />
                       <span className={`text-xs ${
                         isCurrent ? 'font-semibold text-slate-700' : 'text-slate-400'
                       }`}>
-                        {step}
+                        {statusLabel(step)}
                       </span>
                     </div>
                   );

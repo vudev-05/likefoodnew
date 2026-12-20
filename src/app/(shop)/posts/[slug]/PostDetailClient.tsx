@@ -7,7 +7,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -25,26 +25,33 @@ import {
  ArrowUp,
 } from "lucide-react";
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
+import { EASE_OUT, VIEWPORT_ONCE } from "@/lib/motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useLanguage } from "@/lib/i18n/context";
+import { pickLang } from "@/lib/i18n/localized";
 
 interface PostImage {
  id: number;
  imageUrl: string;
  altText?: string | null;
+ altTextEn?: string | null;
  order: number;
 }
 
 interface Post {
  id: number;
  title: string;
+ titleEn?: string | null;
  slug: string;
  summary?: string;
+ summaryEn?: string | null;
  content: string;
+ contentEn?: string | null;
  image?: string;
  authorName?: string;
  category?: string;
+ categoryEn?: string | null;
  publishedAt: string;
  images?: PostImage[];
 }
@@ -59,12 +66,12 @@ const containerVariants = {
 };
 
 const itemVariants = {
- hidden: { opacity: 0, y: 24, scale: 0.96 },
+ hidden: { opacity: 0, y: 12, scale: 0.96 },
  visible: {
  opacity: 1,
  y: 0,
  scale: 1,
- transition: { duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] as [number, number, number, number] },
+ transition: { duration: 0.4, ease: EASE_OUT },
  },
 };
 
@@ -73,13 +80,13 @@ const slideVariants = {
  enter: (direction: number) => ({
  x: direction > 0 ? 400 : -400,
  opacity: 0,
- scale: 0.9,
+ scale: 0.96,
  }),
  center: {
  x: 0,
  opacity: 1,
  scale: 1,
- transition: { duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] as [number, number, number, number] },
+ transition: { duration: 0.4, ease: EASE_OUT },
  },
  exit: (direction: number) => ({
  x: direction < 0 ? 400 : -400,
@@ -89,10 +96,23 @@ const slideVariants = {
  }),
 };
 
-export default function PostDetailClient({ slug }: { slug: string }) {
+export default function PostDetailClient({ slug, initialPost }: { slug: string; initialPost?: Post | null }) {
  const { t, language } = useLanguage();
- const [post, setPost] = useState<Post | null>(null);
- const [isLoading, setIsLoading] = useState(true);
+ // The server page passes the post so the article (h1, body) is server-rendered
+ const [rawPost, setPost] = useState<Post | null>(initialPost ?? null);
+ // Localized view of the post: English columns when language is en and non-empty
+ const post = useMemo<Post | null>(() => {
+ if (!rawPost) return null;
+ return {
+ ...rawPost,
+ title: pickLang(rawPost.title, rawPost.titleEn, language),
+ summary: pickLang(rawPost.summary, rawPost.summaryEn, language),
+ content: pickLang(rawPost.content, rawPost.contentEn, language),
+ category: pickLang(rawPost.category, rawPost.categoryEn, language),
+ images: rawPost.images?.map((img) => ({ ...img, altText: pickLang(img.altText, img.altTextEn, language) })),
+ };
+ }, [rawPost, language]);
+ const [isLoading, setIsLoading] = useState(!initialPost);
  const [copied, setCopied] = useState(false);
  const [lightboxOpen, setLightboxOpen] = useState(false);
  const [lightboxIndex, setLightboxIndex] = useState(0);
@@ -107,7 +127,7 @@ export default function PostDetailClient({ slug }: { slug: string }) {
 
  // Parallax for hero
  const { scrollY } = useScroll();
- const heroY = useTransform(scrollY, [0, 600], [0, 150]);
+ const heroY = useTransform(scrollY, [0, 600], [0, 40]);
  const heroOpacity = useTransform(scrollY, [0, 400], [1, 0.3]);
 
  // Combine cover image + gallery images for lightbox
@@ -184,11 +204,12 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
  useEffect(() => {
+ if (initialPost) return;
  const fetchPost = async () => {
  try {
  const res = await fetch(`/api/posts/${slug}`);
  const data = await res.json();
- setPost(data);
+ setPost(res.ok ? data : null);
  } catch (error) {
  console.error("Fetch post detail error:", error);
  } finally {
@@ -196,19 +217,19 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  }
  };
  fetchPost();
- }, [slug]);
+ }, [slug, initialPost]);
 
  if (isLoading) {
  return (
- <div className="min-h-screen flex flex-col items-center justify-center bg-white">
+ <div className="min-h-[60vh] flex flex-col items-center justify-center bg-slate-50">
  <motion.div
- initial={{ opacity: 0, scale: 0.8 }}
+ initial={{ opacity: 0, scale: 0.96 }}
  animate={{ opacity: 1, scale: 1 }}
  className="flex flex-col items-center gap-4"
  >
  <div className="relative">
- <div className="w-16 h-16 rounded-full border-4 border-emerald-100 border-t-emerald-600 animate-spin" />
- <BookOpen className="w-6 h-6 text-emerald-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+ <div className="w-12 h-12 rounded-full border-4 border-emerald-100 border-t-emerald-600 animate-spin" />
+ <BookOpen className="w-5 h-5 text-emerald-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
  </div>
  <p className="text-slate-500 font-semibold text-sm animate-pulse">
  {language === "vi" ? "Đang tải bài viết..." : "Loading article..."}
@@ -220,23 +241,23 @@ export default function PostDetailClient({ slug }: { slug: string }) {
 
  if (!post) {
  return (
- <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 text-center bg-[#f4f1ea]">
+ <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 py-10 text-center bg-slate-50">
  <motion.div
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- className="max-w-md"
+ className="max-w-md bg-white border border-slate-100 rounded-2xl shadow-sm p-6"
  >
- <div className="w-24 h-24 bg-gradient-to-br from-slate-100 to-slate-200 rounded-3xl flex items-center justify-center mx-auto mb-8 shadow-lg shadow-slate-200/50 rotate-6">
- <Sparkles className="w-10 h-10 text-slate-400 -rotate-6" />
+ <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
+ <Sparkles className="w-6 h-6 text-slate-400" />
  </div>
- <h1 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
+ <h1 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900 mb-1">
  {t("shopPage.postNotFound")}
  </h1>
- <p className="text-slate-500 font-medium mb-8">
+ <p className="text-sm text-slate-500 mb-5">
  {t("shopPage.postNotFoundDesc")}
  </p>
  <Link href="/posts">
- <button className="px-8 py-3.5 bg-emerald-500 text-white rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/30 hover:bg-emerald-700 hover:shadow-emerald-700/40 transition-all hover:-translate-y-0.5">
+ <button className="h-10 px-4 bg-white border border-slate-200 text-slate-700 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-colors">
  {t("shopPage.backToAllPosts")}
  </button>
  </Link>
@@ -249,17 +270,25 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  const hasGallery = galleryImages.length > 0;
 
  return (
- <div className="min-h-screen bg-white pb-24 selection:bg-emerald-200 selection:text-emerald-900 w-full overflow-x-hidden">
+ <div className="min-h-screen bg-slate-50 pb-12 selection:bg-emerald-200 selection:text-emerald-900 w-full overflow-x-hidden">
  {/* Reading Progress Bar */}
  <motion.div
- className="fixed top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 z-[100] origin-left"
+ className="fixed top-0 left-0 right-0 h-[3px] bg-emerald-500 z-[100] origin-left"
  style={{ width: progressWidth }}
  />
 
- {/* Full-width Hero Banner with Parallax */}
+ {/* Compact page header + cover banner */}
+ <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+ <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 mb-3 min-w-0">
+ <Link href="/" className="hover:text-emerald-700 transition-colors shrink-0">{language === "vi" ? "Trang chủ" : "Home"}</Link>
+ <RightArrow className="w-3 h-3 shrink-0" />
+ <Link href="/posts" className="hover:text-emerald-700 transition-colors shrink-0">{language === "vi" ? "Bài viết" : "Posts"}</Link>
+ <RightArrow className="w-3 h-3 shrink-0" />
+ <span className="font-medium text-slate-700 truncate">{post.title}</span>
+ </nav>
  <div
  ref={heroRef}
- className="relative h-[58vh] lg:h-[76vh] w-full overflow-hidden bg-slate-900 flex items-center justify-center"
+ className="relative h-52 sm:h-64 lg:h-80 w-full overflow-hidden rounded-2xl bg-slate-900"
  >
  {post.image ? (
  <motion.div
@@ -272,80 +301,74 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  fill
  className="object-cover scale-110"
  priority
- sizes="100vw"
+ sizes="(max-width: 1320px) 100vw, 1320px"
  />
  <motion.div
- className="absolute inset-0 bg-black/40"
+ className="absolute inset-0 bg-black/20"
  style={{ opacity: heroOpacity }}
  />
  </motion.div>
  ) : (
- <div className="w-full h-full bg-gradient-to-br from-emerald-800 via-teal-800 to-slate-900" />
+ <div className="w-full h-full bg-gradient-to-br from-emerald-700 to-slate-900" />
  )}
 
- {/* Gradient overlays */}
- <div className="absolute inset-0 bg-gradient-to-t from-[#f4f1ea] via-transparent to-slate-900/70" />
- <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 via-transparent to-transparent" />
+ {/* Gradient overlay for legible title */}
+ <div className="absolute inset-0 bg-gradient-to-t from-slate-900/85 via-slate-900/30 to-transparent" />
 
- {/* Decorative elements */}
- <div className="absolute inset-0 pointer-events-none">
- <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-[120px]" />
- <div className="absolute bottom-1/4 right-1/4 w-72 h-72 bg-amber-500/10 rounded-full blur-[100px]" />
- </div>
-
- <div className="absolute inset-0 flex flex-col items-center justify-center px-4 md:px-10 text-center z-10 pb-20 md:pb-24 lg:pb-28">
+ <div className="absolute inset-x-0 bottom-0 flex flex-col items-start px-5 py-5 md:px-6 md:py-6 z-10">
  {/* Category badge */}
  <motion.div
- initial={{ opacity: 0, y: -20, scale: 0.9 }}
+ initial={{ opacity: 0, y: -12, scale: 0.96 }}
  animate={{ opacity: 1, y: 0, scale: 1 }}
- transition={{ duration: 0.5 }}
- className="inline-flex items-center gap-2 px-5 py-2 sm:px-6 sm:py-2.5 bg-white/15  rounded-full text-slate-900 text-xs sm:text-sm font-bold uppercase tracking-[0.15em] border border-white/25 shadow-2xl mb-6 md:mb-8"
+ transition={{ duration: 0.4 }}
+ className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/15 rounded-full text-white text-xs font-semibold uppercase tracking-wider border border-white/25 mb-2"
  >
- <Sparkles className="w-4 h-4 text-emerald-300" />
+ <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
  <span>{post.category || t("shopPage.specialtyStories")}</span>
  </motion.div>
 
  {/* Title with reveal animation */}
  <motion.h1
- initial={{ opacity: 0, y: 30 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.15, duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] }}
- className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-slate-900 leading-[1.12] tracking-tight max-w-[1100px] drop-shadow-2xl px-2"
+ transition={{ delay: 0.15, duration: 0.4, ease: EASE_OUT }}
+ className="text-2xl md:text-3xl font-extrabold text-white leading-tight tracking-tight max-w-4xl drop-shadow"
  >
  {post.title}
  </motion.h1>
 
  </div>
  </div>
+ </div>
 
  {/* Main Content */}
- <div className="relative z-20 w-full mx-auto px-4 sm:px-6 lg:px-10 max-w-[1600px] -mt-10 md:-mt-14 lg:-mt-20">
- <main className="bg-white rounded-[2rem] lg:rounded-[3rem] shadow-2xl shadow-slate-900/10 border border-slate-100 flex flex-col lg:flex-row p-6 md:p-10 lg:p-14 xl:p-16 overflow-hidden">
+ <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] mt-4 md:mt-6">
+ <main className="flex flex-col lg:flex-row gap-4 lg:gap-6">
 
  {/* Left/Main Column: Article */}
- <article ref={articleRef} className="w-full lg:w-8/12 xl:w-9/12 lg:pr-12 xl:pr-20">
+ <article ref={articleRef} className="w-full lg:flex-1 min-w-0 bg-white rounded-2xl shadow-sm border border-slate-100 p-5 md:p-6 lg:p-8">
  {/* Mobile back button */}
  <motion.div
- initial={{ opacity: 0, x: -20 }}
+ initial={{ opacity: 0, x: -12 }}
  animate={{ opacity: 1, x: 0 }}
- className="mb-6 block lg:hidden"
+ className="mb-4 block lg:hidden"
  >
- <Link href="/posts" className="inline-flex items-center gap-2 text-sm font-bold text-emerald-600 uppercase tracking-widest hover:text-emerald-700 transition-colors">
- <ChevronLeft className="w-5 h-5" /> {t("shopPage.allPosts")}
+ <Link href="/posts" className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 transition-colors">
+ <ChevronLeft className="w-4 h-4" /> {t("shopPage.allPosts")}
  </Link>
  </motion.div>
 
  {/* Summary / Blockquote */}
  {post.summary && (
  <motion.div
- initial={{ opacity: 0, x: -30 }}
+ initial={{ opacity: 0, x: -12 }}
  animate={{ opacity: 1, x: 0 }}
- transition={{ delay: 0.2, duration: 0.6 }}
- className="relative text-lg md:text-xl font-medium text-slate-700 leading-relaxed pl-6 py-4 mb-10 italic"
+ transition={{ delay: 0.2, duration: 0.4 }}
+ className="relative text-base md:text-lg font-medium text-slate-700 leading-relaxed pl-4 mb-6 italic"
  >
- {/* Gradient border */}
- <div className="absolute left-0 top-0 bottom-0 w-1 rounded-full bg-gradient-to-b from-emerald-500 via-teal-500 to-cyan-500" />
- <div className="bg-gradient-to-r from-emerald-50/80 to-transparent rounded-r-2xl p-4">
+ {/* Accent border */}
+ <div className="absolute left-0 top-0 bottom-0 w-1 rounded-full bg-emerald-500" />
+ <div className="bg-emerald-50/60 rounded-xl p-4">
  &ldquo;{post.summary}&rdquo;
  </div>
  </motion.div>
@@ -354,46 +377,46 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  {/* Image Gallery with staggered animations */}
  {hasGallery && (
  <motion.div
- className="mb-12"
+ className="mb-8"
  initial="hidden"
  whileInView="visible"
- viewport={{ once: true, margin: "-50px" }}
+ viewport={VIEWPORT_ONCE}
  variants={containerVariants}
  >
- <motion.div variants={itemVariants} className="flex items-center gap-2.5 mb-5">
- <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center">
- <Images className="w-5 h-5 text-emerald-600" />
+ <motion.div variants={itemVariants} className="flex items-center gap-2.5 mb-3">
+ <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center">
+ <Images className="w-4 h-4 text-emerald-600" />
  </div>
- <h3 className="text-lg font-bold text-slate-900">
+ <h3 className="text-base font-bold text-slate-900">
  {t("shopPage.articleImages")} <span className="text-emerald-600 font-extrabold">({galleryImages.length})</span>
  </h3>
  </motion.div>
- <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
+ <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
  {galleryImages.map((img, index) => (
  <motion.button
  key={img.id}
  type="button"
  variants={itemVariants}
  onClick={() => openLightbox(post.image ? index + 1 : index)}
- className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-100 ring-1 ring-slate-200 hover:ring-2 hover:ring-emerald-400 transition-all shadow-sm hover:shadow-xl"
- whileHover={{ y: -4 }}
+ className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 ring-1 ring-slate-200 hover:ring-2 hover:ring-emerald-400 transition-all shadow-sm hover:shadow-md"
+ whileHover={{ y: -2 }}
  whileTap={{ scale: 0.97 }}
  >
  <Image
  src={img.imageUrl}
  alt={img.altText || `${t("shopPage.imageLabel")} ${index + 1}`}
  fill
- className="object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+ className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
  sizes="(max-width: 768px) 50vw, 33vw"
  />
  {/* Hover overlay with glassmorphism */}
- <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/0 opacity-0 group-hover:opacity-100 transition-all duration-500 flex items-end justify-center pb-4">
- <span className="text-slate-900 text-xs font-bold uppercase tracking-wider bg-white border-slate-200 border  px-3 py-1.5 rounded-full border border-white/30 translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
+ <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/0 opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-end justify-center pb-4">
+ <span className="text-slate-900 text-xs font-semibold bg-white px-3 py-1.5 rounded-full translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
  {t("shopPage.viewFullImage")}
  </span>
  </div>
  {/* Image number badge */}
- <div className="absolute top-2.5 right-2.5 w-7 h-7 rounded-lg bg-black/40  flex items-center justify-center text-slate-900 text-[10px] font-bold border border-white/20">
+ <div className="absolute top-2 right-2 w-6 h-6 rounded-lg bg-black/50 flex items-center justify-center text-white text-xs font-bold">
  {index + 1}
  </div>
  </motion.button>
@@ -404,10 +427,10 @@ export default function PostDetailClient({ slug }: { slug: string }) {
 
  {/* Prose Content */}
  <motion.div
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.3, duration: 0.6 }}
- className="prose prose-slate prose-lg md:prose-xl max-w-none text-slate-800 leading-relaxed prose-headings:font-extrabold prose-headings:tracking-tight prose-a:text-emerald-600 prose-img:rounded-2xl prose-img:shadow-lg prose-strong:font-bold prose-p:leading-[1.8] prose-li:leading-[1.8] prose-h2:border-b prose-h2:border-slate-100 prose-h2:pb-3 prose-h2:mt-12 prose-h3:mt-8 prose-blockquote:border-emerald-400 prose-blockquote:bg-emerald-50/30 prose-blockquote:rounded-r-xl prose-blockquote:py-1"
+ transition={{ delay: 0.3, duration: 0.4 }}
+ className="prose prose-slate md:prose-lg max-w-none text-slate-800 leading-relaxed prose-headings:font-extrabold prose-headings:tracking-tight prose-h2:text-xl md:prose-h2:text-2xl prose-h3:text-lg prose-a:text-emerald-600 prose-img:rounded-2xl prose-img:shadow-sm prose-strong:font-bold prose-p:leading-[1.8] prose-li:leading-[1.8] prose-h2:border-b prose-h2:border-slate-100 prose-h2:pb-2 prose-h2:mt-8 prose-h3:mt-6 prose-blockquote:border-emerald-400 prose-blockquote:bg-emerald-50/30 prose-blockquote:rounded-r-xl prose-blockquote:py-1"
  >
  <div className="break-words space-y-4">
  <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -418,60 +441,57 @@ export default function PostDetailClient({ slug }: { slug: string }) {
 
  {/* Social Share Section */}
  <motion.div
- initial={{ opacity: 0, y: 30 }}
+ initial={{ opacity: 0, y: 12 }}
  whileInView={{ opacity: 1, y: 0 }}
- viewport={{ once: true }}
- transition={{ duration: 0.5 }}
- className="mt-16 p-6 md:p-10 bg-gradient-to-br from-slate-50 via-white to-emerald-50/40 rounded-3xl border border-slate-200/80 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden"
+ viewport={VIEWPORT_ONCE}
+ transition={{ duration: 0.4 }}
+ className="mt-8 p-4 md:p-5 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col md:flex-row items-center justify-between gap-4"
  >
- {/* Decorative blur */}
- <div className="absolute -top-20 -right-20 w-40 h-40 bg-emerald-200/30 rounded-full blur-3xl pointer-events-none" />
-
- <div className="space-y-2 text-center md:text-left relative z-10">
+ <div className="space-y-1 text-center md:text-left">
  <div className="flex items-center gap-2 justify-center md:justify-start">
- <Share2 className="w-5 h-5 text-emerald-600" />
- <h4 className="text-xl font-extrabold text-slate-900 tracking-tight">
+ <Share2 className="w-4 h-4 text-emerald-600" />
+ <h4 className="text-base font-extrabold text-slate-900 tracking-tight">
  {t("shopPage.shareTheValue")}
  </h4>
  </div>
- <p className="text-slate-600 font-medium text-sm max-w-md">
+ <p className="text-slate-500 text-sm max-w-md">
  {t("shopPage.shareDescription")}
  </p>
  </div>
- <div className="flex items-center gap-3 relative z-10">
+ <div className="flex items-center gap-2">
  <motion.button
  onClick={shareToFacebook}
- className="w-12 h-12 rounded-xl bg-white shadow-md text-[#1877F2] flex items-center justify-center border border-slate-100 hover:shadow-lg"
- whileHover={{ y: -3, scale: 1.05 }}
+ className="w-10 h-10 rounded-xl bg-white text-[#1877F2] flex items-center justify-center border border-slate-200 hover:bg-slate-50"
+ whileHover={{ y: -2 }}
  whileTap={{ scale: 0.95 }}
  aria-label={t("shopPage.shareOnFacebook")}
  >
- <Facebook className="w-5 h-5" />
+ <Facebook className="w-4 h-4" />
  </motion.button>
  <motion.button
  onClick={shareToTwitter}
- className="w-12 h-12 rounded-xl bg-white shadow-md text-[#1DA1F2] flex items-center justify-center border border-slate-100 hover:shadow-lg"
- whileHover={{ y: -3, scale: 1.05 }}
+ className="w-10 h-10 rounded-xl bg-white text-[#1DA1F2] flex items-center justify-center border border-slate-200 hover:bg-slate-50"
+ whileHover={{ y: -2 }}
  whileTap={{ scale: 0.95 }}
  aria-label={t("shopPage.shareOnTwitter")}
  >
- <Twitter className="w-5 h-5" />
+ <Twitter className="w-4 h-4" />
  </motion.button>
  <motion.button
  onClick={copyLink}
- className={`w-12 h-12 rounded-xl shadow-md flex items-center justify-center border border-slate-100 hover:shadow-lg transition-colors ${copied ? "bg-emerald-50 text-emerald-600 ring-2 ring-emerald-200" : "bg-white text-emerald-600"}`}
- whileHover={{ y: -3, scale: 1.05 }}
+ className={`w-10 h-10 rounded-xl flex items-center justify-center border border-slate-200 hover:bg-slate-50 transition-colors ${copied ? "bg-emerald-50 text-emerald-600 ring-2 ring-emerald-200" : "bg-white text-emerald-600"}`}
+ whileHover={{ y: -2 }}
  whileTap={{ scale: 0.95 }}
  aria-label={t("shopPage.copyLink")}
  >
  <AnimatePresence mode="wait">
  {copied ? (
- <motion.div key="check" initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }}>
- <Check className="w-5 h-5" />
+ <motion.div key="check" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.15 }}>
+ <Check className="w-4 h-4" />
  </motion.div>
  ) : (
  <motion.div key="copy" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}>
- <Copy className="w-5 h-5" />
+ <Copy className="w-4 h-4" />
  </motion.div>
  )}
  </AnimatePresence>
@@ -481,18 +501,18 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  </article>
 
  {/* Right Column: Sticky Sidebar */}
- <aside className="w-full lg:w-4/12 xl:w-3/12 mt-12 lg:mt-0 relative">
- <div className="sticky top-32 space-y-6">
+ <aside className="w-full lg:w-72 xl:w-80 shrink-0 relative">
+ <div className="sticky top-28 space-y-4">
 
  {/* Return Button Desktop */}
  <motion.div
- initial={{ opacity: 0, x: 20 }}
+ initial={{ opacity: 0, x: 12 }}
  animate={{ opacity: 1, x: 0 }}
  transition={{ delay: 0.3 }}
  className="hidden lg:block"
  >
  <Link href="/posts">
- <button className="w-full py-3.5 px-5 bg-slate-900 text-white rounded-2xl font-bold uppercase tracking-widest text-xs hover:bg-emerald-600 transition-all shadow-xl shadow-slate-900/20 hover:shadow-emerald-600/30 flex items-center justify-center gap-3 group">
+ <button className="w-full h-10 px-4 bg-white border border-slate-200 text-slate-700 rounded-xl font-semibold text-sm hover:bg-slate-50 hover:text-emerald-700 transition-colors flex items-center justify-center gap-2 group">
  <ChevronLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" /> {t("shopPage.allPosts")}
  </button>
  </Link>
@@ -501,22 +521,22 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  {/* Cover image preview with Ken Burns effect */}
  {post.image && (
  <motion.button
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.4 }}
+ transition={{ delay: 0.16 }}
  type="button"
  onClick={() => openLightbox(0)}
- className="w-full relative aspect-[4/3] rounded-2xl overflow-hidden ring-1 ring-slate-200 hover:ring-2 hover:ring-emerald-400 transition-all group cursor-pointer shadow-lg hover:shadow-xl"
+ className="w-full relative aspect-[4/3] rounded-2xl overflow-hidden ring-1 ring-slate-200 hover:ring-2 hover:ring-emerald-400 transition-all group cursor-pointer shadow-sm hover:shadow-md"
  >
  <Image
  src={post.image}
  alt={post.title}
  fill
- className="object-cover transition-transform duration-[8s] ease-out group-hover:scale-110"
+ className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
  sizes="300px"
  />
- <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-all duration-500 flex items-end justify-center pb-4">
- <span className="text-slate-900 text-xs font-bold uppercase tracking-widest bg-white border-slate-200 border  px-4 py-2 rounded-full border border-white/30 translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
+ <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-end justify-center pb-4">
+ <span className="text-slate-900 text-xs font-semibold bg-white px-3 py-1.5 rounded-full translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
  {t("shopPage.viewFullImage")}
  </span>
  </div>
@@ -525,28 +545,25 @@ export default function PostDetailClient({ slug }: { slug: string }) {
 
  {/* Discover More Box */}
  <motion.div
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: 0.5 }}
- className="bg-gradient-to-b from-emerald-600 via-emerald-700 to-teal-800 rounded-3xl p-6 text-center text-slate-900 shadow-2xl shadow-emerald-900/30 relative overflow-hidden group"
+ transition={{ delay: 0.2 }}
+ className="bg-gradient-to-b from-emerald-600 to-emerald-700 rounded-2xl p-5 text-center text-white shadow-sm"
  >
- <div className="absolute -top-24 -right-24 w-48 h-48 bg-white border-slate-200 border rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000" />
- <div className="absolute -bottom-12 -left-12 w-32 h-32 bg-cyan-300/10 rounded-full blur-2xl group-hover:scale-125 transition-transform duration-1000 delay-200" />
-
- <div className="relative z-10 space-y-4">
- <div className="w-14 h-14 bg-white border-slate-200 border  rounded-2xl flex items-center justify-center mx-auto border border-white/30 rotate-3 group-hover:rotate-0 transition-transform">
- <Sparkles className="w-7 h-7 text-slate-800" />
+ <div className="space-y-3">
+ <div className="w-10 h-10 bg-white/15 rounded-xl flex items-center justify-center mx-auto">
+ <Sparkles className="w-5 h-5 text-white" />
  </div>
- <h3 className="text-xl font-extrabold tracking-tight">
+ <h3 className="text-base font-extrabold tracking-tight">
  {t("shopPage.curatedSpecialties")}<br />{t("shopPage.curatedSubtitle")}
  </h3>
- <p className="text-slate-800 text-sm font-medium leading-relaxed">
+ <p className="text-emerald-50 text-sm leading-relaxed">
  {t("shopPage.curatedDescription")}
  </p>
  <Link href="/products" className="block mt-3">
  <motion.button
- className="w-full py-3.5 bg-white text-emerald-800 rounded-2xl font-bold uppercase tracking-widest text-xs hover:bg-amber-400 hover:text-slate-900 transition-all shadow-lg"
- whileHover={{ scale: 1.02 }}
+ className="w-full h-10 bg-white text-emerald-700 rounded-xl font-semibold text-sm hover:bg-emerald-50 transition-colors"
+ whileHover={{ y: -2 }}
  whileTap={{ scale: 0.98 }}
  >
  {t("shopPage.shopNow")}
@@ -564,15 +581,15 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  <AnimatePresence>
  {showScrollTop && (
  <motion.button
- initial={{ opacity: 0, scale: 0.5, y: 20 }}
+ initial={{ opacity: 0, scale: 0.96, y: 12 }}
  animate={{ opacity: 1, scale: 1, y: 0 }}
- exit={{ opacity: 0, scale: 0.5, y: 20 }}
+ exit={{ opacity: 0, scale: 0.96, y: 12 }}
  onClick={scrollToTop}
- className="fixed bottom-8 right-8 z-50 w-12 h-12 rounded-2xl bg-slate-900/90  text-slate-900 shadow-2xl shadow-slate-900/30 flex items-center justify-center hover:bg-emerald-600 transition-colors border border-white/10"
+ className="fixed right-5 bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:right-8 lg:bottom-[5.75rem] z-40 w-10 h-10 rounded-full bg-white text-slate-700 shadow-md border border-slate-200 flex items-center justify-center hover:bg-emerald-600 hover:text-white transition-colors"
  whileHover={{ y: -2 }}
- whileTap={{ scale: 0.9 }}
+ whileTap={{ scale: 0.95 }}
  >
- <ArrowUp className="w-5 h-5" />
+ <ArrowUp className="w-4 h-4" />
  </motion.button>
  )}
  </AnimatePresence>
@@ -590,22 +607,22 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  >
  {/* Close button */}
  <motion.button
- initial={{ opacity: 0, scale: 0.5 }}
+ initial={{ opacity: 0, scale: 0.96 }}
  animate={{ opacity: 1, scale: 1 }}
  transition={{ delay: 0.2 }}
  onClick={closeLightbox}
- className="absolute top-4 right-4 z-50 w-12 h-12 rounded-2xl bg-white border-slate-200 border  text-slate-900 hover:bg-white border-slate-200 border transition-colors flex items-center justify-center border border-white/20"
- aria-label="Close"
+ className="absolute top-4 right-4 z-50 w-10 h-10 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors flex items-center justify-center border border-white/20"
+ aria-label={language === "vi" ? "Đóng" : "Close"}
  >
- <X className="w-6 h-6" />
+ <X className="w-5 h-5" />
  </motion.button>
 
  {/* Counter */}
  <motion.div
- initial={{ opacity: 0, y: -20 }}
+ initial={{ opacity: 0, y: -12 }}
  animate={{ opacity: 1, y: 0 }}
  transition={{ delay: 0.2 }}
- className="absolute top-4 left-4 z-50 px-5 py-2.5 rounded-2xl bg-white border-slate-200 border  text-slate-900 text-sm font-bold border border-white/20"
+ className="absolute top-4 left-4 z-50 px-3 py-1.5 rounded-full bg-white/10 text-white text-sm font-semibold border border-white/20"
  >
  {lightboxIndex + 1} / {allImages.length}
  </motion.div>
@@ -613,10 +630,10 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  {/* Thumbnail strip */}
  {allImages.length > 1 && (
  <motion.div
- initial={{ opacity: 0, y: 30 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
  transition={{ delay: 0.3 }}
- className="absolute bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl bg-white border-slate-200 border  border border-white/20 max-w-[90vw] overflow-x-auto"
+ className="absolute bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/10 border border-white/20 max-w-[90vw] overflow-x-auto"
  >
  {allImages.map((imgSrc, idx) => (
  <button
@@ -646,14 +663,14 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  {/* Previous button */}
  {allImages.length > 1 && (
  <motion.button
- initial={{ opacity: 0, x: -20 }}
+ initial={{ opacity: 0, x: -12 }}
  animate={{ opacity: 1, x: 0 }}
  transition={{ delay: 0.2 }}
  onClick={(e) => { e.stopPropagation(); prevImage(); }}
- className="absolute left-4 z-50 w-14 h-14 rounded-2xl bg-white border-slate-200 border  text-slate-900 hover:bg-white border-slate-200 border transition-all flex items-center justify-center border border-white/20 hover:scale-110"
- aria-label="Previous"
+ className="absolute left-4 z-50 w-11 h-11 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors flex items-center justify-center border border-white/20"
+ aria-label={language === "vi" ? "Ảnh trước" : "Previous"}
  >
- <ChevronLeft className="w-7 h-7" />
+ <ChevronLeft className="w-5 h-5" />
  </motion.button>
  )}
 
@@ -683,14 +700,14 @@ export default function PostDetailClient({ slug }: { slug: string }) {
  {/* Next button */}
  {allImages.length > 1 && (
  <motion.button
- initial={{ opacity: 0, x: 20 }}
+ initial={{ opacity: 0, x: 12 }}
  animate={{ opacity: 1, x: 0 }}
  transition={{ delay: 0.2 }}
  onClick={(e) => { e.stopPropagation(); nextImage(); }}
- className="absolute right-4 z-50 w-14 h-14 rounded-2xl bg-white border-slate-200 border  text-slate-900 hover:bg-white border-slate-200 border transition-all flex items-center justify-center border border-white/20 hover:scale-110"
- aria-label="Next"
+ className="absolute right-4 z-50 w-11 h-11 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors flex items-center justify-center border border-white/20"
+ aria-label={language === "vi" ? "Ảnh tiếp theo" : "Next"}
  >
- <RightArrow className="w-7 h-7" />
+ <RightArrow className="w-5 h-5" />
  </motion.button>
  )}
  </motion.div>

@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -18,7 +19,7 @@ async function requireAdmin() {
     const session = await getServerSession(authOptions);
     if (
         !session ||
-        (session.user.role !== "ADMIN")
+        (!isAdminRole(session.user.role))
     ) {
         return null;
     }

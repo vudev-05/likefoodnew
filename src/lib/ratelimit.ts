@@ -143,6 +143,47 @@ export const admin2FARateLimit = redis
     })
     : { prefix: 'ratelimit:admin2fa' } as any;
 
+// ─── AI endpoints: separate buckets so chat, review summaries and recommendations
+// never eat each other's (or the general API's) allowance. Same limits in Redis and memory.
+
+type Duration = Parameters<typeof Ratelimit.slidingWindow>[1];
+
+function makeAiLimiter(prefix: string, max: number, window: Duration) {
+    return redis
+        ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(max, window), analytics: true, prefix })
+        : ({ prefix } as any);
+}
+
+/** Memory-fallback configs matching the Redis limiters below (pass as the 3rd arg of applyRateLimit). */
+export const AI_RATE_LIMITS = {
+    chat: { windowMs: 60 * 60 * 1000, maxRequests: 40 },
+    summarize: { windowMs: 60 * 1000, maxRequests: 30 },
+    recommend: { windowMs: 60 * 1000, maxRequests: 60 },
+    misc: { windowMs: 60 * 1000, maxRequests: 30 },
+} as const;
+
+/** Customer AI chat (stream + legacy routes): 40 messages per hour per user/IP. */
+export const aiChatRateLimit = makeAiLimiter('ratelimit:ai-chat', AI_RATE_LIMITS.chat.maxRequests, '1 h');
+/** Review summaries on product pages: 30 per minute. */
+export const aiSummarizeRateLimit = makeAiLimiter('ratelimit:ai-summarize', AI_RATE_LIMITS.summarize.maxRequests, '1 m');
+/** Combo / recommendation AI endpoints: 60 per minute. */
+export const aiRecommendRateLimit = makeAiLimiter('ratelimit:ai-recommend', AI_RATE_LIMITS.recommend.maxRequests, '1 m');
+/** Other public AI endpoints (advisor, knowledge, intent, content): 30 per minute. */
+export const aiMiscRateLimit = makeAiLimiter('ratelimit:ai-misc', AI_RATE_LIMITS.misc.maxRequests, '1 m');
+
+// ─── Live chat with staff: every customer message / new chat pings Telegram, so cap them per user.
+
+/** Memory-fallback configs matching the Redis limiters below (pass as the 3rd arg of applyRateLimit). */
+export const LIVE_CHAT_RATE_LIMITS = {
+    message: { windowMs: 60 * 1000, maxRequests: 20 },
+    create: { windowMs: 60 * 60 * 1000, maxRequests: 5 },
+} as const;
+
+/** Customer messages in a live chat: 20 per minute per user. */
+export const liveChatMessageRateLimit = makeAiLimiter('ratelimit:live-chat-msg', LIVE_CHAT_RATE_LIMITS.message.maxRequests, '1 m');
+/** New live chat sessions: 5 per hour per user. */
+export const liveChatCreateRateLimit = makeAiLimiter('ratelimit:live-chat-create', LIVE_CHAT_RATE_LIMITS.create.maxRequests, '1 h');
+
 /**
  * Helper function to apply rate limiting
  * Returns success boolean and error response if limited

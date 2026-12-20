@@ -6,6 +6,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
@@ -13,6 +14,7 @@ import { canUserReview as _canUserReview, getPendingReviews, getPurchasableItems
 
 // GET /api/reviews/check - Check if user can review a product
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
 
@@ -20,7 +22,7 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({
                 canReview: false,
                 reason: "not_logged_in",
-                message: "Vui lòng đăng nhập để đánh giá"
+                message: tr(lang, "Vui lòng đăng nhập để đánh giá", "Please sign in to leave a review")
             });
         }
 
@@ -40,8 +42,8 @@ export async function GET(request: NextRequest) {
                 purchasableItems: purchasableItems,
                 eligibleItems: eligibleItems,
                 message: eligibleItems.length > 0 
-                    ? "Bạn có thể đánh giá sản phẩm này"
-                    : "Bạn cần mua và nhận hàng thành công để đánh giá sản phẩm này"
+                    ? tr(lang, "Bạn có thể đánh giá sản phẩm này", "You can review this product")
+                    : tr(lang, "Bạn cần mua và nhận hàng thành công để đánh giá sản phẩm này", "You need to purchase and receive this product before reviewing it")
             });
         } else {
             // Get all pending reviews
@@ -56,7 +58,7 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         logger.error("Check review eligibility error", error as Error, { context: "reviews-check-api" });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra" },
+            { error: tr(lang, "Có lỗi xảy ra", "Something went wrong") },
             { status: 500 }
         );
     }

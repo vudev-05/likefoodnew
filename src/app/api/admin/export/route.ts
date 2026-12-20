@@ -5,16 +5,19 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import prisma from "../../../../lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { decryptForDisplay } from "@/lib/encryption";
+import { NON_PURCHASE_ORDER_STATUSES } from "@/lib/ai/catalog";
+import { toCsv } from "@/lib/csv";
 
 export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user.role !== "ADMIN")) {
+    if (!session || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -71,7 +74,7 @@ export async function GET(req: Request) {
                 new Date(o.createdAt).toLocaleString("vi-VN"),
             ]);
 
-            const csv = [headers.join(","), ...rows.map(r => r.map(v => `"${v}"`).join(","))].join("\n");
+            const csv = toCsv(headers, rows);
 
             return new Response(csv, {
                 headers: {
@@ -99,14 +102,15 @@ export async function GET(req: Request) {
             const userIds = users.map(u => u.id);
             const orderStats = await prisma.order.groupBy({
                 by: ["userId"],
-                where: { userId: { in: userIds } },
+                // Spend counts real purchases only (no cancelled / refunded / failed orders)
+                where: { userId: { in: userIds }, status: { notIn: NON_PURCHASE_ORDER_STATUSES } },
                 _count: true,
                 _sum: { total: true },
             });
 
             const statsMap = new Map(orderStats.map(s => [s.userId, { count: s._count, total: s._sum.total || 0 }]));
 
-            const headers = ["ID", "Email", "Tên", "SĐT", "Đơn hàng", "Tổng chi tiêu", "Đánh giá", "Yêu thích", "Ngày tạo"];
+            const headers = ["ID", "Email", "Tên", "SĐT", "Đơn đã mua", "Tổng chi tiêu", "Đánh giá", "Yêu thích", "Ngày tạo"];
 
             const rows = users.map(u => {
                 const stats = statsMap.get(u.id) || { count: 0, total: 0 };
@@ -123,7 +127,7 @@ export async function GET(req: Request) {
                 ];
             });
 
-            const csv = [headers.join(","), ...rows.map(r => r.map(v => `"${v}"`).join(","))].join("\n");
+            const csv = toCsv(headers, rows);
 
             return new Response(csv, {
                 headers: {

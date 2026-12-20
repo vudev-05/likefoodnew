@@ -10,6 +10,7 @@
 import { useLanguage } from "@/lib/i18n/context";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import { ChevronDown, Check } from "lucide-react";
 
 const LANGUAGES = [
@@ -46,7 +47,7 @@ export default function LanguageToggle() {
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm text-slate-700 select-none"
             >
                 <img src={current.flag} alt={current.name} className="rounded-sm object-cover flex-shrink-0" style={{ width: '20px', height: '14px', minWidth: '20px' }} />
-                <span className="text-[10px] font-black tracking-wider">{current.short}</span>
+                <span className="text-[10px] font-extrabold tracking-wider">{current.short}</span>
                 <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform duration-200 ${isOpen ? "-rotate-180" : ""}`} />
             </motion.button>
 
@@ -58,7 +59,7 @@ export default function LanguageToggle() {
                         initial={{ opacity: 0, y: 8, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                        transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.15, ease: EASE_OUT }}
                         className="absolute top-full right-0 mt-2 w-44 bg-white rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-100 overflow-hidden z-[300] py-1"
                     >
                         {LANGUAGES.map((lang) => (

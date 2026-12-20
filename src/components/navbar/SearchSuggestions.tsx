@@ -1,12 +1,15 @@
 "use client";
 import { Search, ChevronDown, Clock } from "lucide-react";
 import ImageWithFallback from "@/components/shared/ImageWithFallback";
+import { useLanguage } from "@/lib/i18n/context";
 
 interface SuggestionItem {
     id: number;
     name: string;
+    nameEn?: string | null;
     slug?: string;
     category?: string;
+    categoryEn?: string | null;
     price?: number;
     image?: string;
 }
@@ -38,6 +41,7 @@ export default function SearchSuggestions({
     onTrendingClick,
     onViewAllClick,
 }: SearchSuggestionsProps) {
+    const { language } = useLanguage();
     
     const highlightText = (text: string, highlight: string) => {
         if (!highlight.trim()) return text;
@@ -47,7 +51,7 @@ export default function SearchSuggestions({
             <>
                 {parts.map((part, i) => 
                     part.toLowerCase() === highlight.toLowerCase() ? (
-                        <span key={i} className="text-primary font-black bg-primary/5 px-0.5 rounded-sm">{part}</span>
+                        <span key={i} className="text-primary font-extrabold bg-primary/5 px-0.5 rounded-sm">{part}</span>
                     ) : (
                         <span key={i}>{part}</span>
                     )
@@ -64,7 +68,7 @@ export default function SearchSuggestions({
                 <div className="mb-1">
                     <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-black uppercase tracking-widest text-slate-400">{t('shopPage.recentSearches')}</span>
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{t('shopPage.recentSearches')}</span>
                         </div>
                         <button
                             onMouseDown={(e) => e.preventDefault()}
@@ -80,7 +84,7 @@ export default function SearchSuggestions({
                                 key={h}
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => onTrendingClick(h)}
-                                className="px-3 py-2 rounded-2xl text-[12px] font-semibold bg-slate-100 text-slate-600 hover:bg-primary/10 hover:text-primary transition-all"
+                                className="px-3 py-2 rounded-xl text-[12px] font-semibold bg-slate-100 text-slate-600 hover:bg-primary/10 hover:text-primary transition-all"
                             >
                                 {h}
                             </button>
@@ -95,7 +99,7 @@ export default function SearchSuggestions({
         return (
             <div className="p-8 flex flex-col items-center justify-center gap-3">
                 <div className="w-8 h-8 border-[3px] border-primary/10 border-t-primary rounded-full animate-spin" />
-                <span className="text-[11px] font-black uppercase tracking-widest text-slate-400">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                     {t("common.searching")}
                 </span>
             </div>
@@ -105,7 +109,7 @@ export default function SearchSuggestions({
     if (suggestions.length > 0) {
         return (
             <div className="py-2" onMouseDown={(e) => e.stopPropagation()}>
-                <div className="px-5 py-3 text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center justify-between">
+                <div className="px-5 py-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center justify-between">
                     <span>{t("common.suggestionsFor")} &quot;{query}&quot;</span>
                     <div className="h-px flex-1 bg-slate-100 ml-4" />
                 </div>
@@ -128,27 +132,27 @@ export default function SearchSuggestions({
                                 e.stopPropagation();
                                 onSuggestionClick(item.slug, String(item.id));
                             }}
-                            className={`w-full px-4 py-3 flex items-center gap-4 rounded-2xl transition-all text-left group ${
+                            className={`w-full px-4 py-3 flex items-center gap-4 rounded-xl transition-all text-left group ${
                                 selectedIndex === idx ? "bg-primary/10 translate-x-1" : "hover:bg-primary/5"
                             }`}
                         >
                             <div className="w-14 h-14 rounded-2xl bg-slate-100 flex-shrink-0 flex items-center justify-center overflow-hidden border border-slate-200/50 relative">
                                 <ImageWithFallback
                                     src={item.image}
-                                    alt={item.name}
+                                    alt={language === "en" && item.nameEn ? item.nameEn : item.name}
                                     fill
-                                    className="object-cover group-hover:scale-110 transition-transform duration-500"
+                                    className="object-cover group-hover:scale-[1.03] transition-transform duration-500"
                                     sizes="56px"
                                 />
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="text-[13px] font-bold text-slate-900 group-hover:text-primary transition-colors line-clamp-1">
-                                    {highlightText(item.name, query)}
+                                    {highlightText(language === "en" && item.nameEn ? item.nameEn : item.name, query)}
                                 </div>
                                 <div className="flex items-center gap-2 mt-0.5">
-                                    <span className="text-[11px] font-medium text-slate-400">{item.category}</span>
+                                    <span className="text-[11px] font-medium text-slate-400">{language === "en" && item.categoryEn ? item.categoryEn : item.category}</span>
                                     <span className="text-slate-200">•</span>
-                                    <span className="text-[12px] font-black text-primary">
+                                    <span className="text-[12px] font-extrabold text-primary">
                                         ${item.price?.toFixed(2)}
                                     </span>
                                 </div>
@@ -169,7 +173,7 @@ export default function SearchSuggestions({
                             onViewAllClick?.();
                             window.location.href = `/products?search=${encodeURIComponent(query)}`;
                         }}
-                        className={`block w-full px-4 py-3.5 text-[11px] font-black rounded-2xl text-center shadow-lg transition-all uppercase tracking-widest ${
+                        className={`block w-full px-4 py-3.5 text-[11px] font-extrabold rounded-xl text-center shadow-lg transition-all uppercase tracking-wider ${
                             selectedIndex === suggestions.length 
                                 ? "bg-primary text-white scale-[1.02]" 
                                 : "bg-slate-900 hover:bg-primary text-white"
@@ -188,7 +192,7 @@ export default function SearchSuggestions({
                 <Search className="w-8 h-8 text-slate-200" />
             </div>
             <div>
-                <p className="text-[13px] font-black text-slate-900">{t("common.noProductFound")}</p>
+                <p className="text-[13px] font-extrabold text-slate-900">{t("common.noProductFound")}</p>
                 <p className="text-[11px] font-medium text-slate-400 mt-1">{t("common.tryOtherKeyword")}</p>
             </div>
         </div>

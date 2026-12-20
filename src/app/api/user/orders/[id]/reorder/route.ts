@@ -9,16 +9,18 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/prisma";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // POST reorder - copy items from old order to cart
 export async function POST(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui long dang nhap" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     try {
@@ -37,7 +39,7 @@ export async function POST(
         });
 
         if (!order) {
-            return NextResponse.json({ error: "Don hang khong ton tai" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Đơn hàng không tồn tại", "Order not found") }, { status: 404 });
         }
 
         let cart = await prisma.cart.findFirst({
@@ -97,13 +99,13 @@ export async function POST(
         }
 
         return NextResponse.json({
-            message: `Da them ${addedItems.length} san pham vao gio hang`,
+            message: lang === "en" ? `Added ${addedItems.length} item(s) to your cart` : `Da them ${addedItems.length} san pham vao gio hang`,
             added: addedItems.length,
             skipped: skippedItems.length,
             skippedItems,
         });
     } catch (error) {
         logger.error("Reorder error", error as Error, { context: "user-orders-id-reorder-api" });
-        return NextResponse.json({ error: "Loi khi mua lai" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi mua lại", "Error reordering") }, { status: 500 });
     }
 }

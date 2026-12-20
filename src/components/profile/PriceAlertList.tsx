@@ -17,6 +17,7 @@ interface PriceAlert {
     productId: number;
     productSlug?: string;
     productName: string;
+    productNameEn?: string | null;
     productImage?: string;
     originalPrice: number;
     currentPrice: number;
@@ -35,10 +36,10 @@ export function PriceAlertList({ priceAlerts }: PriceAlertListProps) {
     }
 
     return (
-        <Card className="border-none shadow-lg">
-            <CardContent className="p-8">
-                <h2 className="text-2xl font-black uppercase tracking-tighter mb-6 flex items-center gap-3">
-                    <TrendingDown className="w-6 h-6 text-green-600" />
+        <Card className="border-none shadow-sm">
+            <CardContent className="p-6">
+                <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-6 flex items-center gap-3">
+                    <TrendingDown className="w-6 h-6 text-emerald-600" />
                     {language === "vi" ? "Giá giảm" : "Price Drops"}
                 </h2>
                 <div className="space-y-4">
@@ -46,27 +47,27 @@ export function PriceAlertList({ priceAlerts }: PriceAlertListProps) {
                         <Link
                             key={alert.productId}
                             href={`/products/${alert.productSlug || alert.productId}`}
-                            className="flex items-center gap-4 p-4 rounded-2xl bg-green-50 border-2 border-green-100 hover:border-green-200 transition-all"
+                            className="flex items-center gap-4 p-3 rounded-xl bg-emerald-50 border border-emerald-100 hover:border-emerald-200 transition-all"
                         >
                             {alert.productImage && (
                                 <Image
                                     src={alert.productImage}
-                                    alt={alert.productName}
+                                    alt={language === "en" && alert.productNameEn ? alert.productNameEn : alert.productName}
                                     width={64}
                                     height={64}
                                     className="w-16 h-16 rounded-2xl object-cover"
                                 />
                             )}
                             <div className="flex-1">
-                                <p className="font-black text-slate-900 mb-1">{alert.productName}</p>
+                                <p className="font-extrabold text-slate-900 mb-1">{language === "en" && alert.productNameEn ? alert.productNameEn : alert.productName}</p>
                                 <div className="flex items-center gap-2">
                                     <span className="text-sm text-slate-400 line-through">
                                         ${alert.originalPrice.toFixed(2)}
                                     </span>
-                                    <span className="text-lg font-black text-green-600">
+                                    <span className="text-lg font-extrabold text-emerald-600">
                                         ${alert.currentPrice.toFixed(2)}
                                     </span>
-                                    <span className="px-2 py-0.5 bg-green-600 text-white text-xs font-black rounded-full">
+                                    <span className="px-2 py-0.5 bg-emerald-600 text-white text-xs font-extrabold rounded-full">
                                         -{alert.dropPercent}%
                                     </span>
                                 </div>

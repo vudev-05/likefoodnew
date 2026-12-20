@@ -15,6 +15,31 @@ import { headers } from "next/headers";
 import { sendSuspiciousLoginEmail } from "@/lib/mail";
 import { verifyTurnstileTokenFromHeaders } from "@/lib/captcha";
 import { notifyLogin } from "@/lib/telegram";
+import { tr, type Lang } from "@/lib/i18n/server";
+import { isAdminRole } from "@/lib/roles";
+import { applyRateLimit, loginRateLimit } from "@/lib/ratelimit";
+
+/** Login brute-force guard: max attempts per (email, IP) per window. Temporary — never a permanent lock. */
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_RATE_MAX_ATTEMPTS = 10;
+
+function authorizeClientIp(h: Record<string, unknown> | undefined): string {
+    const xff = h?.["x-forwarded-for"];
+    if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
+    const real = h?.["x-real-ip"];
+    if (typeof real === "string" && real.trim()) return real.trim();
+    return "unknown";
+}
+
+/** Visitor language for authorize(): `language` cookie, then Accept-Language, default "vi". */
+function authorizeLanguage(h: Record<string, unknown> | undefined): Lang {
+    const cookie = typeof h?.cookie === "string" ? h.cookie : "";
+    const m = cookie.match(/(?:^|;\s*)language=(vi|en)\b/);
+    if (m) return m[1] as Lang;
+    const al = h?.["accept-language"];
+    if (typeof al === "string" && /^\s*en\b/i.test(al)) return "en";
+    return "vi";
+}
 
 type AuthUser = {
     id?: number;
@@ -44,9 +69,10 @@ export const authOptions: NextAuthOptions = {
                 captchaToken: { label: "Captcha Token", type: "text" },
                 isAdminLogin: { label: "Admin Login", type: "text" },
             },
-            async authorize(credentials) {
+            async authorize(credentials, req) {
+                const lang = authorizeLanguage(req?.headers as Record<string, unknown> | undefined);
                 if (!credentials?.email) {
-                    throw new Error("Vui lòng nhập đầy đủ thông tin.");
+                    throw new Error(tr(lang, "Vui lòng nhập đầy đủ thông tin.", "Please fill in all required fields."));
                 }
 
                 const user = await prisma.user.findUnique({
@@ -68,7 +94,7 @@ export const authOptions: NextAuthOptions = {
                     });
 
                     if (!verificationToken) {
-                        throw new Error("Link đăng nhập không hợp lệ hoặc đã hết hạn.");
+                        throw new Error(tr(lang, "Link đăng nhập không hợp lệ hoặc đã hết hạn.", "The sign-in link is invalid or has expired."));
                     }
 
                     // Mark as verified if not already
@@ -85,10 +111,33 @@ export const authOptions: NextAuthOptions = {
                 } else {
                     // Normal Password Flow
                     if (!credentials.password) {
-                        throw new Error("Vui lòng nhập mật khẩu.");
+                        throw new Error(tr(lang, "Vui lòng nhập mật khẩu.", "Please enter your password."));
                     }
+                    // Brute-force guard per email + IP (Upstash when configured, in-memory fallback otherwise).
+                    // Applied before any password check; the window expires on its own (no permanent lockout).
+                    const reqHeaders = req?.headers as Record<string, unknown> | undefined;
+                    const rl = await applyRateLimit(
+                        `${credentials.email.trim().toLowerCase()}|${authorizeClientIp(reqHeaders)}`,
+                        loginRateLimit,
+                        { windowMs: LOGIN_RATE_WINDOW_MS, maxRequests: LOGIN_RATE_MAX_ATTEMPTS }
+                    );
+                    if (!rl.success) {
+                        throw new Error(tr(lang, "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút.", "Too many sign-in attempts. Please try again in 15 minutes."));
+                    }
+
+                    // CAPTCHA (Turnstile) whenever it is enabled — admins included. verifyTurnstileTokenFromHeaders
+                    // returns ok when CAPTCHA is disabled in settings.
+                    const captcha = await verifyTurnstileTokenFromHeaders({
+                        headers: await headers(),
+                        token: credentials.captchaToken,
+                        action: "auth_login",
+                    });
+                    if (!captcha.ok) {
+                        throw new Error(`CAPTCHA_FAILED:${captcha.message}`);
+                    }
+
                     if (!user.password) {
-                        throw new Error("Tài khoản chưa có mật khẩu, vui lòng đăng nhập bằng link (Magic Link) hoặc Google.");
+                        throw new Error(tr(lang, "Tài khoản chưa có mật khẩu, vui lòng đăng nhập bằng link (Magic Link) hoặc Google.", "This account has no password yet. Please sign in with a Magic Link or Google."));
                     }
 
                     const isPasswordValid = await bcrypt.compare(credentials.password, user.password);
@@ -101,19 +150,8 @@ export const authOptions: NextAuthOptions = {
                         throw new Error("EMAIL_NOT_VERIFIED");
                     }
 
-                    // ADMIN users: skip captcha & 2FA (verify page removed)
-                    if (user.role !== "ADMIN") {
-                        // CAPTCHA (Turnstile) for regular user login
-                        const headersList = await headers();
-                        const captcha = await verifyTurnstileTokenFromHeaders({
-                            headers: headersList,
-                            token: credentials.captchaToken,
-                            action: "auth_login",
-                        });
-                        if (!captcha.ok) {
-                            throw new Error(`CAPTCHA_FAILED:${captcha.message}`);
-                        }
-
+                    // Admin accounts: 2FA step skipped (admin login page has no OTP step); CAPTCHA above still applies.
+                    if (!isAdminRole(user.role)) {
                         // --- 2FA Authentication Flow (for regular users only) ---
                         if (user.twoFactorEnabled) {
                             if (!credentials.otp) {
@@ -129,7 +167,7 @@ export const authOptions: NextAuthOptions = {
                             });
 
                             if (!token) {
-                                throw new Error("Mã OTP không hợp lệ hoặc đã hết hạn.");
+                                throw new Error(tr(lang, "Mã OTP không hợp lệ hoặc đã hết hạn.", "The verification code is invalid or has expired."));
                             }
 
                             await prisma.twofactortoken.delete({ where: { id: token.id } });

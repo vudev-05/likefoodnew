@@ -56,34 +56,34 @@ export function CartSummary({
     const total = Math.max(subtotal + shipping - discount, 0);
 
     return (
-        <div className="lg:col-span-4 space-y-6">
+        <div className="lg:col-span-4 space-y-4">
             {/* Freeship Progress Bar */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-                <div className="flex items-center gap-3 mb-3">
-                    <Truck className={`w-5 h-5 ${progress >= 100 ? 'text-green-500' : 'text-slate-400'}`} />
+            <div className="bg-white rounded-2xl p-4 md:p-5 border border-slate-100 shadow-sm">
+                <div className="flex items-center gap-2.5 mb-2.5">
+                    <Truck className={`w-4 h-4 shrink-0 ${progress >= 100 ? 'text-emerald-500' : 'text-slate-400'}`} />
                     {progress >= 100 ? (
-                        <p className="text-sm font-bold text-green-600">
-                            🎉 {t('cart.qualifyForFreeShip')} <span className="font-black uppercase">{t("cart.freeShipping")}!</span>
+                        <p className="text-sm font-bold text-emerald-600">
+                            🎉 {t('cart.qualifyForFreeShip')} <span className="font-bold">{t("cart.freeShipping")}!</span>
                         </p>
                     ) : (
-                        <p className="text-sm font-bold text-slate-600">
-                            {t('cart.addMoreFor').replace('{amount}', formatPrice(remaining))} <span className="font-black text-green-600 uppercase">{t("cart.freeShipping")}</span>
+                        <p className="text-sm font-medium text-slate-600">
+                            {t('cart.addMoreFor').replace('{amount}', formatPrice(remaining))} <span className="font-bold text-emerald-600">{t("cart.freeShipping")}</span>
                         </p>
                     )}
                 </div>
-                <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
                     <div
-                        className={`h-full rounded-full transition-all duration-700 ease-out ${progress >= 100 ? 'bg-gradient-to-r from-green-400 to-green-500' : 'bg-gradient-to-r from-orange-400 to-primary'}`}
+                        className={`h-full rounded-full transition-all duration-500 ease-out ${progress >= 100 ? 'bg-gradient-to-r from-emerald-400 to-emerald-500' : 'bg-gradient-to-r from-emerald-300 to-emerald-500'}`}
                         style={{ width: `${progress}%` }}
                     />
                 </div>
             </div>
 
             {/* Order Summary */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-                <h2 className="font-black text-xl mb-6">{t("cart.orderSummary")}</h2>
+            <div className="bg-white rounded-2xl p-4 md:p-5 border border-slate-100 shadow-sm">
+                <h2 className="text-base font-extrabold text-slate-900 mb-4">{t("cart.orderSummary")}</h2>
 
-                <div className="space-y-4 text-sm">
+                <div className="space-y-3 text-sm">
                     <div className="flex justify-between items-center">
                         <span className="text-slate-600">{t('cart.subtotal').replace('{count}', String(selectedCount))}</span>
                         <PriceDisplay currentPrice={subtotal} size="md" showDiscountBadge={false} />
@@ -93,7 +93,7 @@ export function CartSummary({
                         <span className="text-slate-600">{t("cart.shipping")}</span>
                         <span className="font-bold">
                             {shipping === 0 ? (
-                                <span className="text-green-600">{t("cart.free")}</span>
+                                <span className="text-emerald-600">{t("cart.free")}</span>
                             ) : (
                                 <PriceDisplay currentPrice={shipping} size="md" showDiscountBadge={false} />
                             )}
@@ -103,27 +103,27 @@ export function CartSummary({
                     {discount > 0 && (
                         <div className="flex justify-between items-center">
                             <span className="text-slate-600">{t("cart.discount")}</span>
-                            <span className="font-bold text-green-600">-{formatPrice(discount)}</span>
+                            <span className="font-bold text-emerald-600">-{formatPrice(discount)}</span>
                         </div>
                     )}
 
                     <div className="border-t border-slate-100 pt-4 flex justify-between items-center">
-                        <span className="font-black text-lg">{t("cart.total")}</span>
+                        <span className="font-bold text-base text-slate-900">{t("cart.total")}</span>
                         <PriceDisplay currentPrice={total} size="md" />
                     </div>
                 </div>
 
                 {/* Estimated Delivery */}
-                <div className="mt-6 p-4 bg-slate-50 rounded-2xl">
-                    <p className="text-xs font-bold text-slate-400 uppercase mb-1">{t('cart.estimatedDelivery')}</p>
-                    <p className="font-bold text-slate-700">{estimatedDelivery.min} - {estimatedDelivery.max}</p>
+                <div className="mt-4 p-3 bg-slate-50 rounded-xl">
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">{t('cart.estimatedDelivery')}</p>
+                    <p className="text-sm font-semibold text-slate-700">{estimatedDelivery.min} - {estimatedDelivery.max}</p>
                 </div>
 
                 {/* Checkout Button */}
-                <Link href="/checkout" className="block mt-6">
+                <Link href="/checkout" className="block mt-4">
                     <Button
                         disabled={!canCheckout}
-                        className="w-full h-14 rounded-2xl font-black uppercase tracking-widest text-sm shadow-lg shadow-primary/20"
+                        className="w-full h-11 rounded-xl font-semibold text-base shadow-sm"
                     >
                         {hasOutOfStockItems
                             ? t('cart.outOfStockItems')

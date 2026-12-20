@@ -19,6 +19,8 @@ const normalizeMediaPath = (value?: string | null): string | null => {
 };
 
 // GET all published posts
+// ?page=1&limit=6 (max 50 per page; page through with pagination.totalPages) &category=<name>
+// Response: { posts, total, categories: [{ name, nameEn, count }], pagination: { page, limit, total, totalPages } }
 export async function GET(req: Request) {
     try {
         const { searchParams } = new URL(req.url);
@@ -36,7 +38,9 @@ export async function GET(req: Request) {
             where.category = category;
         }
 
-        const [posts, total] = await Promise.all([
+        const publishedWhere: Prisma.postWhereInput = { isPublished: true, publishedAt: { lte: new Date() } };
+
+        const [posts, total, categoryGroups] = await Promise.all([
             prisma.post.findMany({
                 where,
                 orderBy: { publishedAt: "desc" },
@@ -52,21 +56,44 @@ export async function GET(req: Request) {
                     image: true,
                     authorName: true,
                     category: true,
+                    categoryEn: true,
                     publishedAt: true,
                     content: true,
+                    contentEn: true,
                     images: {
                         orderBy: { order: "asc" },
                         select: {
                             id: true,
                             imageUrl: true,
                             altText: true,
+                            altTextEn: true,
                             order: true,
                         },
                     },
                 }
             }),
             prisma.post.count({ where }),
+            // Distinct categories of published posts (independent of the current category filter)
+            prisma.post.groupBy({
+                by: ["category", "categoryEn"],
+                where: publishedWhere,
+                _count: { _all: true },
+            }),
         ]);
+
+        const categoryMap = new Map<string, { name: string; nameEn: string | null; count: number }>();
+        for (const g of categoryGroups) {
+            const name = (g.category || "").trim();
+            if (!name) continue;
+            const prev = categoryMap.get(name);
+            if (prev) {
+                prev.count += g._count._all;
+                if (!prev.nameEn && g.categoryEn) prev.nameEn = g.categoryEn;
+            } else {
+                categoryMap.set(name, { name, nameEn: g.categoryEn || null, count: g._count._all });
+            }
+        }
+        const categories = [...categoryMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
         const normalizedPosts = posts.map((post) => ({
             ...post,
@@ -79,6 +106,8 @@ export async function GET(req: Request) {
 
         return NextResponse.json({
             posts: normalizedPosts,
+            total,
+            categories,
             pagination: {
                 page,
                 limit,

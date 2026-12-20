@@ -5,17 +5,23 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { parseOptionalDate, parseOptionalNumber, validateExistingVariants, validateProductPricing } from "@/lib/products/price-rules";
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { excludeDemoReviewsWhere } from "@/lib/reviews/demo";
+import { withVerifiedPurchase } from "@/lib/reviews/verified";
 
 // GET single product by ID or Slug
 export async function GET(
     req: Request,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     try {
         const { slug: identifier } = await params;
         const numId = Number(identifier);
@@ -47,6 +53,8 @@ export async function GET(
                     include: { tag: true },
                 },
                 reviews: {
+                    // Only moderated reviews; demo reviews are never shown in production.
+                    where: { status: "APPROVED", ...excludeDemoReviewsWhere() },
                     include: { user: { select: { name: true, image: true } } },
                     orderBy: { createdAt: "desc" },
                     take: 20,
@@ -55,7 +63,7 @@ export async function GET(
         });
 
         if (!product) {
-            return NextResponse.json({ error: "Product not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
         }
 
         const productMetrics = product as unknown as {
@@ -80,8 +88,11 @@ export async function GET(
             product.saleEndAt >= now;
 
 
+        const reviews = await withVerifiedPurchase(product.reviews);
+
         const res = NextResponse.json({
             ...product,
+            reviews,
             avgRating: Math.round((avgRating as number) * 10) / 10,
             reviewCount,
             images: product.productImages,
@@ -101,7 +112,7 @@ export async function GET(
         return res;
     } catch (error) {
         logger.error("Product fetch error", error as Error, { context: "products-api-get" });
-        return NextResponse.json({ error: "Failed to fetch product" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải sản phẩm", "Failed to fetch product") }, { status: 500 });
     }
 }
 
@@ -110,10 +121,11 @@ export async function PUT(
     req: Request,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
-    if (!session || (session.user.role !== "ADMIN")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session || (!isAdminRole(session.user.role))) {
+        return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -148,7 +160,7 @@ export async function PUT(
         });
 
         if (!existingProduct) {
-            return NextResponse.json({ error: "Product not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
         }
 
         const id = existingProduct.id;
@@ -173,7 +185,29 @@ export async function PUT(
 
         const priceNumber = normalizeNumber(price);
         const originalPriceNumber = normalizeNumber(originalPrice);
-        const salePriceNumber = normalizeNumber(salePrice);
+
+        // Price rules on the resulting pricing (new values merged over stored ones)
+        const parsedPrice = parseOptionalNumber(price);
+        const parsedSale = parseOptionalNumber(salePrice);
+        const parsedStart = parseOptionalDate(body.saleStartAt);
+        const parsedEnd = parseOptionalDate(body.saleEndAt);
+        if (parsedPrice === "invalid" || parsedSale === "invalid" || parsedPrice === null) {
+            return NextResponse.json({ error: tr(lang, "Giá không hợp lệ", "Invalid price") }, { status: 400 });
+        }
+        if (parsedStart === "invalid" || parsedEnd === "invalid") {
+            return NextResponse.json({ error: tr(lang, "Thời gian khuyến mãi không hợp lệ", "Invalid sale time") }, { status: 400 });
+        }
+        const nextPricing = {
+            price: parsedPrice ?? existingProduct.price,
+            salePrice: parsedSale === undefined ? existingProduct.salePrice : (parsedSale === 0 ? null : parsedSale),
+            saleStartAt: parsedStart === undefined ? existingProduct.saleStartAt : parsedStart,
+            saleEndAt: parsedEnd === undefined ? existingProduct.saleEndAt : parsedEnd,
+        };
+        const pricingError = validateProductPricing(nextPricing, lang)
+            || await validateExistingVariants(id, nextPricing, lang);
+        if (pricingError) {
+            return NextResponse.json({ error: pricingError }, { status: 400 });
+        }
 
         // Use transaction to update product and its gallery images
         await prisma.$transaction(async (tx) => {
@@ -186,8 +220,12 @@ export async function PUT(
                     ...(description && { description }),
                     ...(priceNumber !== null && { price: priceNumber }),
                     ...(originalPrice !== undefined && { originalPrice: originalPriceNumber }),
-                    ...(salePrice !== undefined && { salePrice: salePriceNumber }),
-                    ...(typeof isOnSale !== 'undefined' && { isOnSale: !!isOnSale && !!salePriceNumber }),
+                    ...(salePrice !== undefined && { salePrice: nextPricing.salePrice }),
+                    ...(parsedStart !== undefined && { saleStartAt: parsedStart }),
+                    ...(parsedEnd !== undefined && { saleEndAt: parsedEnd }),
+                    ...(typeof isOnSale !== 'undefined'
+                        ? { isOnSale: !!isOnSale && nextPricing.salePrice !== null }
+                        : nextPricing.salePrice === null ? { isOnSale: false } : {}),
                     ...(badgeText !== undefined && { badgeText: badgeText || null }),
                     ...(tags !== undefined && { tags: tags || null }),
                     ...(category && { category }),
@@ -232,7 +270,7 @@ export async function PUT(
         });
 
         if (!finalProduct) {
-            return NextResponse.json({ error: "Product not found after update" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm sau khi cập nhật", "Product not found after update") }, { status: 404 });
         }
 
         return NextResponse.json({
@@ -243,7 +281,7 @@ export async function PUT(
     } catch (error) {
         logger.error("Product update error", error as Error, { context: "products-api-put" });
         return NextResponse.json({
-            error: "Failed to update product",
+            error: tr(lang, "Không thể cập nhật sản phẩm", "Failed to update product"),
             details: error instanceof Error ? error.message : "Unknown error"
         }, { status: 500 });
     }

@@ -8,10 +8,15 @@
  * Added @id to BreadcrumbList so WebPage can reference it.
  */
 
-const SITE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
-const SITE_NAME = "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Tại Mỹ";
+import { DEFAULT_CONTACT } from "@/lib/contact-defaults";
 
-export default function StructuredData() {
+const SITE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
+const SITE_NAME_VI = "LIKEFOOD (Like Food) - Đặc Sản Việt Nam Tại Mỹ";
+const SITE_NAME_EN = "LIKEFOOD (Like Food) - Vietnamese Specialty Foods in the USA";
+
+export default function StructuredData({ locale = "vi" }: { locale?: "vi" | "en" } = {}) {
+    const isEn = locale === "en";
+    const SITE_NAME = isEn ? SITE_NAME_EN : SITE_NAME_VI;
     // Merged Organization + LocalBusiness into a single entity (Google recommended)
     const organizationSchema = {
         "@context": "https://schema.org",
@@ -25,14 +30,16 @@ export default function StructuredData() {
             url: `${SITE_URL}/logo.png`,
         },
         image: `${SITE_URL}/og-image.png`,
-        description: "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc miền Tây: cá khô, tôm khô Cà Mau, mực khô, trái cây sấy, mắm truyền thống. Like Food — Vietnamese food you love! Giao hàng nhanh 2-3 ngày toàn nước Mỹ. Chất lượng FDA.",
+        description: isEn
+            ? "LIKEFOOD (Like Food) - The #1 trusted Vietnamese specialty food store in the USA. 100+ authentic Mekong Delta products: dried fish, Cà Mau dried shrimp, dried squid, dried fruit, and traditional fish sauces. Like Food — Vietnamese food you love! Fast 2-3 day delivery nationwide. FDA-quality products."
+            : "LIKEFOOD (Like Food) - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc miền Tây: cá khô, tôm khô Cà Mau, mực khô, trái cây sấy, mắm truyền thống. Like Food — Vietnamese food you love! Giao hàng nhanh 2-3 ngày toàn nước Mỹ. Chất lượng FDA.",
         keywords: "like food, likefood, đặc sản Việt Nam, Vietnamese food USA, cá khô miền Tây, tôm khô Cà Mau, Vietnamese specialty food",
-        telephone: "+1-402-315-8105",
-        email: "tranquocvu3011@gmail.com",
+        telephone: DEFAULT_CONTACT.phone,
+        email: DEFAULT_CONTACT.email,
         contactPoint: {
             "@type": "ContactPoint",
-            telephone: "+1-402-315-8105",
-            email: "tranquocvu3011@gmail.com",
+            telephone: DEFAULT_CONTACT.phone,
+            email: DEFAULT_CONTACT.email,
             contactType: "customer service",
             availableLanguage: ["Vietnamese", "English"],
         },
@@ -45,7 +52,7 @@ export default function StructuredData() {
         },
         priceRange: "$$",
         currenciesAccepted: "USD",
-        paymentAccepted: "Credit Card, Stripe, Apple Pay, Google Pay",
+        paymentAccepted: "Credit Card, Bank Transfer, Cash on Delivery",
         areaServed: {
             "@type": "Country",
             name: "United States",
@@ -57,14 +64,11 @@ export default function StructuredData() {
         },
         hasOfferCatalog: {
             "@type": "OfferCatalog",
-            name: "Đặc sản Việt Nam",
-            itemListElement: [
-                { "@type": "OfferCatalog", name: "Cá khô miền Tây" },
-                { "@type": "OfferCatalog", name: "Tôm & Mực khô" },
-                { "@type": "OfferCatalog", name: "Trái cây sấy" },
-                { "@type": "OfferCatalog", name: "Gia vị Việt Nam" },
-                { "@type": "OfferCatalog", name: "Trà & Bánh mứt" },
-            ],
+            name: isEn ? "Vietnamese Specialty Foods" : "Đặc sản Việt Nam",
+            itemListElement: (isEn
+                ? ["Mekong Delta Dried Fish", "Dried Shrimp & Squid", "Dried Fruit", "Vietnamese Spices", "Tea & Sweets"]
+                : ["Cá khô miền Tây", "Tôm & Mực khô", "Trái cây sấy", "Gia vị Việt Nam", "Trà & Bánh mứt"]
+            ).map((name) => ({ "@type": "OfferCatalog", name })),
         },
         openingHoursSpecification: [
             {
@@ -97,7 +101,7 @@ export default function StructuredData() {
         "@id": `${SITE_URL}/#website`,
         name: SITE_NAME,
         url: SITE_URL,
-        inLanguage: "vi",
+        inLanguage: isEn ? "en" : "vi",
         publisher: { "@id": `${SITE_URL}/#organization` },
         potentialAction: {
             "@type": "SearchAction",
@@ -127,8 +131,12 @@ export default function StructuredData() {
         "@context": "https://schema.org",
         "@type": "WebPage",
         "@id": `${SITE_URL}/#webpage`,
-        name: "LIKEFOOD - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | Vietnamese Specialty Food USA",
-        description: "LIKEFOOD - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc: cá khô miền Tây, tôm khô Cà Mau, mực khô, trái cây sấy, mắm truyền thống, gia vị Việt. Giao hàng nhanh 2-3 ngày toàn nước Mỹ. Miễn phí ship đơn từ $500.",
+        name: isEn
+            ? "LIKEFOOD - Authentic Vietnamese Specialty Foods in the USA | Vietnamese Specialty Food USA"
+            : "LIKEFOOD - Đặc Sản Việt Nam Chính Gốc Tại Mỹ | Vietnamese Specialty Food USA",
+        description: isEn
+            ? "LIKEFOOD - The #1 trusted Vietnamese specialty food store in the USA. 100+ authentic products: Mekong Delta dried fish, Cà Mau dried shrimp, dried squid, dried fruit, traditional fish sauces, and Vietnamese spices. Fast 2-3 day delivery nationwide. Free shipping on orders of $500 or more."
+            : "LIKEFOOD - Cửa hàng đặc sản Việt Nam uy tín #1 tại Mỹ. 100+ sản phẩm chính gốc: cá khô miền Tây, tôm khô Cà Mau, mực khô, trái cây sấy, mắm truyền thống, gia vị Việt. Giao hàng nhanh 2-3 ngày toàn nước Mỹ. Miễn phí ship đơn từ $500.",
         url: SITE_URL,
         isPartOf: { "@id": `${SITE_URL}/#website` },
         about: { "@id": `${SITE_URL}/#organization` },
@@ -136,7 +144,7 @@ export default function StructuredData() {
             "@type": "ImageObject",
             url: `${SITE_URL}/og-image.png`,
         },
-        inLanguage: "vi",
+        inLanguage: isEn ? "en" : "vi",
         breadcrumb: { "@id": `${SITE_URL}/#breadcrumb` },
     };
 

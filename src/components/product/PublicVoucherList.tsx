@@ -69,7 +69,7 @@ export default function PublicVoucherList() {
         switch (cat) {
             case "shipping": return "from-sky-500 to-blue-600";
             case "flash": return "from-rose-500 to-red-600";
-            case "new": return "from-emerald-500 to-teal-600";
+            case "new": return "from-emerald-500 to-emerald-600";
             default: return "from-primary to-emerald-600";
         }
     };
@@ -99,7 +99,7 @@ export default function PublicVoucherList() {
                         <button
                             key={tab.id}
                             onClick={() => setFilter(tab.id)}
-                            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl font-bold text-sm transition-all whitespace-nowrap border ${
+                            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all whitespace-nowrap border ${
                                 isActive
                                     ? "bg-slate-900 text-white border-slate-900 shadow-lg shadow-slate-900/20"
                                     : "bg-white text-slate-500 border-slate-100 hover:border-slate-200"
@@ -119,9 +119,9 @@ export default function PublicVoucherList() {
                         key="empty"
                         initial={{ opacity: 0, scale: 0.95 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        className="bg-white rounded-[2rem] border border-slate-100 p-12 text-center"
+                        className="bg-white rounded-2xl border border-slate-100 p-12 text-center"
                     >
-                        <div className="w-20 h-20 bg-slate-50 rounded-3xl flex items-center justify-center mx-auto mb-4">
+                        <div className="w-20 h-20 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
                             <Ticket className="w-10 h-10 text-slate-200" />
                         </div>
                         <h3 className="text-xl font-bold text-slate-800">
@@ -147,7 +147,7 @@ export default function PublicVoucherList() {
                                     initial={{ opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ delay: idx * 0.05 }}
-                                    className="group relative bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-xl hover:border-slate-200 transition-all duration-300 overflow-hidden"
+                                    className="group relative bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:border-slate-200 transition-all duration-300 overflow-hidden"
                                 >
                                     <div className="flex">
                                         {/* Left Side: Value */}
@@ -155,7 +155,7 @@ export default function PublicVoucherList() {
                                             <div className="absolute inset-0 opacity-10 pointer-events-none">
                                                 <Icon className="w-full h-full scale-150 rotate-12" />
                                             </div>
-                                            <span className="text-2xl sm:text-3xl font-black">
+                                            <span className="text-2xl sm:text-3xl font-extrabold">
                                                 {voucher.discountType === "PERCENTAGE" ? `${voucher.discountValue}%` : `$${voucher.discountValue.toFixed(0)}`}
                                             </span>
                                             <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
@@ -172,8 +172,8 @@ export default function PublicVoucherList() {
                                         {/* Right Side: Info */}
                                         <div className="flex-1 p-4 sm:p-5 flex flex-col justify-center">
                                             <div className="flex items-start justify-between mb-1">
-                                                <h3 className="text-base font-black text-slate-800 tracking-tight">{voucher.code}</h3>
-                                                <div className="bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider">
+                                                <h3 className="text-base font-extrabold text-slate-800 tracking-tight">{voucher.code}</h3>
+                                                <div className="bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider">
                                                     {isVietnamese ? "Công khai" : "Public"}
                                                 </div>
                                             </div>
@@ -183,7 +183,7 @@ export default function PublicVoucherList() {
                                             </p>
                                             
                                             <Link href={sessionStatus === "authenticated" ? "/profile/vouchers" : "/login?callbackUrl=/profile/vouchers"}>
-                                                <button className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-black shadow-lg shadow-slate-900/10 hover:bg-slate-800 transition-all flex items-center justify-center gap-2">
+                                                <button className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-slate-900/10 hover:bg-slate-800 transition-all flex items-center justify-center gap-2">
                                                     {sessionStatus === "authenticated" ? (isVietnamese ? "Lưu vào ví" : "Add to Wallet") : (isVietnamese ? "Đăng nhập để nhận" : "Login to Claim")}
                                                     <ArrowRight className="w-3.5 h-3.5" />
                                                 </button>

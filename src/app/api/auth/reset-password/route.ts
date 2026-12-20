@@ -10,9 +10,11 @@ import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { isStrongPassword } from "@/lib/validation";
 import { loginRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
-import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const identifier = getRateLimitIdentifier(req);
         const rateResult = await applyRateLimit(identifier, loginRateLimit);
@@ -24,7 +26,7 @@ export async function POST(req: Request) {
 
         if (!token || !password) {
             return NextResponse.json(
-                { error: "Vui lòng cung cấp đầy đủ thông tin." },
+                { error: tr(lang, "Vui lòng cung cấp đầy đủ thông tin.", "Please provide all required information.") },
                 { status: 400 }
             );
         }
@@ -32,7 +34,7 @@ export async function POST(req: Request) {
         // Đảm bảo mật khẩu mới cũng tuân thủ tiêu chuẩn mạnh giống lúc đăng ký
         if (!isStrongPassword(password)) {
             return NextResponse.json(
-                { error: "Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt." },
+                { error: tr(lang, "Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.", "Password must be at least 8 characters and include uppercase, lowercase, a number and a special character.") },
                 { status: 400 }
             );
         }
@@ -44,7 +46,7 @@ export async function POST(req: Request) {
 
         if (!passwordResetToken) {
             return NextResponse.json(
-                { error: "Mã xác thực không hợp lệ hoặc đã được sử dụng." },
+                { error: tr(lang, "Mã xác thực không hợp lệ hoặc đã được sử dụng.", "The verification code is invalid or has already been used.") },
                 { status: 400 }
             );
         }
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
         if (new Date() > passwordResetToken.expires) {
             await prisma.verificationtoken.delete({ where: { id: passwordResetToken.id } });
             return NextResponse.json(
-                { error: "Link đặt lại mật khẩu đã hết hạn." },
+                { error: tr(lang, "Link đặt lại mật khẩu đã hết hạn.", "The password reset link has expired.") },
                 { status: 400 }
             );
         }
@@ -73,13 +75,13 @@ export async function POST(req: Request) {
         });
 
         return NextResponse.json(
-            { message: "Đặt lại mật khẩu thành công!" },
+            { message: tr(lang, "Đặt lại mật khẩu thành công!", "Password reset successfully!") },
             { status: 200 }
         );
     } catch (error) {
         logger.error("Reset password error", error as Error, { context: "reset-password" });
         return NextResponse.json(
-            { error: "Đã có lỗi xảy ra." },
+            { error: tr(lang, "Đã có lỗi xảy ra.", "Something went wrong.") },
             { status: 500 }
         );
     }

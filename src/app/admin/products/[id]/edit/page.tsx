@@ -11,12 +11,14 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import ProductEditor from "@/components/admin/ProductEditor";
+import ProductEditor, { toDateTimeLocal } from "@/components/admin/ProductEditor";
 
 interface VariantRecord {
   id: number;
   weight: string | null;
+  weightEn?: string | null;
   flavor: string | null;
+  flavorEn?: string | null;
   priceAdjustment: number;
   stock: number;
   sku: string | null;
@@ -45,6 +47,8 @@ const EMPTY_PRODUCT = {
   tags: "",
   isOnSale: false,
   isVisible: true,
+  saleStartAt: "",
+  saleEndAt: "",
 };
 
 export default function EditProductPage() {
@@ -99,6 +103,8 @@ export default function EditProductPage() {
           tags: productData.tags || "",
           isOnSale: Boolean(productData.isOnSale),
           isVisible: productData.isVisible !== false,
+          saleStartAt: toDateTimeLocal(productData.saleStartAt),
+          saleEndAt: toDateTimeLocal(productData.saleEndAt),
         });
 
         if (variantResponse.ok) {

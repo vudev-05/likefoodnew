@@ -11,11 +11,13 @@ import { Prisma } from "@/generated/client";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
 
-  if (!session || (session.user.role !== "ADMIN")) {
+  if (!session || !isAdminRole(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -80,35 +82,40 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = getRequestLanguage(req);
   const session = await getServerSession(authOptions);
 
-  if (!session || session.user.role !== "ADMIN") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Role management is SUPER_ADMIN only (also enforced in src/proxy.ts)
+  if (!session || !isSuperAdminRole(session.user.role)) {
+    return NextResponse.json({ error: tr(lang, "Chỉ Super Admin mới được thay đổi quyền người dùng", "Only a Super Admin can change user roles") }, { status: 403 });
   }
 
   try {
-    const { userId, role } = await req.json();
-    if (!userId || !role) {
-      return NextResponse.json({ error: "userId and role are required" }, { status: 400 });
+    const body = await req.json();
+    const userId = Number(body?.userId);
+    const role = typeof body?.role === "string" ? body.role : "";
+    if (!Number.isInteger(userId) || userId <= 0 || !role) {
+      return NextResponse.json({ error: tr(lang, "Thiếu userId hoặc role", "userId and role are required") }, { status: 400 });
     }
 
-    const allowedRoles = ["USER", "ADMIN"];
+    const allowedRoles = ["USER", "ADMIN", "SUPER_ADMIN"];
     if (!allowedRoles.includes(role)) {
-      return NextResponse.json({ error: "Invalid role" }, { status: 400 });
+      return NextResponse.json({ error: tr(lang, "Vai trò không hợp lệ", "Invalid role") }, { status: 400 });
     }
 
-    if (String(userId) === String(session.user.id) && role !== "ADMIN") {
-      return NextResponse.json({ error: "Không thể hạ quyền chính bạn" }, { status: 400 });
+    if (String(userId) === String(session.user.id) && role !== session.user.role) {
+      return NextResponse.json({ error: tr(lang, "Không thể tự thay đổi quyền của chính bạn", "You cannot change your own role") }, { status: 400 });
     }
 
-    if (role !== "ADMIN") {
-      const [superAdminCount, targetUser] = await Promise.all([
-        prisma.user.count({ where: { role: "ADMIN" } }),
-        prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
-      ]);
+    const targetUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!targetUser) {
+      return NextResponse.json({ error: tr(lang, "Người dùng không tồn tại", "User not found") }, { status: 404 });
+    }
 
-      if (targetUser?.role === "ADMIN" && superAdminCount <= 1) {
-        return NextResponse.json({ error: "Admin cuối cùng không thể bị hạ quyền" }, { status: 400 });
+    if (targetUser.role === "SUPER_ADMIN" && role !== "SUPER_ADMIN") {
+      const superAdminCount = await prisma.user.count({ where: { role: "SUPER_ADMIN" } });
+      if (superAdminCount <= 1) {
+        return NextResponse.json({ error: tr(lang, "Không thể hạ quyền Super Admin cuối cùng", "The last Super Admin cannot be demoted") }, { status: 400 });
       }
     }
 
@@ -122,8 +129,10 @@ export async function POST(req: Request) {
       await prisma.notification.create({
         data: {
           userId,
-          title: "Account role updated",
-          message: `Your account role has been updated to ${role}.`,
+          title: "Vai trò tài khoản đã thay đổi",
+          message: `Vai trò tài khoản của bạn đã được cập nhật thành ${role}.`,
+          titleEn: "Account role updated",
+          messageEn: `Your account role has been updated to ${role}.`,
           link: "/profile",
           type: "system",
           isRead: false,

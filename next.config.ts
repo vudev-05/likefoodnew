@@ -58,8 +58,14 @@ const nextConfig: NextConfig = {
         removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
     },
     poweredByHeader: false,
+    // Put <title>/<meta description> in the initial <head> for every client (Bing, Facebook, Zalo, Lighthouse…),
+    // not only for Google: Next 16 streams metadata into <body> for user agents it does not know.
+    htmlLimitedBots: /.*/,
     reactStrictMode: true,
     // output: "standalone",
+    async redirects() {
+        return [{ source: "/wishlist", destination: "/profile/wishlist", permanent: true }];
+    },
     async headers() {
         return [
             {
@@ -73,11 +79,11 @@ const nextConfig: NextConfig = {
                         key: "Content-Security-Policy",
                         value: [
                             "default-src 'self'",
-                            "script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net",
+                            "script-src 'self' 'unsafe-inline' https://js.stripe.com https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://static.cloudflareinsights.com",
                             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
                             "font-src 'self' https://fonts.gstatic.com",
                             "img-src 'self' data: blob: https: http:",
-                            "connect-src 'self' https://api.stripe.com https://challenges.cloudflare.com https://www.google-analytics.com https://api.openai.com https://*.upstash.io https://*.sentry.io",
+                            "connect-src 'self' https://cloudflareinsights.com https://api.stripe.com https://challenges.cloudflare.com https://www.google-analytics.com https://api.openai.com https://*.upstash.io https://*.sentry.io",
                             "frame-src 'self' https://js.stripe.com https://challenges.cloudflare.com https://www.google.com https://maps.google.com",
                             "object-src 'none'",
                             "base-uri 'self'",

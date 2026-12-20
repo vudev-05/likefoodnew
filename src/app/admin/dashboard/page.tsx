@@ -5,7 +5,7 @@
  * Clean White Enterprise Dashboard - 2026
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -32,7 +32,8 @@ interface DashboardData {
   recentOrders: Array<{ id: string; userEmail: string; total: number; status: string; createdAt?: string }>;
   lowStockProducts: Array<{ id: string; name: string; inventory: number; slug?: string | null }>;
   topProducts: Array<{ id: string; name: string; image?: string | null; soldCount: number; revenue: number }>;
-  revenueChart: Array<{ label: string; value: number }>;
+  revenueChart: Array<{ label: string; value: number; title: string }>;
+  chartBucket: "day" | "week";
   aiInsights: Array<{ title: string; description: string; type: string; metric?: string }>;
 }
 
@@ -42,35 +43,77 @@ const RANGES = [
   { value: "quarter", label: "90 ngày" },
 ];
 
+const RANGE_CHART_LABEL: Record<string, string> = {
+  week: "7 ngày gần nhất (theo ngày)",
+  month: "30 ngày gần nhất (theo ngày)",
+  quarter: "90 ngày gần nhất (theo tuần)",
+};
+
+/** Turn the API's per-day series into chart bars: daily for ≤31 days, weekly buckets otherwise. */
+function buildRevenueChart(rows: Array<{ date: string; revenue: number }>): { bars: DashboardData["revenueChart"]; bucket: "day" | "week" } {
+  const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+  if (rows.length <= 31) {
+    return {
+      bucket: "day",
+      bars: rows.map((r) => ({ label: fmt(r.date), value: Number(r.revenue) || 0, title: `${fmt(r.date)}: ${formatPrice(Number(r.revenue) || 0)}` })),
+    };
+  }
+  const bars: DashboardData["revenueChart"] = [];
+  for (let i = 0; i < rows.length; i += 7) {
+    const chunk = rows.slice(i, i + 7);
+    const sum = chunk.reduce((acc, r) => acc + (Number(r.revenue) || 0), 0);
+    const from = fmt(chunk[0].date);
+    const to = fmt(chunk[chunk.length - 1].date);
+    bars.push({ label: from, value: sum, title: `${from} – ${to}: ${formatPrice(sum)}` });
+  }
+  return { bucket: "week", bars };
+}
+
 export default function AdminDashboardPage() {
   const { data: session } = useSession();
   const [range, setRange] = useState("month");
   const [data, setData] = useState<DashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadData = async () => {
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const endDate = new Date();
       const startDate = new Date();
-      if (range === "week") startDate.setDate(startDate.getDate() - 7);
-      else if (range === "month") startDate.setMonth(startDate.getMonth() - 1);
-      else startDate.setMonth(startDate.getMonth() - 3);
+      if (range === "week") startDate.setDate(startDate.getDate() - 6);
+      else if (range === "month") startDate.setDate(startDate.getDate() - 29);
+      else startDate.setDate(startDate.getDate() - 89);
+      startDate.setHours(0, 0, 0, 0);
 
-      const [analyticsRes, ordersRes, productsRes, aiRes] = await Promise.all([
+      const safeJson = async (res: Response | null) => (res && res.ok ? res.json().catch(() => null) : null);
+      const [analyticsRes, ordersRes, productsRes, inventoryRes, aiRes] = await Promise.all([
         fetch(`/api/analytics/dashboard?startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`),
-        fetch(`/api/orders?page=1&limit=5`),
-        fetch(`/api/products?limit=8&sort=best-selling`),
-        fetch(`/api/ai/admin?type=analytics`),
+        fetch(`/api/orders?page=1&limit=5`).catch(() => null),
+        fetch(`/api/products?limit=8&sort=best-selling`).catch(() => null),
+        // Low-stock widget: query the whole catalog (sorted by stock), not just best sellers
+        fetch(`/api/admin/inventory?sort=inventory-asc`).catch(() => null),
+        fetch(`/api/ai/admin?type=analytics`).catch(() => null),
       ]);
 
-      const analytics = analyticsRes.ok ? await analyticsRes.json() : null;
-      const ordersData = ordersRes.ok ? await ordersRes.json() : { orders: [] };
-      const productsData = productsRes.ok ? await productsRes.json() : { products: [] };
-      const aiData = aiRes.ok ? await aiRes.json() : { insights: [] };
+      if (!analyticsRes.ok) {
+        const body = await analyticsRes.json().catch(() => ({}));
+        throw new Error(body?.error || `Không thể tải số liệu tổng quan (HTTP ${analyticsRes.status}).`);
+      }
+
+      const analytics = await analyticsRes.json();
+      const ordersData = (await safeJson(ordersRes)) || { orders: [] };
+      const productsData = (await safeJson(productsRes)) || { products: [] };
+      const inventoryData = (await safeJson(inventoryRes)) || { products: [] };
+      const aiData = (await safeJson(aiRes)) || { insights: [] };
 
       const orders = Array.isArray(ordersData?.orders) ? ordersData.orders : [];
       const products = Array.isArray(productsData?.products) ? productsData.products : [];
+      const inventoryProducts: Array<{ id: string; name: string; inventory: number; slug?: string | null }> =
+        Array.isArray(inventoryData?.products) ? inventoryData.products : [];
+      const chart = buildRevenueChart(Array.isArray(analytics?.revenueByDay) ? analytics.revenueByDay : []);
 
       setData({
         revenue: analytics?.revenue || { total: 0, change: 0 },
@@ -78,7 +121,10 @@ export default function AdminDashboardPage() {
         customers: analytics?.customers || { total: 0, change: 0 },
         products: analytics?.products || { total: 0, lowStock: 0 },
         recentOrders: orders,
-        lowStockProducts: products.filter((p: { inventory: number }) => p.inventory < 10).slice(0, 5),
+        lowStockProducts: inventoryProducts
+          .filter((p) => Number(p.inventory) < 10)
+          .sort((a, b) => Number(a.inventory) - Number(b.inventory))
+          .slice(0, 6),
         topProducts: products.slice(0, 5).map((p: { id: string; name: string; image?: string | null; soldCount?: number; price: number }) => ({
           id: p.id,
           name: p.name,
@@ -86,22 +132,21 @@ export default function AdminDashboardPage() {
           soldCount: p.soldCount || 0,
           revenue: (p.soldCount || 0) * p.price,
         })),
-        revenueChart: analytics?.revenueByDay?.slice(-7).map((item: { date: string; revenue: number }) => ({
-          label: new Date(item.date).toLocaleDateString("vi-VN", { month: "short", day: "2-digit" }),
-          value: item.revenue,
-        })) || [],
+        revenueChart: chart.bars,
+        chartBucket: chart.bucket,
         aiInsights: Array.isArray(aiData?.insights) ? aiData.insights : [],
       });
     } catch (error) {
       console.error("Failed to load dashboard data:", error);
+      setLoadError(error instanceof Error ? error.message : "Không thể tải dữ liệu tổng quan.");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [range]);
 
   useEffect(() => {
-    loadData();
-  }, [range]);
+    void loadData();
+  }, [loadData]);
 
   const maxChartValue = useMemo(
     () => Math.max(...(data?.revenueChart.map((i) => i.value) || [0]), 1),
@@ -115,7 +160,26 @@ export default function AdminDashboardPage() {
     return "Chào buổi tối";
   };
 
-  if (isLoading || !data) {
+  if (!data && loadError && !isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="max-w-md rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
+          <AlertTriangle className="mx-auto h-8 w-8 text-red-500" />
+          <h2 className="mt-3 text-base font-bold text-slate-800">Không thể tải bảng điều khiển</h2>
+          <p className="mt-1 text-sm text-slate-500">{loadError}</p>
+          <button
+            onClick={() => void loadData()}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Thử lại
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -138,10 +202,11 @@ export default function AdminDashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={loadData}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm hover:bg-slate-50 hover:text-slate-700 transition-colors text-xs font-medium"
+            onClick={() => void loadData()}
+            disabled={isLoading}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm hover:bg-slate-50 hover:text-slate-700 transition-colors text-xs font-medium disabled:opacity-60"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
             Làm mới
           </button>
           <div className="flex items-center rounded-xl border border-slate-200 bg-white shadow-sm p-1">
@@ -150,7 +215,7 @@ export default function AdminDashboardPage() {
                 key={option.value}
                 type="button"
                 onClick={() => setRange(option.value)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition-all ${
                   range === option.value
                     ? "bg-emerald-500 text-white shadow-sm"
                     : "text-slate-500 hover:text-slate-700"
@@ -162,6 +227,15 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       </div>
+
+      {loadError ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{loadError} Đang hiển thị dữ liệu lần tải trước.</span>
+          <button onClick={() => void loadData()} className="shrink-0 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">
+            Thử lại
+          </button>
+        </div>
+      ) : null}
 
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -203,7 +277,10 @@ export default function AdminDashboardPage() {
           {/* Revenue Chart */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between mb-5">
-              <h3 className="text-sm font-bold text-slate-700">📈 Biểu đồ doanh thu</h3>
+              <div>
+                <h3 className="text-sm font-bold text-slate-700">📈 Biểu đồ doanh thu</h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">{RANGE_CHART_LABEL[range] || "7 ngày gần nhất"}</p>
+              </div>
               <Link
                 href="/admin/analytics"
                 className="text-xs text-emerald-600 hover:text-emerald-700 transition-colors flex items-center gap-1 font-medium"
@@ -216,19 +293,26 @@ export default function AdminDashboardPage() {
                 <p className="text-xs text-slate-400">Chưa có dữ liệu doanh thu</p>
               </div>
             ) : (
-              <div className="flex h-40 items-end gap-2">
-                {data.revenueChart.map((item) => (
-                  <div key={item.label} className="flex flex-1 flex-col items-center gap-1">
-                    <span className="text-[10px] text-slate-400 font-medium">{formatPrice(item.value)}</span>
-                    <div className="flex h-28 w-full items-end rounded-lg bg-slate-50 p-1">
-                      <div
-                        className="w-full rounded-md bg-gradient-to-t from-emerald-600 to-emerald-400 shadow-sm"
-                        style={{ height: `${Math.max((item.value / maxChartValue) * 100, 6)}%` }}
-                      />
+              <div className={`flex h-40 items-end ${data.revenueChart.length > 14 ? "gap-0.5" : "gap-2"}`}>
+                {data.revenueChart.map((item, index) => {
+                  const total = data.revenueChart.length;
+                  const labelEvery = total > 14 ? Math.ceil(total / 8) : 1;
+                  const showLabel = index % labelEvery === 0 || index === total - 1;
+                  return (
+                    <div key={`${item.label}-${index}`} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={item.title}>
+                      {total <= 14 ? (
+                        <span className="text-[10px] text-slate-400 font-medium">{formatPrice(item.value)}</span>
+                      ) : null}
+                      <div className={`flex h-28 w-full items-end bg-slate-50 ${total > 14 ? "rounded-sm p-0" : "rounded-lg p-1"}`}>
+                        <div
+                          className="w-full rounded-md bg-gradient-to-t from-emerald-600 to-emerald-400 shadow-sm"
+                          style={{ height: `${item.value > 0 ? Math.max((item.value / maxChartValue) * 100, 6) : 2}%` }}
+                        />
+                      </div>
+                      <span className={`h-3 text-[10px] font-semibold text-slate-400 whitespace-nowrap ${showLabel ? "" : "invisible"}`}>{item.label}</span>
                     </div>
-                    <span className="text-[10px] font-semibold text-slate-400">{item.label}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -356,7 +440,7 @@ export default function AdminDashboardPage() {
                   Sắp hết hàng
                 </h3>
                 <Link
-                  href="/admin/products"
+                  href="/admin/inventory"
                   className="text-xs text-amber-700 hover:text-amber-800 font-medium"
                 >
                   Quản lý
@@ -372,8 +456,14 @@ export default function AdminDashboardPage() {
                       {product.name}
                     </p>
                     <div className="flex items-center gap-1">
-                      <span className="text-sm font-black text-amber-600">{product.inventory}</span>
-                      <span className="text-[10px] text-slate-400">còn lại</span>
+                      {Number(product.inventory) <= 0 ? (
+                        <span className="text-[10px] font-bold uppercase text-red-600">Hết hàng</span>
+                      ) : (
+                        <>
+                          <span className="text-sm font-black text-amber-600">{product.inventory}</span>
+                          <span className="text-[10px] text-slate-400">còn lại</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}

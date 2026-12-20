@@ -46,21 +46,22 @@ export default function DepositModal({ isOpen, onClose, userId, language }: Depo
             {isOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
                     <motion.div
-                        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                        initial={{ opacity: 0, scale: 0.96, y: 12 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                        className="bg-white rounded-[2.5rem] w-full max-w-lg shadow-2xl overflow-hidden relative"
+                        exit={{ opacity: 0, scale: 0.96, y: 12 }}
+                        className="bg-white rounded-2xl w-full max-w-lg shadow-lg overflow-hidden relative"
                     >
                         {/* Close button */}
                         <button 
                             onClick={onClose}
+                            aria-label={vi ? "Đóng" : "Close"}
                             className="absolute top-6 right-6 p-2 hover:bg-slate-100 rounded-full transition-colors z-10"
                         >
                             <X className="w-5 h-5 text-slate-400" />
                         </button>
 
-                        <div className="p-8">
-                            <h2 className="text-2xl font-black uppercase tracking-tighter mb-2">
+                        <div className="p-6">
+                            <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-2">
                                 {vi ? "Nạp tiền vào ví" : "Top-up Wallet"}
                             </h2>
                             <p className="text-sm text-slate-500 mb-8">
@@ -71,7 +72,7 @@ export default function DepositModal({ isOpen, onClose, userId, language }: Depo
                                 <div className="space-y-6">
                                     {/* Amount input */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
                                             {vi ? "Số tiền nạp (VND)" : "Amount (VND)"}
                                         </label>
                                         <div className="relative">
@@ -79,10 +80,10 @@ export default function DepositModal({ isOpen, onClose, userId, language }: Depo
                                                 type="number"
                                                 value={amount}
                                                 onChange={(e) => setAmount(Number(e.target.value))}
-                                                className="w-full text-2xl font-black px-6 py-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-primary outline-none transition-all"
+                                                className="w-full h-12 text-xl font-extrabold px-4 bg-slate-50 border border-slate-200 rounded-xl focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-all"
                                                 placeholder="50.000"
                                             />
-                                            <span className="absolute right-6 top-1/2 -translate-y-1/2 font-bold text-slate-400 cursor-default uppercase">VND</span>
+                                            <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-slate-400 cursor-default uppercase">VND</span>
                                         </div>
                                         <div className="flex gap-2 mt-3 overflow-x-auto pb-1 scrollbar-hide">
                                             {[50000, 100000, 200000, 500000].map((val) => (
@@ -101,13 +102,13 @@ export default function DepositModal({ isOpen, onClose, userId, language }: Depo
 
                                     {/* Method selection */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
                                             {vi ? "Phương thức nạp" : "Payment Method"}
                                         </label>
                                         <div className="grid grid-cols-2 gap-3">
                                             <button 
                                                 onClick={() => setMethod("BANK")}
-                                                className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all ${
+                                                className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all ${
                                                     method === "BANK" ? "border-blue-500 bg-blue-50" : "border-slate-100 hover:border-slate-200"
                                                 }`}
                                             >
@@ -116,12 +117,12 @@ export default function DepositModal({ isOpen, onClose, userId, language }: Depo
                                             </button>
                                             <button 
                                                 onClick={() => setMethod("MOMO")}
-                                                className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all ${
+                                                className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all ${
                                                     method === "MOMO" ? "border-[#A50064] bg-[#A50064]/5" : "border-slate-100 hover:border-slate-200"
                                                 }`}
                                             >
                                                 <QrCode className={`w-6 h-6 ${method === "MOMO" ? "text-[#A50064]" : "text-slate-400"}`} />
-                                                <span className="text-xs font-bold text-slate-900">Ví MoMo</span>
+                                                <span className="text-xs font-bold text-slate-900">{vi ? "Ví MoMo" : "MoMo Wallet"}</span>
                                             </button>
                                         </div>
                                     </div>
@@ -129,30 +130,30 @@ export default function DepositModal({ isOpen, onClose, userId, language }: Depo
                                     <button 
                                         onClick={handleGenerateQR}
                                         disabled={isLoading || amount < 10000}
-                                        className="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-slate-800 transition-all disabled:opacity-50"
+                                        className="w-full h-11 bg-primary text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-primary/90 transition-all disabled:opacity-50"
                                     >
                                         {isLoading ? <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : (vi ? "Tiếp tục" : "Continue")}
                                     </button>
                                 </div>
                             ) : (
-                                <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                                <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
                                     <div className="flex flex-col items-center text-center">
-                                        <div className="w-48 h-48 bg-white p-3 rounded-2xl shadow-xl ring-1 ring-slate-100 flex items-center justify-center mb-6">
-                                             {qrCode && <Image src={qrCode} alt="Payment QR" width={180} height={180} className="rounded-lg" />}
+                                        <div className="w-48 h-48 bg-white p-3 rounded-2xl shadow-sm ring-1 ring-slate-100 flex items-center justify-center mb-6">
+                                             {qrCode && <Image src={qrCode} alt={vi ? "Mã QR thanh toán" : "Payment QR"} width={180} height={180} className="rounded-lg" />}
                                         </div>
                                         
                                         <div className="w-full space-y-3">
                                             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
-                                                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">{vi ? "Số tiền" : "Amount"}</span>
-                                                <span className="text-lg font-black text-slate-900">{amount.toLocaleString()} VND</span>
+                                                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{vi ? "Số tiền" : "Amount"}</span>
+                                                <span className="text-lg font-extrabold text-slate-900">{amount.toLocaleString()} VND</span>
                                             </div>
                                             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
-                                                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">{vi ? "Nội dung" : "Content"}</span>
-                                                <span className="text-sm font-black text-primary uppercase font-mono tracking-wider">{paymentContent}</span>
+                                                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{vi ? "Nội dung" : "Content"}</span>
+                                                <span className="text-sm font-extrabold text-primary uppercase font-mono tracking-wider">{paymentContent}</span>
                                             </div>
                                         </div>
 
-                                        <div className="mt-8 flex items-center gap-3 p-4 bg-emerald-50 rounded-2xl border border-emerald-100 text-left">
+                                        <div className="mt-6 flex items-center gap-3 p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-left">
                                             <AlertCircle className="w-5 h-5 text-emerald-500 shrink-0" />
                                             <p className="text-xs text-emerald-700 leading-relaxed italic">
                                                 {vi 
@@ -163,14 +164,14 @@ export default function DepositModal({ isOpen, onClose, userId, language }: Depo
 
                                         <button 
                                             onClick={() => setStep(1)}
-                                            className="mt-8 w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold hover:bg-slate-200 transition-all flex items-center justify-center gap-2"
+                                            className="mt-6 w-full h-11 bg-slate-100 text-slate-600 rounded-xl font-bold hover:bg-slate-200 transition-all flex items-center justify-center gap-2"
                                         >
                                             {vi ? "Quay lại" : "Back"}
                                         </button>
                                         
                                         <button 
                                             onClick={onClose}
-                                            className="mt-3 w-full py-4 bg-primary text-slate-900 rounded-2xl font-bold hover:bg-primary/90 transition-all flex items-center justify-center gap-2"
+                                            className="mt-3 w-full h-11 bg-primary text-white rounded-xl font-bold hover:bg-primary/90 transition-all flex items-center justify-center gap-2"
                                         >
                                             <CheckCircle2 className="w-4 h-4" />
                                             {vi ? "Tôi đã nạp tiền" : "Done"}

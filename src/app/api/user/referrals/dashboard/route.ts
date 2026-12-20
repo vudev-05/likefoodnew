@@ -9,9 +9,11 @@ import { getOrCreateProfile } from "@/lib/referral/code.service";
 import { getReferralConfig } from "@/lib/referral/config.service";
 import { ensureDefaultReferralMilestones } from "@/lib/referral/milestone.service";
 import prisma from "@/lib/prisma";
-import type { ReferralDashboard } from "@/lib/referral/types";
+import type { ReferralDashboard } from "@/lib/referral/types";
+import { getServerLanguage, tr } from "@/lib/i18n/server";
 
 export async function GET() {
+  const lang = await getServerLanguage();
   try {
     const session = await requireAuth();
     if (session instanceof NextResponse) return session;
@@ -68,6 +70,6 @@ export async function GET() {
 
     return NextResponse.json(dashboard);
   } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: tr(lang, "Lỗi máy chủ", "Internal server error") }, { status: 500 });
   }
 }

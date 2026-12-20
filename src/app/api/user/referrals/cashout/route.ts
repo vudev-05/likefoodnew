@@ -6,9 +6,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
 import { createCashoutRequest } from "@/lib/referral/cashout.service";
-import { cashoutRequestSchema } from "@/lib/referral/types";
+import { cashoutRequestSchema } from "@/lib/referral/types";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: NextRequest) {
+  const lang = getRequestLanguage(req);
   try {
     const session = await requireAuth();
     if (session instanceof NextResponse) return session;
@@ -17,7 +19,7 @@ export async function POST(req: NextRequest) {
     const parsed = cashoutRequestSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid request" },
+        { error: parsed.error.issues[0]?.message || tr(lang, "Yêu cầu không hợp lệ", "Invalid request") },
         { status: 400 }
       );
     }
@@ -35,6 +37,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, cashoutId: result.cashoutId });
   } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: tr(lang, "Lỗi máy chủ", "Internal server error") }, { status: 500 });
   }
 }

@@ -5,7 +5,11 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { validateProductPricing } from "@/lib/products/price-rules";
+import { isAdminRole } from "@/lib/roles";
+import { VISIBLE_PRODUCT_WHERE, effectivePrice, type FlashPrice } from "@/lib/ai/catalog";
 import { NextRequest, NextResponse } from 'next/server';
+import { getRequestLanguage, getServerLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
@@ -14,6 +18,7 @@ import { logger } from '@/lib/logger';
 // GET /api/products/flash-sale - Get products currently on flash sale
 // Sources: (1) products with isOnSale=true, (2) active FlashSaleCampaign entries from admin
 export async function GET() {
+    const lang = await getServerLanguage();
     try {
         const now = new Date();
 
@@ -24,14 +29,16 @@ export async function GET() {
                 salePrice: { not: null },
                 saleStartAt: { lte: now },
                 saleEndAt: { gte: now },
-                inventory: { gt: 0 }
+                inventory: { gt: 0 },
+                ...VISIBLE_PRODUCT_WHERE,
             },
             include: {
                 productImages: {
                     orderBy: { order: "asc" },
                     take: 1,
                     select: { imageUrl: true }
-                }
+                },
+                categoryRel: { select: { nameEn: true } }
             },
             orderBy: [{ saleStartAt: 'desc' }, { createdAt: 'desc' }],
             take: 20
@@ -46,7 +53,8 @@ export async function GET() {
             },
             include: {
                 products: {
-            include: { product: { include: { productImages: { orderBy: { order: "asc" }, take: 1, select: { imageUrl: true } } } } }
+            where: { product: VISIBLE_PRODUCT_WHERE },
+            include: { product: { include: { productImages: { orderBy: { order: "asc" }, take: 1, select: { imageUrl: true } }, categoryRel: { select: { nameEn: true } } } } }
                 }
             }
         });
@@ -67,52 +75,54 @@ export async function GET() {
             }
         }
 
-        // Merge: source-1 products (keep their salePrice/saleEndAt)
+        // Same price rule as the product page / cart / checkout: the customer pays the lowest of the
+        // active flash price (if stock remains) and the in-window sale price. originalPrice = regular price.
+        const flashFor = (productId: number): FlashPrice | null => {
+            const c = campaignMap.get(String(productId));
+            if (!c) return null;
+            return {
+                flashSalePrice: c.flashSalePrice,
+                endAt: c.endAt,
+                remaining: c.stockLimit == null ? null : Math.max(0, c.stockLimit - c.soldCount),
+                campaignName: "",
+                campaignNameEn: null,
+            };
+        };
+
         const seenIds = new Set<number>();
         const merged: Array<{
             id: number; slug: string; name: string; nameEn: string | null; originalPrice: number;
             salePrice: number | null; discount: number; image: string | null;
-            category: string; inventory: number; soldCount: number;
-            badgeText: string | null; saleEndAt: Date | null; isHot: boolean;
+            category: string; categoryEn: string | null; inventory: number; soldCount: number;
+            badgeText: string | null; badgeTextEn: string | null; saleEndAt: Date | null; isHot: boolean;
+            isFlashSale: boolean;
         }> = [];
 
-        for (const p of saleProducts) {
+        type ProductLike = (typeof saleProducts)[number];
+        const pushProduct = (p: ProductLike) => {
+            if (seenIds.has(p.id) || p.inventory <= 0) return;
             seenIds.add(p.id);
-            const salePrice = campaignMap.get(String(p.id))?.flashSalePrice ?? p.salePrice;
-            const endAt = campaignMap.get(String(p.id))?.endAt ?? p.saleEndAt;
-            const discount = salePrice && p.price > 0
-                ? Math.round(((p.price - salePrice) / p.price) * 100)
-                : 0;
+            const flash = flashFor(p.id);
+            const current = effectivePrice(p, flash, now);
+            if (!(current < p.price)) return; // no real discount right now
+            const isFlashSale = !!flash && current === flash.flashSalePrice;
+            const discount = p.price > 0 ? Math.round(((p.price - current) / p.price) * 100) : 0;
             merged.push({
                 id: p.id, slug: p.slug || String(p.id), name: p.name, nameEn: p.nameEn,
-                originalPrice: p.price, salePrice, discount,
-                image: p.image || p.productImages?.[0]?.imageUrl || null, category: p.category,
+                originalPrice: p.price, salePrice: current, discount,
+                image: p.image || p.productImages?.[0]?.imageUrl || null, category: p.category, categoryEn: p.categoryRel?.nameEn ?? null,
                 inventory: p.inventory,
                 soldCount: campaignMap.get(String(p.id))?.soldCount ?? 0,
-                badgeText: p.badgeText, saleEndAt: endAt,
-                isHot: discount >= 30
+                badgeText: p.badgeText, badgeTextEn: p.badgeTextEn,
+                saleEndAt: isFlashSale ? flash!.endAt : p.saleEndAt,
+                isHot: discount >= 30,
+                isFlashSale,
             });
-        }
+        };
 
-        // Add campaign products not already in source-1
+        for (const p of saleProducts) pushProduct(p);
         for (const campaign of activeCampaigns) {
-            for (const fp of campaign.products) {
-                if (seenIds.has(fp.productId)) continue;
-                if (fp.product.inventory <= 0) continue;
-                seenIds.add(fp.productId);
-                const p = fp.product;
-                const discount = p.price > 0
-                    ? Math.round(((p.price - fp.flashSalePrice) / p.price) * 100)
-                    : 0;
-                merged.push({
-                    id: p.id, slug: p.slug || String(p.id), name: p.name, nameEn: p.nameEn,
-                    originalPrice: p.price, salePrice: fp.flashSalePrice, discount,
-                    image: p.image || p.productImages?.[0]?.imageUrl || null, category: p.category,
-                    inventory: p.inventory, soldCount: fp.soldCount,
-                    badgeText: p.badgeText, saleEndAt: campaign.endAt,
-                    isHot: discount >= 30
-                });
-            }
+            for (const fp of campaign.products) pushProduct(fp.product as ProductLike);
         }
 
         // Earliest end time among all flash sale products for the countdown
@@ -131,7 +141,7 @@ export async function GET() {
     } catch (error) {
         logger.error('Flash sale error', error as Error, { context: 'flash-sale-get' });
         return NextResponse.json(
-            { error: 'Có lỗi xảy ra khi lấy sản phẩm flash sale' },
+            { error: tr(lang, "Có lỗi xảy ra khi lấy sản phẩm flash sale", "Something went wrong while loading flash sale products") },
             { status: 500 }
         );
     }
@@ -139,28 +149,50 @@ export async function GET() {
 
 // POST /api/products/flash-sale - Set flash sale for a product (Admin only)
 export async function POST(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
-        if (!session?.user || (session.user.role !== "ADMIN")) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        if (!session?.user || (!isAdminRole(session.user.role))) {
+            return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "Unauthorized") }, { status: 401 });
         }
 
         const { productId, salePrice, saleStartAt, saleEndAt, badgeText } = await request.json();
 
         if (!productId || salePrice === undefined) {
             return NextResponse.json(
-                { error: 'productId và salePrice là bắt buộc' },
+                { error: tr(lang, "productId và salePrice là bắt buộc", "productId and salePrice are required") },
                 { status: 400 }
             );
+        }
+
+        const current = await prisma.product.findUnique({
+            where: { id: Number(productId) },
+            select: { price: true },
+        });
+        if (!current) {
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy sản phẩm", "Product not found") }, { status: 404 });
+        }
+        const salePriceNumber = salePrice === null || salePrice === "" || Number(salePrice) === 0 ? null : Number(salePrice);
+        const startAt = saleStartAt ? new Date(saleStartAt) : new Date();
+        const endAt = saleEndAt ? new Date(saleEndAt) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days default
+        if (salePriceNumber !== null) {
+            const priceError = Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())
+                ? tr(lang, "Thời gian khuyến mãi không hợp lệ", "Invalid sale time")
+                : Number.isFinite(salePriceNumber)
+                    ? validateProductPricing({ price: current.price, salePrice: salePriceNumber, saleStartAt: startAt, saleEndAt: endAt }, lang)
+                    : tr(lang, "Giá khuyến mãi không hợp lệ", "Invalid sale price");
+            if (priceError) {
+                return NextResponse.json({ error: priceError }, { status: 400 });
+            }
         }
 
         const product = await prisma.product.update({
             where: { id: Number(productId) },
             data: {
-                salePrice: salePrice || null,
-                saleStartAt: saleStartAt ? new Date(saleStartAt) : new Date(),
-                saleEndAt: saleEndAt ? new Date(saleEndAt) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days default
-                isOnSale: salePrice > 0,
+                salePrice: salePriceNumber,
+                saleStartAt: startAt,
+                saleEndAt: endAt,
+                isOnSale: salePriceNumber !== null,
                 badgeText: badgeText || null
             }
         });
@@ -180,7 +212,7 @@ export async function POST(request: NextRequest) {
     } catch (error) {
         logger.error('Set flash sale error', error as Error, { context: 'flash-sale-post' });
         return NextResponse.json(
-            { error: 'Có lỗi xảy ra khi thiết lập flash sale' },
+            { error: tr(lang, "Có lỗi xảy ra khi thiết lập flash sale", "Something went wrong while setting up the flash sale") },
             { status: 500 }
         );
     }

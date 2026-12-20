@@ -22,6 +22,8 @@ interface Notification {
  type: "order" | "promo" | "system";
  title: string;
  message: string;
+ titleEn?: string | null;
+ messageEn?: string | null;
  link: string | null;
  isRead: boolean;
  createdAt: string;
@@ -30,9 +32,9 @@ interface Notification {
 import { LucideIcon } from "lucide-react";
 
 const typeConfig: Record<string, { icon: LucideIcon; color: string }> = {
- order: { icon: Package, color: "bg-blue-500" },
- promo: { icon: Tag, color: "bg-red-500" },
- system: { icon: Megaphone, color: "bg-primary" },
+ order: { icon: Package, color: "bg-sky-50 text-sky-600" },
+ promo: { icon: Tag, color: "bg-rose-50 text-rose-600" },
+ system: { icon: Megaphone, color: "bg-emerald-50 text-emerald-600" },
 };
 
 export default function NotificationsPage() {
@@ -204,38 +206,39 @@ export default function NotificationsPage() {
 
  if (sessionStatus === "loading") {
  return (
- <div className="min-h-screen flex items-center justify-center">
- <Loader2 className="w-8 h-8 animate-spin text-primary" />
+ <div className="min-h-[60vh] flex items-center justify-center bg-slate-50">
+ <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
  </div>
  );
  }
 
  return (
- <div className="min-h-screen bg-white">
- {/* Hero Section */}
- <div className="relative overflow-hidden">
- <div className="absolute inset-0 bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10" />
- <div className="absolute top-10 left-10 w-72 h-72 bg-indigo-300/20 rounded-full blur-[120px]" />
- <div className="absolute bottom-0 right-10 w-96 h-96 bg-purple-300/20 rounded-full blur-[150px]" />
-
- <div className="relative w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-12 lg:py-16">
+ <div className="min-h-screen bg-slate-50 pb-12">
+ {/* Page header */}
+ <div>
+ <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] pt-4 md:pt-6">
+ <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 mb-3">
+ <Link href="/" className="hover:text-emerald-700 transition-colors">{language === "en" ? "Home" : "Trang chủ"}</Link>
+ <ChevronRight className="w-3 h-3" />
+ <span className="font-medium text-slate-700">{t("notifications.title")} {t("notifications.titleHighlight")}</span>
+ </nav>
  <motion.div
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 10 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ duration: 0.6 }}
- className="text-center max-w-3xl mx-auto"
+ transition={{ duration: 0.4 }}
+ className="max-w-3xl"
  >
- <div className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-100 rounded-full mb-6">
- <Bell className="w-4 h-4 text-indigo-600" />
- <span className="text-xs font-bold uppercase tracking-widest text-indigo-700">{t("notifications.latestUpdates")}</span>
+ <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 border border-emerald-100 rounded-full mb-2">
+ <Bell className="w-3.5 h-3.5 text-emerald-600" />
+ <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">{t("notifications.latestUpdates")}</span>
  {unreadCount > 0 && (
- <span className="px-2 py-0.5 bg-emerald-500 text-white text-[9px] font-black rounded-full">{unreadCount}</span>
+ <span className="px-1.5 py-0.5 bg-rose-500 text-white text-xs font-bold leading-none rounded-full">{unreadCount}</span>
  )}
  </div>
- <h1 className="text-4xl lg:text-5xl font-black uppercase tracking-tighter mb-4">
- {t("notifications.title")} <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500">{t("notifications.titleHighlight")}</span>
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
+ {t("notifications.title")} <span className="text-emerald-600">{t("notifications.titleHighlight")}</span>
  </h1>
- <p className="text-lg text-slate-500 font-medium">
+ <p className="text-sm md:text-base text-slate-500 mt-1">
  {t("notifications.subtitle")}
  </p>
  </motion.div>
@@ -243,24 +246,24 @@ export default function NotificationsPage() {
  </div>
 
  {/* Content */}
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] pb-24 -mt-4">
+ <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] mt-5">
  <div className="w-full">
  {/* Toolbar */}
- <div className="flex items-center justify-between mb-8 bg-white rounded-2xl p-4 shadow-lg shadow-slate-100">
+ <div className="flex items-center justify-between gap-3 mb-5 bg-white border border-slate-100 rounded-2xl p-3 shadow-sm">
  {/* Filters */}
- <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0">
+ <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide">
  {filterOptions.map((filter) => (
  <button
  key={filter.id}
  onClick={() => setActiveFilter(filter.id)}
- className={`h-10 px-5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all ${activeFilter === filter.id
- ? "bg-primary text-slate-900"
- : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+ className={`h-9 px-3.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${activeFilter === filter.id
+ ? "bg-emerald-600 text-white"
+ : "bg-slate-50 text-slate-600 hover:bg-slate-100"
  }`}
  >
  {filter.label}
  {filter.id === "unread" && unreadCount > 0 && (
- <span className="ml-1.5 px-1.5 py-0.5 bg-white border-slate-200 border rounded-full text-[9px]">{unreadCount}</span>
+ <span className="ml-1.5 px-1.5 py-0.5 bg-white/90 text-emerald-700 border border-slate-200 rounded-full text-xs leading-none">{unreadCount}</span>
  )}
  </button>
  ))}
@@ -270,14 +273,15 @@ export default function NotificationsPage() {
  <div className="flex items-center gap-2">
  <button
  onClick={fetchNotifications}
- className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-primary hover:bg-primary/10 rounded-2xl transition-all"
+ aria-label={language === "vi" ? "Làm mới" : "Refresh"}
+ className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors"
  >
  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
  </button>
  {unreadCount > 0 && (
  <button
  onClick={markAllAsRead}
- className="flex items-center gap-2 h-10 px-5 text-xs font-bold text-primary hover:bg-primary/10 rounded-2xl transition-all"
+ className="flex items-center gap-1.5 h-9 px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors whitespace-nowrap"
  >
  <CheckCheck className="w-4 h-4" />
  <span className="hidden sm:inline">{t("notifications.markAllRead")}</span>
@@ -288,24 +292,24 @@ export default function NotificationsPage() {
 
  {/* Loading State */}
  {loading && (
- <div className="flex flex-col items-center justify-center py-20">
- <Loader2 className="w-10 h-10 text-primary animate-spin mb-4" />
- <p className="text-slate-500 font-medium">{t("notifications.loading")}</p>
+ <div className="flex flex-col items-center justify-center py-16 bg-white border border-slate-100 rounded-2xl shadow-sm">
+ <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mb-3" />
+ <p className="text-sm text-slate-500">{t("notifications.loading")}</p>
  </div>
  )}
 
  {/* Notifications */}
  {!loading && Object.keys(groupedNotifications).length > 0 ? (
- <div className="space-y-8">
+ <div className="space-y-6">
  {Object.entries(groupedNotifications).map(([date, notifs]) => (
  <div key={date}>
- <div className="flex items-center gap-3 mb-4">
+ <div className="flex items-center gap-2 mb-3">
  <Clock className="w-4 h-4 text-slate-400" />
- <span className="text-sm font-bold text-slate-400">{date}</span>
+ <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">{date}</span>
  <div className="flex-1 h-px bg-slate-100" />
  </div>
 
- <div className="space-y-3">
+ <div className="space-y-2">
  {notifs.map((notif, index) => {
  const config = typeConfig[notif.type] || typeConfig.system;
  const IconComponent = config.icon;
@@ -313,32 +317,32 @@ export default function NotificationsPage() {
  return (
  <motion.div
  key={notif.id}
- initial={{ opacity: 0, x: -20 }}
+ initial={{ opacity: 0, x: -12 }}
  animate={{ opacity: 1, x: 0 }}
  transition={{ delay: index * 0.05 }}
  onClick={() => handleNotificationClick(notif)}
- className={`group relative flex items-start gap-4 p-5 bg-white rounded-2xl shadow-md hover:shadow-xl transition-all cursor-pointer ${!notif.isRead ? "ring-2 ring-primary/20" : ""
+ className={`group relative flex items-start gap-3 p-4 bg-white border rounded-2xl shadow-sm hover:shadow-md transition-all cursor-pointer ${!notif.isRead ? "border-emerald-200 bg-emerald-50/30" : "border-slate-100"
  }`}
  >
  {/* Icon */}
- <div className={`w-12 h-12 rounded-2xl ${config.color} flex items-center justify-center flex-shrink-0 shadow-lg`}>
- <IconComponent className="w-6 h-6 text-slate-900" />
+ <div className={`w-10 h-10 rounded-xl ${config.color} flex items-center justify-center flex-shrink-0`}>
+ <IconComponent className="w-5 h-5" />
  </div>
 
  {/* Content */}
  <div className="flex-1 min-w-0">
- <div className="flex items-start justify-between gap-4">
+ <div className="flex items-start justify-between gap-3">
  <div>
  <div className="flex items-center gap-2 mb-1">
  <h4 className={`text-sm font-bold ${!notif.isRead ? "text-slate-900" : "text-slate-600"}`}>
- {notif.title}
+ {language === "en" && notif.titleEn?.trim() ? notif.titleEn : notif.title}
  </h4>
  {!notif.isRead && (
- <span className="w-2 h-2 bg-primary rounded-full flex-shrink-0" />
+ <span className="w-2 h-2 bg-emerald-500 rounded-full flex-shrink-0" />
  )}
  </div>
- <p className="text-sm text-slate-500 line-clamp-2">{notif.message}</p>
- <span className="text-[11px] font-medium text-slate-400 mt-2 block">
+ <p className="text-sm text-slate-500 line-clamp-2">{language === "en" && notif.messageEn?.trim() ? notif.messageEn : notif.message}</p>
+ <span className="text-xs text-slate-400 mt-1.5 block">
  {formatRelativeTime(notif.createdAt)}
  </span>
  </div>
@@ -347,12 +351,13 @@ export default function NotificationsPage() {
  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
  <button
  onClick={(e) => deleteNotification(String(notif.id), e)}
- className="w-10 h-10 flex items-center justify-center hover:bg-red-50 text-slate-400 hover:text-red-500 rounded-2xl transition-all"
+ aria-label={language === "vi" ? "Xóa thông báo" : "Delete notification"}
+ className="w-9 h-9 flex items-center justify-center hover:bg-red-50 text-slate-400 hover:text-red-500 rounded-xl transition-colors"
  >
  <Trash2 className="w-4 h-4" />
  </button>
  {notif.link && (
- <ChevronRight className="w-5 h-5 text-slate-300" />
+ <ChevronRight className="w-4 h-4 text-slate-300" />
  )}
  </div>
  </div>
@@ -368,22 +373,22 @@ export default function NotificationsPage() {
  <motion.div
  initial={{ opacity: 0, scale: 0.95 }}
  animate={{ opacity: 1, scale: 1 }}
- className="bg-white rounded-[2rem] shadow-xl p-16 text-center"
+ className="bg-white border border-slate-100 rounded-2xl shadow-sm py-10 px-6 text-center"
  >
- <div className="w-20 h-20 bg-gradient-to-br from-indigo-100 to-purple-100 rounded-full flex items-center justify-center mx-auto mb-6">
- <Bell className="w-10 h-10 text-indigo-400" />
+ <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
+ <Bell className="w-6 h-6 text-slate-400" />
  </div>
- <h3 className="text-xl font-black uppercase tracking-tighter mb-2">
+ <h3 className="text-base font-bold text-slate-900 mb-1">
  {t("notifications.noNotifications")}
  </h3>
- <p className="text-slate-400 font-medium mb-8">
+ <p className="text-sm text-slate-500 mb-4">
  {activeFilter === "unread"
  ? t("notifications.allRead")
  : t("notifications.noInCategory")}
  </p>
  {activeFilter === "all" && (
  <Link href="/products">
- <button className="px-8 py-4 bg-primary text-slate-900 rounded-full font-black uppercase tracking-widest hover:bg-primary/90 transition-all">
+ <button className="h-10 px-4 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-colors">
  {t("notifications.exploreProducts")}
  </button>
  </Link>

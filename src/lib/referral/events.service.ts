@@ -107,8 +107,10 @@ export async function onOrderCompleted(orderId: number): Promise<void> {
     data: {
       userId: relation.referrerUserId,
       type: "referral",
-      title: "🎉 New qualified referral!",
-      message: `One of your referred friends has completed a qualifying order! Check your referral dashboard for updates.`,
+      title: "🎉 Có bạn bè giới thiệu hợp lệ mới!",
+      message: `Một người bạn bạn giới thiệu đã hoàn tất đơn hàng hợp lệ! Xem bảng giới thiệu để cập nhật.`,
+      titleEn: "🎉 New qualified referral!",
+      messageEn: `One of your referred friends has completed a qualifying order! Check your referral dashboard for updates.`,
       link: "/profile/referrals",
     },
   }).catch(() => { /* ignore */ });

@@ -12,23 +12,25 @@ import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { z } from "zod";
 import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
-import { decryptForDisplay, encrypt } from "@/lib/encryption";
+import { decryptForDisplay, encrypt } from "@/lib/encryption";
+import { getRequestLanguage, getServerLanguage, tr, type Lang } from "@/lib/i18n/server";
 
-const updateProfileSchema = z.object({
-    name: z.string().min(2, "Tên phải có ít nhất 2 ký tự").max(80, "Tên quá dài").optional(),
+const updateProfileSchema = (lang: Lang) => z.object({
+    name: z.string().min(2, tr(lang, "Tên phải có ít nhất 2 ký tự", "Name must be at least 2 characters")).max(80, tr(lang, "Tên quá dài", "Name is too long")).optional(),
     phone: z
         .string()
-        .regex(/^[0-9+\s\-().]{9,15}$/, "Số điện thoại không hợp lệ (9-15 ký tự)")
+        .regex(/^[0-9+\s\-().]{9,15}$/, tr(lang, "Số điện thoại không hợp lệ (9-15 ký tự)", "Invalid phone number (9-15 characters)"))
         .optional()
         .nullable(),
 });
 
 // GET user profile
 export async function GET() {
+    const lang = await getServerLanguage();
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -47,7 +49,7 @@ export async function GET() {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng", "User not found") }, { status: 404 });
         }
 
         return NextResponse.json({
@@ -57,16 +59,17 @@ export async function GET() {
         });
     } catch (error) {
         logger.error("Profile fetch error", error as Error, { context: "user-profile-api" });
-        return NextResponse.json({ error: "Failed to fetch profile" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải hồ sơ", "Failed to fetch profile") }, { status: 500 });
     }
 }
 
 // PUT update user profile
 export async function PUT(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     // Rate limit: max 10 profile updates per hour
@@ -80,7 +83,7 @@ export async function PUT(req: NextRequest) {
         const body = await req.json();
 
         // F-01: Validate input with Zod
-        const parsed = updateProfileSchema.safeParse(body);
+        const parsed = updateProfileSchema(lang).safeParse(body);
         if (!parsed.success) {
             const errors = parsed.error.issues.map(e => e.message).join(", ");
             return NextResponse.json({ error: errors }, { status: 400 });
@@ -112,6 +115,6 @@ export async function PUT(req: NextRequest) {
         });
     } catch (error) {
         logger.error("Profile update error", error as Error, { context: "user-profile-api" });
-        return NextResponse.json({ error: "Failed to update profile" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể cập nhật hồ sơ", "Failed to update profile") }, { status: 500 });
     }
 }

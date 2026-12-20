@@ -24,6 +24,7 @@ import {
 import { AdminCard, AdminPageContainer } from "@/components/admin/AdminPageContainer";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/currency";
+import CustomerAIInsightCard from "@/components/admin/CustomerAIInsightCard";
 
 interface CustomerDetail {
   id: number;
@@ -236,6 +237,8 @@ export default function CustomerDetailPage() {
         </AdminCard>
 
         <div className="space-y-8">
+          <CustomerAIInsightCard userId={customer.id} />
+
           <AdminCard>
             <div className="flex flex-wrap gap-2 rounded-full border border-slate-200 bg-slate-50 p-1">
               {[

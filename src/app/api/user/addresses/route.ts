@@ -12,11 +12,12 @@ import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { z } from "zod";
 import { applyRateLimit, apiRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
-import { decryptForDisplay, encrypt } from "@/lib/encryption";
+import { decryptForDisplay, encrypt } from "@/lib/encryption";
+import { getRequestLanguage, getServerLanguage, tr, type Lang } from "@/lib/i18n/server";
 
-const addressSchema = z.object({
+const addressSchema = (lang: Lang) => z.object({
     fullName: z.string().min(1).max(100),
-    phone: z.string().regex(/^[0-9+\-\s]{7,20}$/, "Số điện thoại không hợp lệ"),
+    phone: z.string().regex(/^[0-9+\-\s]{7,20}$/, tr(lang, "Số điện thoại không hợp lệ", "Invalid phone number")),
     address: z.string().min(1).max(500),
     city: z.string().min(1).max(100),
     state: z.string().max(100).optional().nullable(),
@@ -27,10 +28,11 @@ const addressSchema = z.object({
 
 // GET user addresses
 export async function GET() {
+    const lang = await getServerLanguage();
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -51,16 +53,17 @@ export async function GET() {
         return NextResponse.json(decryptedAddresses);
     } catch (error) {
         logger.error("Addresses fetch error", error as Error, { context: "user-addresses-api" });
-        return NextResponse.json({ error: "Failed to fetch addresses" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tải danh sách địa chỉ", "Failed to fetch addresses") }, { status: 500 });
     }
 }
 
 // POST create address
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     // Rate limit: max 20 address creations per hour
@@ -72,10 +75,10 @@ export async function POST(req: NextRequest) {
 
     try {
         const body = await req.json();
-        const parsed = addressSchema.safeParse(body);
+        const parsed = addressSchema(lang).safeParse(body);
         if (!parsed.success) {
             return NextResponse.json(
-                { error: "Dữ liệu không hợp lệ", details: parsed.error.flatten().fieldErrors },
+                { error: tr(lang, "Dữ liệu không hợp lệ", "Invalid data"), details: parsed.error.flatten().fieldErrors },
                 { status: 400 }
             );
         }
@@ -84,7 +87,7 @@ export async function POST(req: NextRequest) {
         // Limit: max 10 addresses per user
         const addressCount = await prisma.address.count({ where: { userId: Number(session.user.id) } });
         if (addressCount >= 10) {
-            return NextResponse.json({ error: "Tối đa 10 địa chỉ giao hàng" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Tối đa 10 địa chỉ giao hàng", "You can save up to 10 shipping addresses") }, { status: 400 });
         }
 
         // If this is set as default, unset other defaults
@@ -116,6 +119,6 @@ export async function POST(req: NextRequest) {
         }, { status: 201 });
     } catch (error) {
         logger.error("Address creation error", error as Error, { context: "user-addresses-api" });
-        return NextResponse.json({ error: "Failed to create address" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Không thể tạo địa chỉ", "Failed to create address") }, { status: 500 });
     }
 }

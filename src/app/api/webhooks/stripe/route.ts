@@ -11,6 +11,7 @@
  * This ensures no order exists without a confirmed payment.
  */
 
+import { ORDER_CREATION_NOTES } from "@/lib/orders/order-status";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
@@ -93,15 +94,25 @@ export async function POST(req: Request) {
                 const session = event.data.object as Stripe.Checkout.Session;
                 const metadata = session.metadata || {};
 
-                // Restore reserved points if session expires
-                if (metadata.userId && metadata.pointsToUse) {
+                // Restore points reserved by /api/checkout/create-session (only if they were actually deducted)
+                if (metadata.userId && metadata.pointsToUse && metadata.pointsReserved === "1") {
                     const pointsToRestore = Number(metadata.pointsToUse);
                     if (pointsToRestore > 0) {
                         try {
-                            await prisma.user.update({
-                                where: { id: Number(metadata.userId) },
-                                data: { points: { increment: pointsToRestore } },
-                            });
+                            await prisma.$transaction([
+                                prisma.user.update({
+                                    where: { id: Number(metadata.userId) },
+                                    data: { points: { increment: pointsToRestore } },
+                                }),
+                                prisma.pointtransaction.create({
+                                    data: {
+                                        userId: Number(metadata.userId),
+                                        amount: pointsToRestore,
+                                        type: "EARN",
+                                        description: "Hoàn Xu do phiên thanh toán Stripe hết hạn",
+                                    },
+                                }),
+                            ]);
                             logger.info("[STRIPE] Restored reserved points on session expiry", {
                                 userId: metadata.userId,
                                 points: pointsToRestore,
@@ -279,7 +290,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session, metadat
         // 2. Process voucher
         if (couponCode) {
             try {
-                const coupon = await tx.coupon.findUnique({ where: { code: couponCode } });
+                const coupon = await tx.coupon.findUnique({ where: { code: couponCode.toUpperCase() } });
                 if (coupon) {
                     await tx.coupon.update({
                         where: { id: coupon.id },
@@ -301,8 +312,9 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session, metadat
             }
         }
 
-        // 3. Process points (deduct if not yet deducted)
-        if (pointsToUse > 0) {
+        // 3. Process points (deduct if not yet deducted; new checkouts reserve them up-front)
+        const pointsReserved = metadata.pointsReserved === "1";
+        if (pointsToUse > 0 && !pointsReserved) {
             // Atomic deduct points
             const updated = await tx.user.updateMany({
                 where: { id: userId, points: { gte: pointsToUse } },
@@ -360,12 +372,20 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session, metadat
             },
         });
 
+        // Link the reservation's SPEND record to the order
+        if (pointsReserved && metadata.pointsTxId) {
+            await tx.pointtransaction.updateMany({
+                where: { id: Number(metadata.pointsTxId), userId },
+                data: { orderId: newOrder.id, description: `Sử dụng cho đơn hàng #${newOrder.id}` },
+            });
+        }
+
         // 5. Record order event
         await tx.orderevent.create({
             data: {
                 orderId: newOrder.id,
                 status: "CONFIRMED",
-                note: "Đơn hàng được tạo sau khi thanh toán Stripe thành công",
+                note: ORDER_CREATION_NOTES.STRIPE, // marks "stock deducted at creation"
             },
         });
 

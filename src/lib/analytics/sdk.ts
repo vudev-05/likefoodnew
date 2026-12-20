@@ -37,7 +37,8 @@ type EventType =
   | "email_click"
   | "signup"
   | "login"
-  | "logout";
+  | "logout"
+  | "voucher_save";
 
 interface EventData {
   [key: string]: unknown;
@@ -243,12 +244,12 @@ class AnalyticsSDK {
     this.enqueue("search_result_click", { query, productId, position });
   }
 
-  public trackAddToWishlist(productId: number, productName: string): void {
-    this.enqueue("add_to_wishlist", { productId, productName });
+  public trackAddToWishlist(productId: number, productName: string, category?: string): void {
+    this.enqueue("add_to_wishlist", { productId, productName, ...(category ? { category } : {}) });
   }
 
-  public trackRemoveFromWishlist(productId: number, productName: string): void {
-    this.enqueue("remove_from_wishlist", { productId, productName });
+  public trackRemoveFromWishlist(productId: number, productName: string, category?: string): void {
+    this.enqueue("remove_from_wishlist", { productId, productName, ...(category ? { category } : {}) });
   }
 
   public trackChatbotMessage(message: string, intent: string, response: string): void {
@@ -267,14 +268,28 @@ class AnalyticsSDK {
     this.enqueue(eventType, eventData);
   }
 
-  public async getRecentEvents(limit = 50): Promise<unknown[]> {
+  /** Fire "login" at most once per browser session (not on every page load). */
+  public trackLoginOncePerSession(method = "session"): void {
+    if (typeof window === "undefined") return;
     try {
-      const response = await fetch(`${API_BASE}?sessionId=${this.sessionId}&limit=${limit}`);
-      const data = await response.json();
-      return data.events || [];
+      if (sessionStorage.getItem("lf_login_tracked") === "1") return;
+      sessionStorage.setItem("lf_login_tracked", "1");
     } catch {
-      return [];
+      /* storage unavailable → still track once for this page */
     }
+    this.enqueue("login", { method });
+  }
+
+  /** Forget the per-session login flag (on logout) so the next login is tracked. */
+  public resetLoginFlag(): void {
+    if (typeof window === "undefined") return;
+    try { sessionStorage.removeItem("lf_login_tracked"); } catch { /* ignore */ }
+  }
+
+  /** Ids used by the recommendation endpoints (no PII). */
+  public getIdentity(): { sessionId: string; anonymousId: string } {
+    if (typeof window !== "undefined" && !this.initialized) this.init();
+    return { sessionId: this.sessionId, anonymousId: this.anonymousId };
   }
 }
 

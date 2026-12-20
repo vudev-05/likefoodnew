@@ -5,7 +5,9 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -16,6 +18,7 @@ import { z } from "zod";
 const createFlashSaleSchema = z.object({
     name: z.string().min(3, 'Tên chương trình phải có ít nhất 3 ký tự').max(200, 'Tên chương trình không được quá 200 ký tự').trim(),
     startAt: z.coerce.date({ error: 'Thời gian bắt đầu không hợp lệ' }),
+    nameEn: z.string().trim().max(191, 'Tên tiếng Anh không được quá 191 ký tự').optional().nullable(),
     endAt: z.coerce.date({ error: 'Thời gian kết thúc không hợp lệ' }),
     isActive: z.boolean().default(true),
 }).refine(
@@ -25,6 +28,7 @@ const createFlashSaleSchema = z.object({
 
 // GET /api/flash-sales - Lấy danh sách flash sale campaigns
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const { searchParams } = new URL(request.url);
         const active = searchParams.get("active");
@@ -36,9 +40,16 @@ export async function GET(request: NextRequest) {
             endAt?: { gte: Date };
         } = {};
 
+        // Admins (admin panel) see every campaign; the public only sees active + upcoming ones.
+        const session = await getServerSession(authOptions);
+        const isAdminCaller = !!session?.user && isAdminRole(session.user.role);
+
         if (active === "true") {
             where.isActive = true;
             where.startAt = { lte: now };
+            where.endAt = { gte: now };
+        } else if (!isAdminCaller) {
+            where.isActive = true;
             where.endAt = { gte: now };
         }
 
@@ -46,11 +57,14 @@ export async function GET(request: NextRequest) {
             where,
             include: {
                 products: {
+                    // Hidden / deleted products never show up publicly
+                    ...(!isAdminCaller && { where: { product: { isDeleted: false, isVisible: true } } }),
                     include: {
                         product: {
                             select: {
                                 id: true,
                                 name: true,
+                                nameEn: true,
                                 slug: true,
                                 image: true,
                                 price: true,
@@ -76,7 +90,7 @@ export async function GET(request: NextRequest) {
             context: "flash-sales-api-get"
         });
         return NextResponse.json(
-            { error: "Lỗi khi tải danh sách Flash Sale" },
+            { error: tr(lang, "Lỗi khi tải danh sách Flash Sale", "Failed to load Flash Sales") },
             { status: 500 }
         );
     }
@@ -84,25 +98,27 @@ export async function GET(request: NextRequest) {
 
 // POST /api/flash-sales - Tạo flash sale campaign mới (Admin only)
 export async function POST(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
-        if (!session?.user || session.user.role !== "ADMIN") {
-            return NextResponse.json({ error: "Bạn không có quyền thực hiện thao tác này" }, { status: 401 });
+        if (!session?.user || !isAdminRole(session.user.role)) {
+            return NextResponse.json({ error: tr(lang, "Bạn không có quyền thực hiện thao tác này", "You do not have permission to do this") }, { status: 401 });
         }
 
         const body = await request.json();
         const parsed = createFlashSaleSchema.safeParse(body);
 
         if (!parsed.success) {
-            const firstError = parsed.error.issues[0]?.message || "Dữ liệu không hợp lệ";
+            const firstError = parsed.error.issues[0]?.message || tr(lang, "Dữ liệu không hợp lệ", "Invalid data");
             return NextResponse.json({ error: firstError }, { status: 400 });
         }
 
-        const { name, startAt, endAt, isActive } = parsed.data;
+        const { name, nameEn, startAt, endAt, isActive } = parsed.data;
 
         const campaign = await prisma.flashsalecampaign.create({
             data: {
                 name,
+                nameEn: nameEn || null,
                 startAt,
                 endAt,
                 isActive: isActive ?? true
@@ -117,7 +133,7 @@ export async function POST(request: NextRequest) {
             context: "flash-sales-api-post"
         });
         return NextResponse.json(
-            { error: "Lỗi khi tạo chiến dịch Flash Sale. Vui lòng thử lại." },
+            { error: tr(lang, "Lỗi khi tạo chiến dịch Flash Sale. Vui lòng thử lại.", "Failed to create the Flash Sale campaign. Please try again.") },
             { status: 500 }
         );
     }

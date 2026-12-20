@@ -9,9 +9,11 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import * as crypto from "crypto";
-import { applyRateLimit, loginRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { applyRateLimit, loginRateLimit, getRateLimitIdentifier } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         // Rate limit: 5 attempts per 15 minutes per IP
         const identifier = getRateLimitIdentifier(req);
@@ -22,7 +24,7 @@ export async function POST(req: Request) {
 
         if (!email || !otp) {
             return NextResponse.json(
-                { error: "Vui lòng cung cấp đầy đủ thông tin." },
+                { error: tr(lang, "Vui lòng cung cấp đầy đủ thông tin.", "Please provide all required information.") },
                 { status: 400 }
             );
         }
@@ -36,7 +38,7 @@ export async function POST(req: Request) {
 
         if (!verificationToken) {
             return NextResponse.json(
-                { error: "Mã xác minh không chính xác." },
+                { error: tr(lang, "Mã xác minh không chính xác.", "Incorrect verification code.") },
                 { status: 400 }
             );
         }
@@ -44,7 +46,7 @@ export async function POST(req: Request) {
         if (new Date() > verificationToken.expires) {
             await prisma.verificationtoken.delete({ where: { id: verificationToken.id } });
             return NextResponse.json(
-                { error: "Mã xác minh đã hết hạn." },
+                { error: tr(lang, "Mã xác minh đã hết hạn.", "The verification code has expired.") },
                 { status: 400 }
             );
         }
@@ -72,7 +74,7 @@ export async function POST(req: Request) {
     } catch (error) {
         logger.error("Verify OTP error", error as Error, { context: "auth-verify-otp-api" });
         return NextResponse.json(
-            { error: "Đã có lỗi xảy ra." },
+            { error: tr(lang, "Đã có lỗi xảy ra.", "Something went wrong.") },
             { status: 500 }
         );
     }

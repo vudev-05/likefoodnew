@@ -177,7 +177,7 @@ export default function AdminKnowledgePage() {
         </div>
         <button
           onClick={openCreate}
-          className="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-500 transition-colors flex items-center gap-2"
+          className="px-4 py-2 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-500 transition-colors flex items-center gap-2"
         >
           <Plus className="h-4 w-4" />
           Thêm mới
@@ -286,10 +286,10 @@ export default function AdminKnowledgePage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-center gap-1">
-                        <button onClick={() => openEdit(item)} className="p-1.5 rounded-md hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors" title="Sửa">
+                        <button onClick={() => openEdit(item)} className="p-1.5 rounded-xl hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors" title="Sửa">
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
-                        <button onClick={() => void handleDelete(item.id)} className="p-1.5 rounded-md hover:bg-white text-slate-400 hover:text-red-600 transition-colors" title="Xóa">
+                        <button onClick={() => void handleDelete(item.id)} className="p-1.5 rounded-xl hover:bg-white text-slate-400 hover:text-red-600 transition-colors" title="Xóa">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -311,14 +311,14 @@ export default function AdminKnowledgePage() {
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page <= 1}
-                className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
+                className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
               >
                 <ChevronLeft className="h-4 w-4 mx-auto" />
               </button>
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages}
-                className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
+                className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
               >
                 <ChevronRight className="h-4 w-4 mx-auto" />
               </button>
@@ -335,7 +335,7 @@ export default function AdminKnowledgePage() {
               <h3 className="text-lg font-semibold text-slate-800">
                 {isCreating ? "➕ Thêm Knowledge Entry" : "✏️ Sửa Knowledge Entry"}
               </h3>
-              <button onClick={() => { setEditItem(null); setIsCreating(false); }} className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white transition-colors">
+              <button onClick={() => { setEditItem(null); setIsCreating(false); }} className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white transition-colors">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -417,14 +417,14 @@ export default function AdminKnowledgePage() {
             <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200/50 bg-slate-50/30 rounded-b-lg">
               <button
                 onClick={() => { setEditItem(null); setIsCreating(false); }}
-                className="px-4 py-2.5 rounded-md border border-slate-200 text-sm font-medium text-slate-500 hover:bg-white transition-colors"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-500 hover:bg-white transition-colors"
               >
                 Hủy
               </button>
               <button
                 onClick={() => void handleSave()}
                 disabled={saving}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-md bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-500 transition-colors disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-500 transition-colors disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 {saving ? "Đang lưu..." : "Lưu"}

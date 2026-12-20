@@ -15,30 +15,31 @@ import { toast } from "sonner";
 import { logger } from "@/lib/logger";
 import { CaptchaField } from "@/components/auth/CaptchaField";
 import { useLanguage } from "@/lib/i18n/context";
+import { DEFAULT_CONTACT, telHref } from "@/lib/contact-defaults";
 
 const baseContactInfo = [
  {
  icon: Phone,
  title: "Điện thoại",
- value: "+1 402-315-8105",
- link: "tel:+14023158105",
- color: "from-blue-500 to-cyan-500",
+ value: DEFAULT_CONTACT.phone,
+ link: telHref(DEFAULT_CONTACT.phone),
+ color: "bg-sky-50 text-sky-600",
  key: "SITE_SUPPORT_PHONE",
  },
  {
  icon: Mail,
  title: "Email",
- value: "tranquocvu3011@gmail.com",
- link: "mailto:tranquocvu3011@gmail.com",
- color: "from-green-500 to-emerald-500",
+ value: DEFAULT_CONTACT.email,
+ link: `mailto:${DEFAULT_CONTACT.email}`,
+ color: "bg-emerald-50 text-emerald-600",
  key: "SITE_SUPPORT_EMAIL",
  },
  {
  icon: MapPin,
  title: "Địa chỉ",
- value: "Omaha, NE 68136, United States",
+ value: DEFAULT_CONTACT.address,
  link: "#map",
- color: "from-orange-500 to-amber-500",
+ color: "bg-amber-50 text-amber-600",
  key: "SITE_ADDRESS",
  },
  {
@@ -46,14 +47,14 @@ const baseContactInfo = [
  title: "Giờ làm việc",
  value: "24/7 - Luôn sẵn sàng hỗ trợ",
  link: null,
- color: "from-purple-500 to-pink-500",
+ color: "bg-violet-50 text-violet-600",
  key: "STAT_SUPPORT_TEXT",
  },
 ];
 
 const socialLinks = [
  { name: "Facebook", icon: Facebook, href: "https://www.facebook.com/profile.php?id=100076170558548", color: "bg-blue-600", key: "FACEBOOK_URL" },
- { name: "Instagram", icon: Instagram, href: "https://instagram.com/likefood", color: "bg-gradient-to-br from-purple-600 to-pink-500", key: "INSTAGRAM_URL" },
+ { name: "Instagram", icon: Instagram, href: "https://instagram.com/likefood", color: "bg-gradient-to-br from-fuchsia-600 to-pink-500", key: "INSTAGRAM_URL" },
 ];
 
 export default function ContactPage() {
@@ -71,7 +72,7 @@ export default function ContactPage() {
  const [isCaptchaValid, setIsCaptchaValid] = useState(false);
  const [turnstileToken, setTurnstileToken] = useState("");
  const [dynamicSocialLinks, setDynamicSocialLinks] = useState(socialLinks);
- const [dynamicAddress, setDynamicAddress] = useState("Omaha, NE 68136, United States");
+ const [dynamicAddress, setDynamicAddress] = useState<string>(DEFAULT_CONTACT.address);
 
  const localizedContactInfo = [
  {
@@ -107,7 +108,7 @@ export default function ContactPage() {
  const data = await res.json();
  setContactData(
  baseContactInfo.map((info) => {
- const raw = data[info.key];
+ const raw = (!isVietnamese && data[`${info.key}_EN`]) || data[info.key];
  if (!raw) return info;
  if (info.key === "SITE_SUPPORT_PHONE") {
  const tel = raw.replace(/[^0-9+]/g, "");
@@ -135,7 +136,7 @@ export default function ContactPage() {
  }
  };
  loadSettings();
- }, []);
+ }, [isVietnamese]);
 
  const handleSubmit = async (e: React.FormEvent) => {
  e.preventDefault();
@@ -175,24 +176,29 @@ export default function ContactPage() {
  return (
  <>
 
-      <div className="min-h-screen bg-white">
- {/* Hero Section */}
- <section className="relative overflow-hidden bg-white">
- <div className="relative w-full px-4 sm:px-6 lg:px-[6%] mx-auto py-6 lg:py-8 border-b border-slate-100">
+      <div className="min-h-screen bg-slate-50 pb-12">
+ {/* Page header */}
+ <section>
+ <div className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] mx-auto pt-4 md:pt-6">
+ <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 mb-3">
+ <Link href="/" className="hover:text-emerald-700 transition-colors">{isVietnamese ? "Trang chủ" : "Home"}</Link>
+ <ChevronRight className="w-3 h-3" />
+ <span className="font-medium text-slate-700">{t("contact.title")}</span>
+ </nav>
  <motion.div
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ duration: 0.6 }}
- className="text-center max-w-3xl mx-auto"
+ transition={{ duration: 0.4 }}
+ className="max-w-3xl"
  >
- <div className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 border border-slate-200 rounded-full mb-6">
- <Sparkles className="w-4 h-4 text-slate-600" />
- <span className="text-xs font-bold uppercase tracking-widest text-slate-700">{t("contact.title")}</span>
+ <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 border border-emerald-100 rounded-full mb-2">
+ <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+ <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">{t("contact.title")}</span>
  </div>
- <h1 className="text-2xl sm:text-4xl lg:text-6xl font-black uppercase tracking-tighter mb-3 sm:mb-4">
- {t("contact.subtitle").split(" ").slice(0, -2).join(" ")} <span className="text-slate-900">{t("contact.subtitle").split(" ").slice(-2).join(" ")}</span>
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
+ {t("contact.subtitle").split(" ").slice(0, -2).join(" ")} <span className="text-emerald-600">{t("contact.subtitle").split(" ").slice(-2).join(" ")}</span>
  </h1>
- <p className="text-sm sm:text-lg text-slate-500 font-medium">
+ <p className="text-sm md:text-base text-slate-500 mt-1">
  {t("contact.description")}
  </p>
  </motion.div>
@@ -200,23 +206,23 @@ export default function ContactPage() {
  </section>
 
  {/* Contact Cards */}
- <section className="relative -mt-8 z-10">
- <div className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto">
- <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-6">
+ <section className="mt-5 md:mt-6">
+ <div className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] mx-auto">
+ <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
  {localizedContactInfo.map((info, index) => (
  <motion.a
  key={info.key}
  href={info.link || undefined}
- initial={{ opacity: 0, y: 20 }}
+ initial={{ opacity: 0, y: 12 }}
  animate={{ opacity: 1, y: 0 }}
- transition={{ delay: index * 0.1 }}
- className={`block bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl shadow-slate-100 hover:shadow-2xl transition-all group ${info.link ? 'cursor-pointer' : ''}`}
+ transition={{ delay: Math.min(index * 0.04, 0.3) }}
+ className={`block bg-white border border-slate-100 rounded-2xl p-4 md:p-5 shadow-sm hover:shadow-md hover:border-emerald-200 transition-all group ${info.link ? 'cursor-pointer' : ''}`}
  >
- <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br ${info.color} flex items-center justify-center mb-3 sm:mb-4 shadow-lg group-hover:scale-110 transition-transform`}>
- <info.icon className="w-5 h-5 sm:w-6 sm:h-6 text-slate-900" />
+ <div className={`w-10 h-10 rounded-xl ${info.color} flex items-center justify-center mb-3`}>
+ <info.icon className="w-5 h-5" />
  </div>
- <div className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">{info.title}</div>
- <div className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed break-all sm:break-normal">{info.value}</div>
+ <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">{info.title}</div>
+ <div className="text-sm font-bold text-slate-900 leading-snug break-words">{info.value}</div>
  </motion.a>
  ))}
  </div>
@@ -224,20 +230,20 @@ export default function ContactPage() {
  </section>
 
  {/* Main Content */}
- <section className="py-8">
- <div className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto">
- <div className="grid lg:grid-cols-5 gap-8 lg:gap-12">
+ <section className="mt-6 md:mt-8">
+ <div className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] mx-auto">
+ <div className="grid lg:grid-cols-5 gap-4 lg:gap-6">
  {/* Contact Form */}
  <div className="lg:col-span-3">
  <motion.div
- initial={{ opacity: 0, x: -20 }}
+ initial={{ opacity: 0, x: -12 }}
  animate={{ opacity: 1, x: 0 }}
- className="bg-white rounded-[1.5rem] sm:rounded-[2rem] shadow-2xl shadow-slate-100 p-5 sm:p-8 lg:p-12"
+ className="bg-white border border-slate-100 rounded-2xl shadow-sm p-5 md:p-6"
  >
- <h2 className="text-2xl font-black uppercase tracking-tighter mb-2">
+ <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-1">
  {t("contact.sendMessage")}
  </h2>
- <p className="text-slate-500 font-medium mb-8">
+ <p className="text-sm text-slate-500 mb-5">
  {t("contact.sendMessageDesc")}
  </p>
 
@@ -245,22 +251,22 @@ export default function ContactPage() {
  <motion.div
  initial={{ opacity: 0, y: -10 }}
  animate={{ opacity: 1, y: 0 }}
- className="mb-8 p-5 bg-green-50 border border-green-100 rounded-2xl flex items-center gap-4"
+ className="mb-5 p-4 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center gap-3"
  >
- <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0">
- <CheckCircle2 className="w-5 h-5 text-slate-900" />
+ <div className="w-9 h-9 bg-emerald-600 rounded-full flex items-center justify-center flex-shrink-0">
+ <CheckCircle2 className="w-5 h-5 text-white" />
  </div>
  <div>
- <p className="text-green-700 font-bold">{t("contact.successTitle")}</p>
- <p className="text-green-600 text-sm">{t("contact.successDesc")}</p>
+ <p className="text-emerald-700 font-bold">{t("contact.successTitle")}</p>
+ <p className="text-emerald-600 text-sm">{t("contact.successDesc")}</p>
  </div>
  </motion.div>
  )}
 
- <form onSubmit={handleSubmit} className="space-y-6">
- <div className="grid sm:grid-cols-2 gap-6">
- <div className="space-y-2">
- <label htmlFor="contact-name" className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+ <form onSubmit={handleSubmit} className="space-y-4">
+ <div className="grid sm:grid-cols-2 gap-4">
+ <div className="space-y-1.5">
+ <label htmlFor="contact-name" className="text-xs font-semibold text-slate-600">
  {t("contact.fullName")} *
  </label>
  <input
@@ -269,13 +275,13 @@ export default function ContactPage() {
  required
  value={formData.name}
  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
- className="w-full bg-white border-2 border-slate-100 rounded-2xl px-5 py-4 outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/10 transition-all font-medium text-sm"
+ className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm"
  placeholder={isVietnamese ? "Nguyễn Văn A" : "John Doe"}
  />
  </div>
 
- <div className="space-y-2">
- <label htmlFor="contact-email" className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+ <div className="space-y-1.5">
+ <label htmlFor="contact-email" className="text-xs font-semibold text-slate-600">
  {t("contact.email")} *
  </label>
  <input
@@ -284,15 +290,15 @@ export default function ContactPage() {
  required
  value={formData.email}
  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
- className="w-full bg-white border-2 border-slate-100 rounded-2xl px-5 py-4 outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/10 transition-all font-medium text-sm"
+ className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm"
  placeholder="email@example.com"
  />
  </div>
  </div>
 
- <div className="grid sm:grid-cols-2 gap-6">
- <div className="space-y-2">
- <label htmlFor="contact-phone" className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+ <div className="grid sm:grid-cols-2 gap-4">
+ <div className="space-y-1.5">
+ <label htmlFor="contact-phone" className="text-xs font-semibold text-slate-600">
  {t("contact.phoneNumber")}
  </label>
  <input
@@ -300,13 +306,13 @@ export default function ContactPage() {
  type="tel"
  value={formData.phone}
  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
- className="w-full bg-white border-2 border-slate-100 rounded-2xl px-5 py-4 outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/10 transition-all font-medium text-sm"
+ className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm"
  placeholder="+1 (555) 123-4567"
  />
  </div>
 
- <div className="space-y-2">
- <label htmlFor="contact-subject" className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+ <div className="space-y-1.5">
+ <label htmlFor="contact-subject" className="text-xs font-semibold text-slate-600">
  {t("contact.subject")} *
  </label>
  <input
@@ -315,14 +321,14 @@ export default function ContactPage() {
  required
  value={formData.subject}
  onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
- className="w-full bg-white border-2 border-slate-100 rounded-2xl px-5 py-4 outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/10 transition-all font-medium text-sm"
+ className="w-full h-10 bg-white border border-slate-200 rounded-xl px-3.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm"
  placeholder={isVietnamese ? "Câu hỏi về sản phẩm" : "Question about product"}
  />
  </div>
  </div>
 
- <div className="space-y-2">
- <label htmlFor="contact-message" className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+ <div className="space-y-1.5">
+ <label htmlFor="contact-message" className="text-xs font-semibold text-slate-600">
  {t("contact.message")} *
  </label>
  <textarea
@@ -331,7 +337,7 @@ export default function ContactPage() {
  rows={5}
  value={formData.message}
  onChange={(e) => setFormData({ ...formData, message: e.target.value })}
- className="w-full bg-white border-2 border-slate-100 rounded-2xl px-5 py-4 outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/10 transition-all font-medium text-sm resize-none"
+ className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm resize-none"
  placeholder={t("contact.messagePlaceholder")}
  />
  </div>
@@ -339,23 +345,22 @@ export default function ContactPage() {
  <motion.button
  type="submit"
  disabled={isSubmitting || !isCaptchaValid}
- whileHover={{ scale: 1.01 }}
  whileTap={{ scale: 0.99 }}
- className="w-full h-16 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-500 text-slate-900 font-black uppercase tracking-widest shadow-xl shadow-cyan-500/30 hover:shadow-2xl hover:shadow-cyan-500/40 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+ className="w-full sm:w-auto h-11 px-6 rounded-xl bg-primary text-white text-base font-semibold hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
  >
  {isSubmitting ? (
  <>
- <Loader2 className="w-5 h-5 animate-spin" />
+ <Loader2 className="w-4 h-4 animate-spin" />
  {t("contact.sending")}
  </>
  ) : (
  <>
- <Send className="w-5 h-5" />
+ <Send className="w-4 h-4" />
  {t("contact.sendBtn")}
  </>
  )}
  </motion.button>
- <div className="pt-4">
+ <div className="pt-1">
  <CaptchaField onToken={setTurnstileToken} onValidChange={setIsCaptchaValid} />
  </div>
  </form>
@@ -363,28 +368,28 @@ export default function ContactPage() {
  </div>
 
  {/* Sidebar */}
- <div className="lg:col-span-2 space-y-6">
+ <div className="lg:col-span-2 space-y-4">
  {/* Map */}
  <motion.div
- initial={{ opacity: 0, x: 20 }}
+ initial={{ opacity: 0, x: 12 }}
  animate={{ opacity: 1, x: 0 }}
  id="map"
- className="bg-white rounded-3xl shadow-xl overflow-hidden"
+ className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden"
  >
  <iframe
  src={`https://www.google.com/maps?q=${encodeURIComponent(dynamicAddress)}&output=embed`}
  title={isVietnamese ? "Bản đồ văn phòng LIKEFOOD" : "LIKEFOOD office map"}
  width="100%"
- height="300"
+ height="260"
  style={{ border: 0 }}
  allowFullScreen
  loading="lazy"
  referrerPolicy="no-referrer-when-downgrade"
  className="w-full"
  />
- <div className="p-5">
- <p className="text-sm font-bold text-slate-900 flex items-center gap-2">
- <MapPin className="w-4 h-4 text-primary" />
+ <div className="p-4">
+ <p className="text-sm font-semibold text-slate-800 flex items-start gap-2">
+ <MapPin className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />
  {dynamicAddress}
  </p>
  </div>
@@ -392,12 +397,12 @@ export default function ContactPage() {
 
  {/* Social Links */}
  <motion.div
- initial={{ opacity: 0, x: 20 }}
+ initial={{ opacity: 0, x: 12 }}
  animate={{ opacity: 1, x: 0 }}
  transition={{ delay: 0.1 }}
- className="bg-white rounded-3xl shadow-xl p-6"
+ className="bg-white border border-slate-100 rounded-2xl shadow-sm p-4 md:p-5"
  >
- <h3 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-4">{t("contact.connectWithUs")}</h3>
+ <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">{t("contact.connectWithUs")}</h3>
  <div className="flex gap-3">
  {dynamicSocialLinks.map((social) => (
  <a
@@ -405,9 +410,10 @@ export default function ContactPage() {
  href={social.href}
  target="_blank"
  rel="noopener noreferrer"
- className={`w-12 h-12 ${social.color} rounded-2xl flex items-center justify-center text-slate-900 hover:scale-110 transition-transform shadow-lg`}
+ aria-label={social.name}
+ className={`w-10 h-10 ${social.color} rounded-xl flex items-center justify-center text-white hover:opacity-90 transition-opacity`}
  >
- <social.icon className="w-5 h-5" />
+ <social.icon className="w-4 h-4" />
  </a>
  ))}
  </div>
@@ -415,21 +421,21 @@ export default function ContactPage() {
 
  {/* FAQ */}
  <motion.div
- initial={{ opacity: 0, x: 20 }}
+ initial={{ opacity: 0, x: 12 }}
  animate={{ opacity: 1, x: 0 }}
  transition={{ delay: 0.2 }}
- className="bg-white rounded-3xl shadow-xl p-6"
+ className="bg-white border border-slate-100 rounded-2xl shadow-sm p-4 md:p-5"
  >
- <h3 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-4">{t("contact.faqTitle")}</h3>
- <div className="space-y-4">
+ <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">{t("contact.faqTitle")}</h3>
+ <div className="space-y-2">
  {localizedFaqs.map((faq, index) => (
- <div key={index} className="p-4 bg-white rounded-2xl">
+ <div key={index} className="p-3 bg-slate-50 border border-slate-100 rounded-xl">
  <h4 className="text-sm font-bold text-slate-900 mb-1">{faq.question}</h4>
  <p className="text-xs text-slate-500">{faq.answer}</p>
  </div>
  ))}
  </div>
- <Link href="/policies/shipping" className="mt-4 flex items-center gap-2 text-sm font-bold text-primary hover:underline">
+ <Link href="/policies/shipping" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800">
  {t("contact.seeMorePolicies")}
  <ChevronRight className="w-4 h-4" />
  </Link>

@@ -5,7 +5,9 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { trackEvent } from "@/lib/analytics/behavior";
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -15,6 +17,7 @@ import { Prisma } from "../../../generated/client";
 
 // GET /api/vouchers - list vouchers from DB with user-specific status
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
         const userId = session?.user?.id;
@@ -86,7 +89,7 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         logger.error("Get vouchers error", error as Error, { context: "vouchers-api-get" });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi tải voucher" },
+            { error: tr(lang, "Có lỗi xảy ra khi tải voucher", "Something went wrong while loading vouchers") },
             { status: 500 }
         );
     }
@@ -94,11 +97,12 @@ export async function GET(request: NextRequest) {
 
 // POST /api/vouchers/claim - claim voucher to user wallet
 export async function POST(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
             return NextResponse.json(
-                { error: "Vui lòng đăng nhập để lưu voucher" },
+                { error: tr(lang, "Vui lòng đăng nhập để lưu voucher", "Please sign in to save vouchers") },
                 { status: 401 }
             );
         }
@@ -106,7 +110,7 @@ export async function POST(request: NextRequest) {
         const { code } = await request.json();
         if (!code || typeof code !== "string") {
             return NextResponse.json(
-                { error: "Mã voucher không hợp lệ" },
+                { error: tr(lang, "Mã voucher không hợp lệ", "Invalid voucher code") },
                 { status: 400 }
             );
         }
@@ -118,21 +122,21 @@ export async function POST(request: NextRequest) {
 
         if (!coupon) {
             return NextResponse.json(
-                { error: "Voucher không tồn tại" },
+                { error: tr(lang, "Voucher không tồn tại", "Voucher not found") },
                 { status: 404 }
             );
         }
 
         if (!coupon.isActive || now < coupon.startDate || now > coupon.endDate) {
             return NextResponse.json(
-                { error: "Voucher đã hết hiệu lực" },
+                { error: tr(lang, "Voucher đã hết hiệu lực", "This voucher is no longer active") },
                 { status: 400 }
             );
         }
 
         if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
             return NextResponse.json(
-                { error: "Voucher đã hết lượt sử dụng" },
+                { error: tr(lang, "Voucher đã hết lượt sử dụng", "This voucher has reached its usage limit") },
                 { status: 400 }
             );
         }
@@ -153,8 +157,8 @@ export async function POST(request: NextRequest) {
                 status: existing.status,
                 message:
                     existing.status === "USED"
-                        ? "Bạn đã sử dụng voucher này."
-                        : "Bạn đã lưu voucher này rồi.",
+                        ? tr(lang, "Bạn đã sử dụng voucher này.", "You have already used this voucher.")
+                        : tr(lang, "Bạn đã lưu voucher này rồi.", "You have already saved this voucher."),
             });
         }
 
@@ -164,6 +168,15 @@ export async function POST(request: NextRequest) {
                 couponId: coupon.id,
                 status: "CLAIMED",
             },
+        });
+
+        // Behavior signal for AI scoring (non-blocking)
+        void trackEvent({
+            userId: Number(session.user.id),
+            sessionId: "server_voucher",
+            eventType: "voucher_save",
+            eventData: { couponId: coupon.id, code: coupon.code },
+            deviceType: "desktop",
         });
 
         // Create notification for voucher claimed
@@ -184,12 +197,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
             success: true,
             status: "CLAIMED",
-            message: "Đã lưu voucher vào ví của bạn.",
+            message: tr(lang, "Đã lưu voucher vào ví của bạn.", "Voucher saved to your wallet."),
         });
     } catch (error) {
         logger.error("Claim voucher error", error as Error, { context: "vouchers-api-post" });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi lưu voucher" },
+            { error: tr(lang, "Có lỗi xảy ra khi lưu voucher", "Something went wrong while saving the voucher") },
             { status: 500 }
         );
     }

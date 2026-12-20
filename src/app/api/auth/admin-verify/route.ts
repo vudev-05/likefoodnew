@@ -5,13 +5,15 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import prisma from "@/lib/prisma";
 import crypto from "crypto";
-import { admin2FARateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
+import { admin2FARateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // Helper functions (same as in proxy.ts)
 const ADMIN_COOKIE_SECRET = process.env.ADMIN_2FA_SECRET || process.env.NEXTAUTH_SECRET;
@@ -42,6 +44,7 @@ function verifyAdminCookie(signedValue: string): { valid: boolean; value: string
 
 // POST: Verify OTP and create admin session
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         // Apply rate limiting to prevent brute force
         const identifier = getRateLimitIdentifier(req);
@@ -52,15 +55,15 @@ export async function POST(req: NextRequest) {
 
         const session = await getServerSession(authOptions);
 
-        if (!session?.user?.email || (session.user.role !== "ADMIN")) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        if (!session?.user?.email || (!isAdminRole(session.user.role))) {
+            return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
         }
 
         const body = await req.json();
         const { otp } = body;
 
         if (!otp) {
-            return NextResponse.json({ error: "OTP là bắt buộc." }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "OTP là bắt buộc.", "Verification code is required.") }, { status: 400 });
         }
 
         const user = await prisma.user.findUnique({
@@ -69,7 +72,7 @@ export async function POST(req: NextRequest) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "Không tìm thấy người dùng." }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng.", "User not found.") }, { status: 404 });
         }
 
         // Tìm token hợp lệ
@@ -82,7 +85,7 @@ export async function POST(req: NextRequest) {
         });
 
         if (!token) {
-            return NextResponse.json({ error: "Mã OTP không hợp lệ hoặc đã hết hạn." }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Mã OTP không hợp lệ hoặc đã hết hạn.", "The verification code is invalid or has expired.") }, { status: 400 });
         }
 
         // Xóa token đã dùng
@@ -93,7 +96,7 @@ export async function POST(req: NextRequest) {
         const rawValue = `verified:${expiresAt}`;
         
         if (!ADMIN_COOKIE_SECRET) {
-            return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
+            return NextResponse.json({ error: tr(lang, "Lỗi cấu hình máy chủ", "Server configuration error") }, { status: 500 });
         }
         
         const signature = crypto
@@ -103,7 +106,7 @@ export async function POST(req: NextRequest) {
         const signedValue = `${rawValue}.${signature}`;
 
         // Tạo response và set cookie `admin_auth_session`
-        const response = NextResponse.json({ success: true, message: "Xác thực thành công." });
+        const response = NextResponse.json({ success: true, message: tr(lang, "Xác thực thành công.", "Verification successful.") });
 
         response.cookies.set({
             name: "admin_auth_session",
@@ -118,16 +121,17 @@ export async function POST(req: NextRequest) {
         return response;
     } catch (error) {
         logger.error("Admin 2FA verify error", error as Error, { context: "auth-admin-verify-api" });
-        return NextResponse.json({ error: "Lỗi server." }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi server.", "Server error.") }, { status: 500 });
     }
 }
 
 // GET: Check if admin 2FA session is valid
 export async function GET(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         const session = await getServerSession(authOptions);
 
-        if (!session?.user?.email || (session.user.role !== "ADMIN")) {
+        if (!session?.user?.email || (!isAdminRole(session.user.role))) {
             return NextResponse.json({ verified: false }, { status: 401 });
         }
 
@@ -154,16 +158,17 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ verified: true });
     } catch (error) {
         logger.error("Admin 2FA check error", error as Error, { context: "auth-admin-verify-api" });
-        return NextResponse.json({ verified: false, error: "Server error" }, { status: 500 });
+        return NextResponse.json({ verified: false, error: tr(lang, "Lỗi máy chủ", "Server error") }, { status: 500 });
     }
 }
 
 // PATCH: Renew admin session cookie (sliding window on activity)
 export async function PATCH(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         const session = await getServerSession(authOptions);
 
-        if (!session?.user?.email || session.user.role !== "ADMIN") {
+        if (!session?.user?.email || !isAdminRole(session.user.role)) {
             return NextResponse.json({ renewed: false }, { status: 401 });
         }
 
@@ -191,7 +196,7 @@ export async function PATCH(req: NextRequest) {
         const rawValue = `verified:${newExpiresAt}`;
 
         if (!ADMIN_COOKIE_SECRET) {
-            return NextResponse.json({ renewed: false, error: "Server configuration error" }, { status: 500 });
+            return NextResponse.json({ renewed: false, error: tr(lang, "Lỗi cấu hình máy chủ", "Server configuration error") }, { status: 500 });
         }
 
         const signature = crypto
@@ -215,6 +220,6 @@ export async function PATCH(req: NextRequest) {
         return response;
     } catch (error) {
         logger.error("Admin session renew error", error as Error, { context: "auth-admin-verify-api" });
-        return NextResponse.json({ renewed: false, error: "Server error" }, { status: 500 });
+        return NextResponse.json({ renewed: false, error: tr(lang, "Lỗi máy chủ", "Server error") }, { status: 500 });
     }
 }

@@ -9,6 +9,7 @@
 
 import { useState, Suspense } from "react";
 import { motion } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import { Zap, Mail, Loader2, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -68,25 +69,25 @@ function MagicLinkContent() {
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-violet-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+        <div className="min-h-screen flex items-center justify-center px-4 py-10 sm:py-14">
             <motion.div
-                initial={{ opacity: 0, y: 24 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-[2.5rem] shadow-2xl p-10 w-full max-w-md text-center"
+                className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8 w-full max-w-md text-center"
             >
                 {isSent ? (
-                    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="space-y-6">
-                        <div className="w-24 h-24 rounded-3xl bg-green-500 flex items-center justify-center mx-auto shadow-2xl shadow-green-500/30">
-                            <CheckCircle2 className="w-12 h-12 text-white" />
+                    <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="space-y-6">
+                        <div className="w-16 h-16 rounded-2xl bg-emerald-500 flex items-center justify-center mx-auto">
+                            <CheckCircle2 className="w-8 h-8 text-white" />
                         </div>
                         <div>
-                            <h2 className="text-2xl font-black uppercase tracking-tight text-slate-900 mb-2">{t("auth.verifyEmailTitle")}</h2>
-                            <p className="text-slate-500 font-medium">{t("auth.verifyEmailDesc")} <strong className="text-violet-600">{email}</strong></p>
+                            <h2 className="text-2xl font-extrabold uppercase tracking-tight text-slate-900 mb-2">{t("auth.verifyEmailTitle")}</h2>
+                            <p className="text-slate-500 font-medium">{t("auth.verifyEmailDesc")} <strong className="text-emerald-600">{email}</strong></p>
                             <p className="text-xs text-slate-400 mt-2 font-medium">{t("auth.verifyEmailCheckSpam")}</p>
                         </div>
                         <button
                             onClick={() => { setIsSent(false); setEmail(""); }}
-                            className="w-full py-3 rounded-2xl border-2 border-slate-100 text-slate-500 font-bold text-sm hover:bg-slate-50 transition-all"
+                            className="w-full py-3 rounded-xl border border-slate-200 text-slate-500 font-bold text-sm hover:bg-slate-50 transition-all"
                         >
                             {t("auth.resendLink")}
                         </button>
@@ -96,20 +97,20 @@ function MagicLinkContent() {
                         <motion.div
                             initial={{ scale: 0 }}
                             animate={{ scale: 1 }}
-                            transition={{ type: "spring", stiffness: 200, delay: 0.2 }}
-                            className="w-20 h-20 bg-violet-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-2xl shadow-violet-600/30"
+                            transition={{ duration: 0.4, delay: 0.1, ease: EASE_OUT }}
+                            className="w-16 h-16 bg-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-6"
                         >
-                            <Zap className="w-10 h-10 text-white" />
+                            <Zap className="w-8 h-8 text-white" />
                         </motion.div>
-                        <h1 className="text-3xl font-black uppercase tracking-tight text-slate-900 mb-2">{t("auth.magicLinkTab")}</h1>
-                        <p className="text-slate-500 font-medium mb-8">{t("auth.loginWithMagicLink")}</p>
+                        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-2">{t("auth.magicLinkTab")}</h1>
+                        <p className="text-slate-500 font-medium mb-6">{t("auth.loginWithMagicLink")}</p>
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="relative">
                                 <Mail className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
                                 <input
                                     type="email" required value={email}
                                     onChange={e => setEmail(e.target.value)}
-                                    className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 transition-all font-medium text-sm"
+                                    className="w-full pl-14 pr-6 py-3 bg-slate-50 border border-slate-100 rounded-xl outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium text-sm"
                                     placeholder={t("auth.emailPlaceholder")}
                                 />
                             </div>
@@ -121,13 +122,13 @@ function MagicLinkContent() {
                             <button
                                 type="submit"
                                 disabled={isLoading || !isCaptchaValid}
-                                className="w-full py-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold uppercase tracking-widest text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
                                 {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> {t("auth.sendingLink")}</> : <><Zap className="w-4 h-4" /> {t("auth.sendLinkBtn")}</>}
                             </button>
                         </form>
-                        <div className="mt-8 pt-6 border-t border-slate-50 space-y-2">
-                            <Link href="/login" className="block text-xs text-slate-400 font-medium hover:text-violet-600">
+                        <div className="mt-6 pt-5 border-t border-slate-50 space-y-2">
+                            <Link href="/login" className="block text-xs text-slate-400 font-medium hover:text-emerald-600">
                                 {"<- "}{t("auth.backToLogin")}
                             </Link>
                         </div>
@@ -140,7 +141,7 @@ function MagicLinkContent() {
 
 export default function MagicLinkPage() {
     return (
-        <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-violet-500" /></div>}>
+        <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-emerald-500" /></div>}>
             <MagicLinkContent />
         </Suspense>
     );

@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
                     OR: [
                         { name: { contains: word } },
                         { name: { contains: stripped } },
+                        { nameEn: { contains: word } },
                         { searchKeywords: { contains: word } },
                         { searchKeywords: { contains: stripped } },
                         { slug: { contains: stripped } }
@@ -78,7 +79,9 @@ export async function GET(req: NextRequest) {
                 select: {
                     id: true,
                     name: true,
+                    nameEn: true,
                     category: true,
+                    categoryRel: { select: { nameEn: true } },
                     price: true,
                     image: true,
                     slug: true,
@@ -101,7 +104,9 @@ export async function GET(req: NextRequest) {
                 select: {
                     id: true,
                     name: true,
+                    nameEn: true,
                     category: true,
+                    categoryRel: { select: { nameEn: true } },
                     price: true,
                     image: true,
                     slug: true,
@@ -114,8 +119,9 @@ export async function GET(req: NextRequest) {
         }
 
         // Chuẩn hóa trường slug để đảm bảo an toàn nếu slug bị null
-        const hints = products.map(p => ({
+        const hints = products.map(({ categoryRel, ...p }) => ({
             ...p,
+            categoryEn: categoryRel?.nameEn ?? null,
             slug: p.slug || String(p.id)
         }));
 

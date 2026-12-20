@@ -165,12 +165,12 @@ export default function AdminInventoryPage() {
           <button 
             onClick={() => void fetchProducts()}
             disabled={isLoading}
-            className="px-3.5 py-2 rounded-md border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
           >
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
             Làm mới
           </button>
-          <button className="px-3.5 py-2 rounded-md border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2">
+          <button className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2">
             <Download className="h-4 w-4" />
             Xuất dữ liệu
           </button>
@@ -331,20 +331,20 @@ export default function AdminInventoryPage() {
                         <button
                           onClick={() => quickAdjust(product.id, -1)}
                           disabled={adjustingId === product.id || product.inventory <= 0}
-                          className="p-1.5 rounded-md border border-slate-200 bg-slate-50 text-slate-500 hover:text-red-600 hover:border-red-500/50 disabled:opacity-40"
+                          className="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:text-red-600 hover:border-red-500/50 disabled:opacity-40"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() => quickAdjust(product.id, 1)}
                           disabled={adjustingId === product.id}
-                          className="p-1.5 rounded-md border border-slate-200 bg-slate-50 text-slate-500 hover:text-emerald-600 hover:border-emerald-500/50 disabled:opacity-40"
+                          className="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:text-emerald-600 hover:border-emerald-500/50 disabled:opacity-40"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() => openDrawer(product)}
-                          className="p-1.5 rounded-md border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700 hover:border-slate-300"
+                          className="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700 hover:border-slate-300"
                         >
                           <History className="h-3.5 w-3.5" />
                         </button>
@@ -353,7 +353,7 @@ export default function AdminInventoryPage() {
                     <td className="px-4 py-4">
                       <button 
                         onClick={() => openDrawer(product)}
-                        className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
+                        className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
                       >
                         <ArrowUpRight className="h-4 w-4" />
                       </button>
@@ -392,7 +392,7 @@ function InventoryDrawer({ product, open, onClose, onAdjust }: { product: Invent
             <h2 className="text-lg font-semibold text-slate-800">Chi tiết tồn kho</h2>
             <p className="text-xs text-slate-400 mt-0.5">{product?.name}</p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-md text-slate-400 hover:text-slate-600 hover:bg-white">
+          <button onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -434,16 +434,16 @@ function InventoryDrawer({ product, open, onClose, onAdjust }: { product: Invent
             <div className="rounded-lg border border-slate-200/50 bg-white p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Thao tác nhanh</h3>
               <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => void onAdjust(product.id, 10)} className="px-3 py-2 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white">
+                <button onClick={() => void onAdjust(product.id, 10)} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white">
                   +10 Tồn kho
                 </button>
-                <button onClick={() => void onAdjust(product.id, 50)} className="px-3 py-2 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white">
+                <button onClick={() => void onAdjust(product.id, 50)} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white">
                   +50 Tồn kho
                 </button>
-                <button disabled className="px-3 py-2 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-400 cursor-not-allowed opacity-50" title="Tính năng đang phát triển">
+                <button disabled className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-400 cursor-not-allowed opacity-50" title="Tính năng đang phát triển">
                   Đặt hàng lại
                 </button>
-                <Link href={`/admin/products/${product.id}/edit`} onClick={onClose} className="px-3 py-2 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white text-center">
+                <Link href={`/admin/products/${product.id}/edit`} onClick={onClose} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white text-center">
                   Xem sản phẩm
                 </Link>
               </div>

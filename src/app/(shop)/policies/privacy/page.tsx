@@ -15,7 +15,7 @@ export const revalidate = 86400; // 24 hours for static content
 
 const PRIVACY_COPY = {
  vi: {
- title: "Chính Sách Bảo Mật | LIKEFOOD",
+ title: "Chính Sách Bảo Mật",
  description: "Chính sách bảo mật thông tin và quyền riêng tư của khách hàng tại LIKEFOOD.",
  heroTitle: "Chính Sách Bảo Mật",
  heroDesc: "Quyền riêng tư và an toàn dữ liệu của bạn là ưu tiên hàng đầu tại LIKEFOOD. Dưới đây là cách chúng tôi thu thập, sử dụng và bảo vệ thông tin cá nhân của bạn.",
@@ -77,11 +77,11 @@ const PRIVACY_COPY = {
  gotoTerms: "Đến Điều Khoản Dịch Vụ",
  },
  en: {
- title: "Privacy Policy | LIKEFOOD",
+ title: "Privacy Policy",
  description: "How LIKEFOOD collects, uses, and protects customer personal data.",
  heroTitle: "Privacy Policy",
  heroDesc: "Your privacy and data safety are top priorities at LIKEFOOD. This page explains how we protect and use your personal information.",
- updated: "Effective update date:",
+ updated: "Effective date:",
  intro: "Welcome to LIKEFOOD. By accessing and using our website, you agree to the privacy terms below.",
  sections: [
  {
@@ -145,16 +145,22 @@ export async function generateMetadata(): Promise<Metadata> {
  const locale = cookieStore.get("language")?.value === "en" ? "en" : "vi";
  const copy = PRIVACY_COPY[locale];
 
+ const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://likefood.app";
  return {
  title: copy.title,
  description: copy.description,
  alternates: {
  canonical: "/policies/privacy",
- languages: {
- 'vi': '/policies/privacy?lang=vi',
- 'en': '/policies/privacy?lang=en',
- 'x-default': '/policies/privacy',
  },
+ openGraph: {
+ title: `${copy.title} | LIKEFOOD`,
+ description: copy.description,
+ type: "website",
+ siteName: "LIKEFOOD",
+ locale: locale === "en" ? "en_US" : "vi_VN",
+ alternateLocale: locale === "en" ? "vi_VN" : "en_US",
+ url: `${baseUrl}/policies/privacy`,
+ images: [{ url: `${baseUrl}/og-image.png`, width: 1200, height: 630, alt: "LIKEFOOD" }],
  },
  };
 }
@@ -166,26 +172,30 @@ export default async function PrivacyPage() {
  const contact = await getContactInfo();
 
  return (
- <div className="min-h-screen bg-white pb-20">
- {/* Hero Section */}
- <div className="relative overflow-hidden bg-white text-slate-800 border-b border-slate-100">
- <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
- <div className="absolute top-0 right-0 w-96 h-96 bg-slate-50 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3" />
-
- <div className="relative w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-6 lg:py-8">
- <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-white border-slate-200 border ">
- <ShieldCheck className="h-8 w-8 text-slate-900" />
+ <div className="min-h-screen bg-slate-50 pb-12">
+ {/* Page header */}
+ <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] pt-4 md:pt-6">
+ <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 mb-3">
+ <Link href="/" className="hover:text-emerald-700 transition-colors">{locale === "vi" ? "Trang chủ" : "Home"}</Link>
+ <span aria-hidden="true">/</span>
+ <span className="font-medium text-slate-700">{copy.heroTitle}</span>
+ </nav>
+ <div className="flex items-start gap-3">
+ <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100">
+ <ShieldCheck className="h-5 w-5 text-emerald-600" />
  </div>
- <h1 className="mb-4 text-3xl font-black tracking-tight text-slate-900 md:text-4xl lg:text-5xl text-center">{copy.heroTitle}</h1>
- <p className="mx-auto max-w-2xl text-base font-medium text-primary-foreground/80 md:text-lg text-center">{copy.heroDesc}</p>
+ <div>
+ <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">{copy.heroTitle}</h1>
+ <p className="text-sm md:text-base text-slate-500 mt-1 max-w-2xl">{copy.heroDesc}</p>
+ </div>
  </div>
  </div>
 
- <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] mt-8">
- <div className="overflow-hidden rounded-3xl bg-white shadow-xl">
+ <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] mt-5">
+ <div className="overflow-hidden rounded-2xl bg-white border border-slate-100 shadow-sm">
 
- <div className="prose prose-primary prose-slate max-w-none p-8 md:p-12 lg:p-16 prose-headings:tracking-tight prose-headings:font-black">
- <p className="mb-8 text-lg font-medium text-slate-600">
+ <div className="prose prose-slate prose-sm md:prose-base max-w-4xl mx-auto p-5 md:p-8 prose-headings:tracking-tight prose-headings:font-extrabold prose-h2:text-lg md:prose-h2:text-xl prose-a:text-emerald-600">
+ <p className="mb-6 text-sm md:text-base text-slate-500">
  {copy.updated} <strong>01/01/2026</strong>.
  <br />
  {copy.intro}
@@ -207,50 +217,50 @@ export default async function PrivacyPage() {
  </section>
  ))}
 
- <div className="not-prose mt-10 space-y-4 rounded-2xl border border-slate-100 bg-white p-6">
- <h3 className="text-lg font-black uppercase tracking-wide text-slate-800">{copy.contactTitle}</h3>
- <div className="flex items-start gap-4 font-medium text-slate-600">
- <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+ <div className="not-prose mt-8 space-y-3 rounded-2xl border border-slate-100 bg-slate-50 p-4 md:p-5">
+ <h3 className="text-base font-extrabold uppercase tracking-wide text-slate-800">{copy.contactTitle}</h3>
+ <div className="flex items-start gap-3 text-sm text-slate-600">
+ <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
  <p>{contact.address}</p>
  </div>
- <div className="flex items-center gap-4 font-medium text-slate-600">
- <Phone className="h-5 w-5 shrink-0 text-primary" />
+ <div className="flex items-center gap-3 text-sm text-slate-600">
+ <Phone className="h-4 w-4 shrink-0 text-emerald-600" />
  <p>{contact.phone} ({copy.hotline})</p>
  </div>
- <div className="flex items-center gap-4 font-medium text-slate-600">
- <Mail className="h-5 w-5 shrink-0 text-primary" />
- <a href={`mailto:${contact.email}`} className="transition-colors hover:text-primary">{contact.email}</a>
+ <div className="flex items-center gap-3 text-sm text-slate-600">
+ <Mail className="h-4 w-4 shrink-0 text-emerald-600" />
+ <a href={`mailto:${contact.email}`} className="transition-colors hover:text-emerald-700">{contact.email}</a>
  </div>
  </div>
  </div>
  </div>
 
  {/* Cross-Navigation */}
- <div className="mt-10 rounded-3xl bg-gradient-to-br from-slate-50 to-primary/5 border border-slate-100 p-8">
- <h3 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-5">{locale === "vi" ? "Chính sách liên quan" : "Related policies"}</h3>
+ <div className="mt-6 md:mt-8">
+ <h3 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-4">{locale === "vi" ? "Chính sách liên quan" : "Related policies"}</h3>
  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
- <Link href="/policies/terms" className="flex items-center gap-3 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 hover:shadow-md hover:border-primary/30 transition-all group">
- <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center shrink-0">
- <Scale className="w-5 h-5 text-primary" />
+ <Link href="/policies/terms" className="flex items-center gap-3 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 hover:shadow-md hover:border-emerald-200 transition-all group">
+ <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center shrink-0">
+ <Scale className="w-5 h-5 text-emerald-600" />
  </div>
  <div>
- <p className="font-bold text-slate-900 text-sm group-hover:text-primary transition-colors">{locale === "vi" ? "Điều khoản dịch vụ" : "Terms of Service"}</p>
+ <p className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 transition-colors">{locale === "vi" ? "Điều khoản dịch vụ" : "Terms of Service"}</p>
  </div>
  </Link>
- <Link href="/policies/shipping" className="flex items-center gap-3 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 hover:shadow-md hover:border-primary/30 transition-all group">
- <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center shrink-0">
- <Mail className="w-5 h-5 text-primary" />
+ <Link href="/policies/shipping" className="flex items-center gap-3 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 hover:shadow-md hover:border-emerald-200 transition-all group">
+ <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center shrink-0">
+ <Mail className="w-5 h-5 text-emerald-600" />
  </div>
  <div>
- <p className="font-bold text-slate-900 text-sm group-hover:text-primary transition-colors">{locale === "vi" ? "Chính sách vận chuyển" : "Shipping Policy"}</p>
+ <p className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 transition-colors">{locale === "vi" ? "Chính sách vận chuyển" : "Shipping Policy"}</p>
  </div>
  </Link>
- <Link href="/policies/return" className="flex items-center gap-3 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 hover:shadow-md hover:border-primary/30 transition-all group">
- <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center shrink-0">
- <Phone className="w-5 h-5 text-primary" />
+ <Link href="/policies/return" className="flex items-center gap-3 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 hover:shadow-md hover:border-emerald-200 transition-all group">
+ <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center shrink-0">
+ <Phone className="w-5 h-5 text-emerald-600" />
  </div>
  <div>
- <p className="font-bold text-slate-900 text-sm group-hover:text-primary transition-colors">{locale === "vi" ? "Chính sách đổi trả" : "Return Policy"}</p>
+ <p className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 transition-colors">{locale === "vi" ? "Chính sách đổi trả" : "Return Policy"}</p>
  </div>
  </Link>
  </div>

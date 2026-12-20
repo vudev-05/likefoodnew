@@ -7,8 +7,7 @@
 
 import Navbar from "@/components/shared/Navbar";
 import Footer from "@/components/shared/Footer";
-import ChatbotAI from "@/components/shared/ChatbotAI";
-import ContactLauncher from "@/components/shared/ContactLauncher";
+import DeferredWidgets from "@/components/shared/DeferredWidgets";
 import MobileBottomNav from "@/components/navbar/MobileBottomNav";
 import IdleSessionWrapper from "@/components/auth/IdleSessionWrapper";
 import { AbandonedCartTracker } from "@/components/cart/AbandonedCartTracker";
@@ -31,8 +30,7 @@ export default function ShopLayout({
  </IdleSessionWrapper>
  </main>
  <Footer />
- <ChatbotAI />
- <ContactLauncher />
+ <DeferredWidgets />
  <MobileBottomNav />
  <AbandonedCartTracker />
  </div>

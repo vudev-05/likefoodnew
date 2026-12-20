@@ -10,7 +10,8 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Star, Search, ChevronLeft, ChevronRight,
   CheckCircle, XCircle, Trash2, MessageSquare,
-  Eye, Clock, ThumbsUp, ThumbsDown, Loader2
+  Eye, Clock, ThumbsUp, ThumbsDown, Loader2,
+  ShieldAlert, Sparkles, AlertTriangle
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -37,9 +38,36 @@ interface ReviewItem {
   user: ReviewUser;
   product: ReviewProduct;
   media: Array<{ id: number; url: string; type: string }>;
+  moderation?: ReviewModeration;
 }
 
+interface ModerationFlag {
+  code: string;
+  severity: "high" | "medium" | "low";
+  label: string;
+  detail: string;
+}
+
+interface ReviewModeration {
+  flags: ModerationFlag[];
+  score: number;
+  needsReview: boolean;
+}
+
+interface ModerationExplain {
+  explanation: string;
+  recommendation: "approve" | "review" | "reject";
+  source: "ai" | "template";
+}
+
+const FLAG_STYLE: Record<ModerationFlag["severity"], string> = {
+  high: "bg-red-50 text-red-700 border-red-200",
+  medium: "bg-amber-50 text-amber-700 border-amber-200",
+  low: "bg-slate-50 text-slate-500 border-slate-200",
+};
+
 const STATUS_OPTIONS = [
+  { value: "FLAGGED", label: "Cần kiểm duyệt", icon: ShieldAlert, color: "bg-red-50 text-red-700 border-red-200" },
   { value: "PENDING", label: "Chờ duyệt", icon: Clock, color: "bg-amber-100 text-amber-700 border-amber-500/30" },
   { value: "APPROVED", label: "Đã duyệt", icon: CheckCircle, color: "bg-emerald-100 text-emerald-700 border-emerald-500/30" },
   { value: "REJECTED", label: "Đã từ chối", icon: XCircle, color: "bg-red-100 text-red-700 border-red-500/30" },
@@ -59,6 +87,13 @@ export default function AdminReviewsPage() {
   const [replyTarget, setReplyTarget] = useState<ReviewItem | null>(null);
   const [replyText, setReplyText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const [draftSource, setDraftSource] = useState<"ai" | "template" | null>(null);
+
+  // Moderation assist
+  const [flaggedPending, setFlaggedPending] = useState<number | null>(null);
+  const [explainingId, setExplainingId] = useState<number | null>(null);
+  const [explanations, setExplanations] = useState<Record<number, ModerationExplain>>({});
 
   const fetchReviews = useCallback(async () => {
     setLoading(true);
@@ -74,6 +109,7 @@ export default function AdminReviewsPage() {
         setReviews(data.reviews);
         setTotal(data.pagination?.total || 0);
         setTotalPages(data.pagination?.totalPages || 1);
+        if (typeof data.flaggedPending === "number") setFlaggedPending(data.flaggedPending);
       }
     } catch {
       toast.error("Không thể tải danh sách đánh giá");
@@ -106,6 +142,51 @@ export default function AdminReviewsPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  /** AI draft of a public shop reply — fills the textarea only, the admin edits and saves it. */
+  const handleDraftReply = async (review: ReviewItem) => {
+    setDrafting(true);
+    try {
+      const res = await fetch("/api/admin/reviews/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "draft-reply", reviewId: review.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.draft?.reply) throw new Error(data.error || "Không thể soạn phản hồi");
+      setReplyText(data.draft.reply);
+      setDraftSource(data.draft.source);
+      toast.success(data.draft.source === "ai" ? "Đã soạn bản nháp bằng AI — hãy đọc lại trước khi lưu" : "AI đang bận, đã dùng mẫu soạn sẵn — hãy chỉnh lại trước khi lưu");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Không thể soạn phản hồi");
+    } finally {
+      setDrafting(false);
+    }
+  };
+
+  const handleExplain = async (reviewId: number) => {
+    setExplainingId(reviewId);
+    try {
+      const res = await fetch("/api/admin/reviews/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "explain", reviewId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.moderation) throw new Error(data.error || "Không thể phân tích");
+      setExplanations((prev) => ({ ...prev, [reviewId]: data.moderation }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Không thể phân tích");
+    } finally {
+      setExplainingId(null);
+    }
+  };
+
+  const openReply = (review: ReviewItem) => {
+    setReplyTarget(review);
+    setReplyText(review.adminReply || "");
+    setDraftSource(null);
   };
 
   const handleDelete = async (reviewId: number) => {
@@ -177,7 +258,7 @@ export default function AdminReviewsPage() {
                 <button
                   key={opt.value}
                   onClick={() => { setStatusFilter(opt.value); setPage(1); }}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
                     active
                       ? "bg-white text-slate-800"
                       : "text-slate-400 hover:text-slate-600"
@@ -185,6 +266,9 @@ export default function AdminReviewsPage() {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   {opt.label}
+                  {opt.value === "FLAGGED" && flaggedPending !== null && flaggedPending > 0 && (
+                    <span className="ml-0.5 rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">{flaggedPending}</span>
+                  )}
                 </button>
               );
             })}
@@ -246,7 +330,7 @@ export default function AdminReviewsPage() {
                       <>
                         <button
                           onClick={() => void handleModerate(review.id, "APPROVED")}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-100 text-emerald-700 text-xs font-medium hover:bg-emerald-500/20 transition-colors"
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-700 text-xs font-medium hover:bg-emerald-500/20 transition-colors"
                           title="Duyệt"
                         >
                           <ThumbsUp className="h-3.5 w-3.5" />
@@ -254,7 +338,7 @@ export default function AdminReviewsPage() {
                         </button>
                         <button
                           onClick={() => void handleModerate(review.id, "REJECTED")}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-red-100 text-red-700 text-xs font-medium hover:bg-red-500/20 transition-colors"
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-100 text-red-700 text-xs font-medium hover:bg-red-500/20 transition-colors"
                           title="Từ chối"
                         >
                           <ThumbsDown className="h-3.5 w-3.5" />
@@ -263,21 +347,52 @@ export default function AdminReviewsPage() {
                       </>
                     )}
                     <button
-                      onClick={() => { setReplyTarget(review); setReplyText(review.adminReply || ""); }}
-                      className="p-1.5 rounded-md hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors"
+                      onClick={() => openReply(review)}
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors"
                       title="Phản hồi"
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
                     </button>
                     <button
                       onClick={() => void handleDelete(review.id)}
-                      className="p-1.5 rounded-md hover:bg-white text-slate-400 hover:text-red-600 transition-colors"
+                      className="p-1.5 rounded-xl hover:bg-white text-slate-400 hover:text-red-600 transition-colors"
                       title="Xóa"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
+
+                {/* Moderation flags (advisory only) */}
+                {review.moderation?.needsReview && (
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                    {review.moderation.flags.map((f, i) => (
+                      <span key={`${f.code}-${i}`} title={f.detail} className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${FLAG_STYLE[f.severity]}`}>
+                        {f.label}
+                        <span className="ml-1 font-normal opacity-80">· {f.detail}</span>
+                      </span>
+                    ))}
+                    <button
+                      onClick={() => void handleExplain(review.id)}
+                      disabled={explainingId === review.id}
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+                    >
+                      {explainingId === review.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                      {explainingId === review.id ? "AI đang phân tích..." : "AI giải thích"}
+                    </button>
+                  </div>
+                )}
+                {explanations[review.id] && (
+                  <div className="mb-2 rounded-md border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-slate-600">
+                    <p className="mb-1 font-semibold text-emerald-700">
+                      {explanations[review.id].source === "ai" ? "Phân tích AI" : "Phân tích tự động"} — đề xuất:{" "}
+                      {explanations[review.id].recommendation === "approve" ? "Duyệt" : explanations[review.id].recommendation === "reject" ? "Từ chối" : "Xem xét thêm"}
+                    </p>
+                    <p className="whitespace-pre-line leading-relaxed">{explanations[review.id].explanation}</p>
+                    <p className="mt-1 text-[10px] text-slate-400">Chỉ mang tính gợi ý — hệ thống không tự ẩn hay xoá đánh giá.</p>
+                  </div>
+                )}
 
                 {/* Comment */}
                 {review.comment && (
@@ -324,14 +439,14 @@ export default function AdminReviewsPage() {
             <button
               onClick={() => setPage(p => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
+              className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
             >
               <ChevronLeft className="h-4 w-4 mx-auto" />
             </button>
             <button
               onClick={() => setPage(p => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
+              className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
             >
               <ChevronRight className="h-4 w-4 mx-auto" />
             </button>
@@ -356,20 +471,37 @@ export default function AdminReviewsPage() {
             </div>
 
             <div className="px-6 py-5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Nội dung phản hồi</label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">Nội dung phản hồi</label>
+                <button
+                  type="button"
+                  onClick={() => void handleDraftReply(replyTarget)}
+                  disabled={drafting}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+                >
+                  {drafting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  {drafting ? "AI đang soạn (có thể mất ~20 giây)..." : "Soạn trả lời bằng AI"}
+                </button>
+              </div>
               <textarea
                 value={replyText}
                 onChange={e => setReplyText(e.target.value)}
                 rows={4}
                 placeholder="Cảm ơn bạn đã đánh giá..."
+                maxLength={1000}
                 className="w-full px-3 py-2.5 rounded-md border border-slate-200 bg-slate-50 text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:border-emerald-500 resize-y"
               />
+              {draftSource && (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {draftSource === "ai" ? "Bản nháp do AI soạn" : "Bản nháp theo mẫu (AI không phản hồi kịp)"} — phản hồi sẽ hiển thị công khai, hãy kiểm tra trước khi lưu.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200/50 bg-slate-50/30 rounded-b-lg">
               <button
                 onClick={() => { setReplyTarget(null); setReplyText(""); }}
-                className="px-4 py-2.5 rounded-md border border-slate-200 text-sm font-medium text-slate-500 hover:bg-white transition-colors"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-500 hover:bg-white transition-colors"
               >
                 Hủy
               </button>
@@ -377,7 +509,7 @@ export default function AdminReviewsPage() {
                 <button
                   onClick={() => void handleModerate(replyTarget.id, "APPROVED", replyText)}
                   disabled={saving}
-                  className="px-4 py-2.5 rounded-md bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 transition-colors disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 transition-colors disabled:opacity-50"
                 >
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "✅ Duyệt + Phản hồi"}
                 </button>
@@ -386,7 +518,7 @@ export default function AdminReviewsPage() {
                 <button
                   onClick={() => void handleModerate(replyTarget.id, replyTarget.status as "APPROVED" | "REJECTED", replyText)}
                   disabled={saving || !replyText.trim()}
-                  className="px-4 py-2.5 rounded-md bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-500 transition-colors disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-500 transition-colors disabled:opacity-50"
                 >
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "💬 Gửi phản hồi"}
                 </button>

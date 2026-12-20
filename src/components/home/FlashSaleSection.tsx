@@ -13,6 +13,7 @@ import { ChevronLeft, ChevronRight, Zap, Flame } from "lucide-react";
 import { formatPrice } from "@/lib/currency";
 import { useLanguage } from "@/lib/i18n/context";
 import { useCart } from "@/contexts/CartContext";
+import { useCountdownTo } from "@/hooks/useCountdownTo";
 
 /* ── Types ──────────────────────────────────── */
 
@@ -20,6 +21,7 @@ interface FlashSaleProduct {
     id: number;
     slug: string;
     name: string;
+    nameEn?: string | null;
     originalPrice: number;
     salePrice: number | null;
     discount: number;
@@ -32,49 +34,13 @@ interface FlashSaleProduct {
     isHot: boolean;
 }
 
-/* ── Countdown Hook ─────────────────────────── */
-
-function useCountdown() {
-    const [timeLeft, setTimeLeft] = useState({ h: 0, m: 0, s: 0, expired: true });
-
-    useEffect(() => {
-        const getNextMilestone = () => {
-            const now = new Date();
-            const hours = now.getHours();
-            const nextMilestoneHour = Math.floor(hours / 6) * 6 + 6;
-            const milestone = new Date(now);
-            milestone.setHours(nextMilestoneHour, 0, 0, 0);
-            return milestone.getTime();
-        };
-
-        const calcTimeLeft = () => {
-            const target = getNextMilestone();
-            const diff = target - Date.now();
-
-            if (diff <= 0) return { h: 6, m: 0, s: 0, expired: false };
-            return {
-                h: Math.floor(diff / (1000 * 60 * 60)),
-                m: Math.floor((diff / (1000 * 60)) % 60),
-                s: Math.floor((diff / 1000) % 60),
-                expired: false,
-            };
-        };
-
-        setTimeLeft(calcTimeLeft());
-        const timer = setInterval(() => setTimeLeft(calcTimeLeft()), 1000);
-        return () => clearInterval(timer);
-    }, []);
-
-    return timeLeft;
-}
-
 /* ── Countdown Digit ────────────────────────── */
 
 function CountdownDigit({ value, label }: { value: number; label: string }) {
     return (
         <div className="flex flex-col items-center">
             <div className="relative w-9 h-9 sm:w-10 sm:h-10 bg-slate-900 rounded-lg flex items-center justify-center shadow-lg shadow-red-500/10">
-                <span className="text-white text-sm sm:text-base font-black tabular-nums">
+                <span className="text-white text-sm sm:text-base font-extrabold tabular-nums">
                     {String(value).padStart(2, "0")}
                 </span>
                 {/* Separator line */}
@@ -105,7 +71,7 @@ function SoldBar({ soldCount, inventory, t }: { soldCount: number; inventory: nu
                 />
                 {isAlmostGone && (
                     <div
-                        className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-red-400 to-orange-300 animate-pulse opacity-40"
+                        className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-red-400 to-orange-300 opacity-40"
                         style={{ width: `${percent}%` }}
                     />
                 )}
@@ -121,6 +87,8 @@ function SoldBar({ soldCount, inventory, t }: { soldCount: number; inventory: nu
 
 function FlashSaleCard({ product, t }: { product: FlashSaleProduct; t: (k: string) => string }) {
     const { addItem } = useCart();
+    const { language } = useLanguage();
+    const displayName = language === "en" && product.nameEn ? product.nameEn : product.name;
     const effectivePrice = product.salePrice ?? product.originalPrice;
 
     const handleAddToCart = (e: React.MouseEvent) => {
@@ -130,6 +98,7 @@ function FlashSaleCard({ product, t }: { product: FlashSaleProduct; t: (k: strin
             productId: product.id,
             slug: product.slug,
             name: product.name,
+            nameEn: product.nameEn || null,
             price: effectivePrice,
             originalPrice: product.originalPrice,
             salePrice: product.salePrice ?? undefined,
@@ -143,7 +112,7 @@ function FlashSaleCard({ product, t }: { product: FlashSaleProduct; t: (k: strin
     return (
         <Link
             href={`/products/${product.slug}`}
-            className="group flex-shrink-0 w-[calc((100%-4rem)/5)] min-w-[180px] bg-white rounded-xl border border-slate-100 overflow-hidden
+            className="group flex-shrink-0 w-[calc((100%-4rem)/5)] xl:w-[calc((100%-5rem)/6)] min-w-[170px] bg-white rounded-xl border border-slate-100 overflow-hidden
                        hover:shadow-lg hover:shadow-red-500/8 hover:border-red-200 transition-all duration-300 flex flex-col"
         >
             {/* Image */}
@@ -151,7 +120,7 @@ function FlashSaleCard({ product, t }: { product: FlashSaleProduct; t: (k: strin
                 {product.image ? (
                     <Image
                         src={product.image}
-                        alt={product.name}
+                        alt={displayName}
                         fill
                         sizes="(max-width: 768px) 50vw, 20vw"
                         className="object-cover group-hover:scale-105 transition-transform duration-500"
@@ -165,7 +134,7 @@ function FlashSaleCard({ product, t }: { product: FlashSaleProduct; t: (k: strin
                 {/* Discount badge */}
                 {product.discount > 0 && (
                     <div className="absolute top-2 left-2 z-10">
-                        <div className="bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-black px-2.5 py-1 rounded-lg shadow-lg shadow-red-500/30">
+                        <div className="bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-lg shadow-red-500/30">
                             -{product.discount}%
                         </div>
                     </div>
@@ -184,16 +153,16 @@ function FlashSaleCard({ product, t }: { product: FlashSaleProduct; t: (k: strin
             {/* Info */}
             <div className="p-2 flex flex-col flex-1">
                 <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 line-clamp-2 leading-tight mb-0.5 group-hover:text-red-600 transition-colors">
-                    {product.name}
+                    {displayName}
                 </h3>
 
                 {/* Price */}
                 <div className="flex items-baseline gap-1.5 flex-wrap">
-                    <span className="text-base sm:text-lg font-black bg-gradient-to-r from-red-500 to-rose-500 bg-clip-text text-transparent">
+                    <span className="text-base sm:text-lg font-extrabold bg-gradient-to-r from-red-500 to-rose-500 bg-clip-text text-transparent">
                         {formatPrice(effectivePrice)}
                     </span>
                     {product.discount > 0 && (
-                        <span className="text-[10px] font-medium text-slate-400 line-through">
+                        <span className="text-[10px] font-medium text-slate-500 line-through">
                             {formatPrice(product.originalPrice)}
                         </span>
                     )}
@@ -206,7 +175,7 @@ function FlashSaleCard({ product, t }: { product: FlashSaleProduct; t: (k: strin
                     {/* Quick add */}
                     <button
                         onClick={handleAddToCart}
-                        className="w-full mt-2 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider
+                        className="w-full mt-2 py-1.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wider
                                    bg-gradient-to-r from-red-500 to-rose-500 text-white
                                    hover:from-red-600 hover:to-rose-600
                                    active:scale-[0.97] transition-all duration-200
@@ -232,8 +201,7 @@ export default function FlashSaleSection() {
     const [canScrollRight, setCanScrollRight] = useState(false);
 
     // Fetch flash sale products (with fallback to sale products)
-    useEffect(() => {
-        const fetchFlashSale = async () => {
+    const fetchFlashSale = useCallback(async () => {
             try {
                 const res = await fetch("/api/products/flash-sale", { cache: "no-store" });
                 if (res.ok) {
@@ -244,6 +212,8 @@ export default function FlashSaleSection() {
                         return;
                     }
                 }
+                // No flash sale running: no countdown for the fallback list
+                setCountdown(null);
                 // Fallback: lấy sản phẩm đang sale hoặc sản phẩm mới nhất
                 const fallbackRes = await fetch("/api/products?limit=15&sort=newest", { cache: "no-store" });
                 if (fallbackRes.ok) {
@@ -264,6 +234,7 @@ export default function FlashSaleSection() {
                                 id: Number(p.id),
                                 slug: String(p.slug || p.id),
                                 name: String(p.name || ""),
+                                nameEn: (p.nameEn as string) || null,
                                 originalPrice: originalPrice || price,
                                 salePrice: hasDiscount ? salePrice : null,
                                 discount,
@@ -284,9 +255,11 @@ export default function FlashSaleSection() {
             } finally {
                 setIsLoading(false);
             }
-        };
-        fetchFlashSale();
     }, []);
+
+    useEffect(() => {
+        fetchFlashSale();
+    }, [fetchFlashSale]);
 
     // Check scroll position
     const checkScroll = useCallback(() => {
@@ -320,12 +293,13 @@ export default function FlashSaleSection() {
         });
     };
 
-    const time = useCountdown();
+    // Real campaign end from the API; refetch when it reaches zero, hidden when there is none
+    const time = useCountdownTo(countdown, fetchFlashSale);
 
     // Don't render if no products or loading
     if (isLoading) {
         return (
-            <section className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto mt-4">
+            <section className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] mx-auto mt-4">
                 <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">
                     {/* Skeleton header */}
                     <div className="h-14 bg-gradient-to-r from-red-500 to-rose-500 animate-pulse" />
@@ -348,7 +322,7 @@ export default function FlashSaleSection() {
     if (products.length === 0) return null;
 
     return (
-        <section className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto mt-4">
+        <section className="w-full px-4 sm:px-6 lg:px-8 max-w-[1320px] mx-auto mt-4">
             <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
                 {/* ── HEADER BAR ───────────────────────────── */}
                 <div className="relative bg-gradient-to-r from-red-600 via-red-500 to-rose-500 px-4 sm:px-6 py-3 flex items-center justify-between overflow-hidden">
@@ -367,7 +341,7 @@ export default function FlashSaleSection() {
                                 <Zap className="w-5 h-5 text-yellow-300 fill-yellow-300" />
                             </div>
                             <div>
-                                <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-wider flex items-center gap-2">
+                                <h2 className="text-lg sm:text-xl font-extrabold text-white uppercase tracking-wider flex items-center gap-2">
                                     Flash Sale
                                     <span className="hidden sm:inline-block text-[10px] font-bold bg-yellow-400 text-red-700 px-2 py-0.5 rounded-md uppercase">
                                         {language === "vi" ? "Giá sốc" : "Hot Deal"}
@@ -378,17 +352,17 @@ export default function FlashSaleSection() {
                     </div>
 
                     {/* Center: Countdown */}
-                    {!time.expired && (
+                    {time && (
                         <div className="relative flex items-center gap-2 z-10">
                             <span className="text-white/80 text-xs font-bold uppercase tracking-wider hidden sm:block">
                                 {language === "vi" ? "Kết thúc sau" : "Ends in"}
                             </span>
                             <div className="flex items-center gap-1.5">
-                                <CountdownDigit value={time.h} label={t("shop.hours")} />
-                                <span className="text-white/60 font-black text-lg -mt-3">:</span>
-                                <CountdownDigit value={time.m} label={t("shop.minutes")} />
-                                <span className="text-white/60 font-black text-lg -mt-3">:</span>
-                                <CountdownDigit value={time.s} label={t("shop.seconds")} />
+                                <CountdownDigit value={time.hours} label={t("shop.hours")} />
+                                <span className="text-white/60 font-extrabold text-lg -mt-3">:</span>
+                                <CountdownDigit value={time.minutes} label={t("shop.minutes")} />
+                                <span className="text-white/60 font-extrabold text-lg -mt-3">:</span>
+                                <CountdownDigit value={time.seconds} label={t("shop.seconds")} />
                             </div>
                         </div>
                     )}
@@ -409,7 +383,7 @@ export default function FlashSaleSection() {
                     {canScrollLeft && (
                         <button
                             onClick={() => scroll("left")}
-                            aria-label="Sản phẩm trước"
+                            aria-label={language === "en" ? "Previous products" : "Sản phẩm trước"}
                             className="absolute left-3 top-1/2 -translate-y-1/2 z-20
                                        w-10 h-10 sm:w-11 sm:h-11 rounded-full
                                        bg-white/95 backdrop-blur-sm shadow-xl shadow-slate-900/15
@@ -426,7 +400,7 @@ export default function FlashSaleSection() {
                     {canScrollRight && (
                         <button
                             onClick={() => scroll("right")}
-                            aria-label="Sản phẩm tiếp theo"
+                            aria-label={language === "en" ? "Next products" : "Sản phẩm tiếp theo"}
                             className="absolute right-3 top-1/2 -translate-y-1/2 z-20
                                        w-10 h-10 sm:w-11 sm:h-11 rounded-full
                                        bg-white/95 backdrop-blur-sm shadow-xl shadow-slate-900/15

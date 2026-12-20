@@ -7,8 +7,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
 import { attachReferral } from "@/lib/referral/attach.service";
 import { attachReferralSchema } from "@/lib/referral/types";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: NextRequest) {
+  const lang = getRequestLanguage(req);
   try {
     const session = await requireAuth();
     if (session instanceof NextResponse) return session;
@@ -16,7 +18,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = attachReferralSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid request data" }, { status: 400 });
+      return NextResponse.json({ error: tr(lang, "Dữ liệu không hợp lệ", "Invalid request data") }, { status: 400 });
     }
 
     const ip = req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || undefined;
@@ -36,6 +38,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, relationId: result.relationId });
   } catch {
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: tr(lang, "Lỗi máy chủ", "Internal server error") }, { status: 500 });
   }
 }

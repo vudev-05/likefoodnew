@@ -32,6 +32,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AdminCard, AdminPageContainer } from "@/components/admin/AdminPageContainer";
+import { isAdminRole } from "@/lib/roles";
 
 const ALLOWED_SETTINGS = [
   "site_name",
@@ -64,6 +65,7 @@ const ALLOWED_SETTINGS = [
   "meta_keywords",
   "announcement_bar",
   "announcement_text",
+  "announcement_text_en",
   // Payment settings — Stripe only
   "payment_stripe_enabled",
   "stripe_secret_key", "stripe_webhook_secret", "stripe_publishable_key",
@@ -102,6 +104,38 @@ const ALLOWED_SETTINGS = [
 ] as const;
 
 type SettingKey = (typeof ALLOWED_SETTINGS)[number];
+
+// Secret keys: GET /api/settings returns them masked ("••••1234" or { set: true, last4: "1234" }).
+// The UI never echoes a masked value back; a secret is only sent when the admin types a new one.
+const SECRET_SETTING_KEYS = new Set<string>([
+  "smtp_pass",
+  "stripe_secret_key", "stripe_webhook_secret",
+  "thueapi_token", "thueapi_webhook_secret",
+  "turnstile_secret_key",
+  "db_password", "redis_password",
+  "upstash_redis_rest_token",
+  "openai_api_key",
+  "telegram_bot_token",
+  "sentry_auth_token",
+  "cloudflare_api_token",
+  "google_client_secret",
+  "aws_access_key_id", "aws_secret_access_key",
+  "health_secret",
+]);
+
+const MASK_CHAR_RE = /[•*]{3,}/;
+
+/** Returns a display label ("••••1234") if `value` is a masked secret from the API, else null. */
+function readMaskedSecret(value: unknown): string | null {
+  if (value && typeof value === "object") {
+    const v = value as { set?: unknown; last4?: unknown; masked?: unknown };
+    if (typeof v.masked === "string" && v.masked) return v.masked;
+    if (v.set === true) return typeof v.last4 === "string" && v.last4 ? `••••${v.last4}` : "••••";
+    return null;
+  }
+  if (typeof value === "string" && MASK_CHAR_RE.test(value)) return value;
+  return null;
+}
 type TabKey = "store" | "commerce" | "channels" | "operations" | "profile" | "payment" | "security" | "connections";
 type SettingsState = Partial<Record<SettingKey, string>>;
 
@@ -116,6 +150,8 @@ type ProfileState = {
 type BroadcastState = {
   title: string;
   message: string;
+  titleEn: string;
+  messageEn: string;
   link: string;
   channelInApp: boolean;
   channelEmail: boolean;
@@ -132,6 +168,8 @@ const DEFAULT_PROFILE: ProfileState = {
 const DEFAULT_BROADCAST: BroadcastState = {
   title: "",
   message: "",
+  titleEn: "",
+  messageEn: "",
   link: "",
   channelInApp: true,
   channelEmail: false,
@@ -152,6 +190,11 @@ export default function AdminSettingsPage() {
   const { data: session } = useSession();
   const [activeTab, setActiveTab] = useState<TabKey>("store");
   const [settings, setSettings] = useState<SettingsState>({});
+  // Last values known to be stored on the server (non-secret keys only) — used to send only changed keys.
+  const [savedSettings, setSavedSettings] = useState<SettingsState>({});
+  // Masked labels for secrets that are already stored, e.g. { smtp_pass: "••••1234" }
+  const [maskedSecrets, setMaskedSecrets] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [profile, setProfile] = useState<ProfileState>(DEFAULT_PROFILE);
   const [broadcast, setBroadcast] = useState<BroadcastState>(DEFAULT_BROADCAST);
   const [isFetching, setIsFetching] = useState(true);
@@ -159,7 +202,7 @@ export default function AdminSettingsPage() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isBroadcasting, setIsBroadcasting] = useState(false);
 
-  const isSuperAdmin = session?.user?.role === "ADMIN";
+  const isSuperAdmin = isAdminRole(session?.user?.role);
 
   useEffect(() => {
     const load = async () => {
@@ -171,8 +214,27 @@ export default function AdminSettingsPage() {
         ]);
 
         if (settingsResponse.ok) {
+          const data = (await settingsResponse.json().catch(() => ({}))) as Record<string, unknown>;
+          const masked: Record<string, string> = {};
+          for (const [key, value] of Object.entries(data || {})) {
+            const label = readMaskedSecret(value);
+            if (label) masked[key] = label;
+          }
+          const plain = pickAllowedSettings(data || {});
+          // Never keep masked values (or any secret) in editable state.
+          for (const key of Object.keys(plain)) {
+            if (masked[key] || SECRET_SETTING_KEYS.has(key)) {
+              if (!masked[key] && plain[key as SettingKey]) masked[key] = "••••";
+              delete plain[key as SettingKey];
+            }
+          }
+          setMaskedSecrets(masked);
+          setSettings(plain);
+          setSavedSettings(plain);
+          setLoadError(null);
+        } else {
           const data = await settingsResponse.json().catch(() => ({}));
-          setSettings(pickAllowedSettings(data));
+          setLoadError(data?.error || `Không thể tải cài đặt (HTTP ${settingsResponse.status}).`);
         }
 
         if (profileResponse.ok) {
@@ -211,19 +273,66 @@ export default function AdminSettingsPage() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
+  const secretPlaceholder = (key: string, fallback: string) =>
+    maskedSecrets[key] ? `Đã lưu (${maskedSecrets[key]}) — nhập giá trị mới để thay đổi` : fallback;
+
   const saveSettings = async () => {
+    // Build payload: changed non-secret keys + secrets the admin actually typed.
+    const current = pickAllowedSettings(settings);
+    const payload: Record<string, string> = {};
+    for (const [key, value] of Object.entries(current)) {
+      if (typeof value !== "string") continue;
+      if (SECRET_SETTING_KEYS.has(key) || maskedSecrets[key]) {
+        const typed = value.trim();
+        if (!typed || MASK_CHAR_RE.test(typed)) continue; // empty = keep stored secret; never send masked value
+        payload[key] = typed;
+        continue;
+      }
+      if (savedSettings[key as SettingKey] !== value) payload[key] = value;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      toast.info("Không có thay đổi nào để lưu.");
+      return;
+    }
+
     setIsSavingSettings(true);
     try {
       const response = await fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pickAllowedSettings(settings)),
+        body: JSON.stringify(payload),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data?.error || "Không thể lưu cài đặt.");
+        throw new Error(data?.error || `Không thể lưu cài đặt (HTTP ${response.status}).`);
       }
-      toast.success("Đã lưu cài đặt hệ thống.");
+
+      const ignoredRaw = data?.ignored ?? data?.ignoredKeys ?? data?.skipped;
+      const ignored: string[] = Array.isArray(ignoredRaw) ? ignoredRaw.map(String) : [];
+      const savedKeys = Object.keys(payload).filter((key) => !ignored.includes(key));
+
+      // Typed secrets become masked placeholders; clear the inputs.
+      const nextMasked = { ...maskedSecrets };
+      const nextSaved = { ...savedSettings };
+      const nextSettings = { ...settings };
+      for (const key of savedKeys) {
+        if (SECRET_SETTING_KEYS.has(key) || maskedSecrets[key]) {
+          nextMasked[key] = `••••${payload[key].slice(-4)}`;
+          delete nextSettings[key as SettingKey];
+        } else {
+          nextSaved[key as SettingKey] = payload[key];
+        }
+      }
+      setMaskedSecrets(nextMasked);
+      setSavedSettings(nextSaved);
+      setSettings(nextSettings);
+
+      if (ignored.length > 0) {
+        toast.warning(`Đã lưu ${savedKeys.length} mục. Máy chủ bỏ qua: ${ignored.join(", ")}`);
+      } else {
+        toast.success(`Đã lưu ${savedKeys.length} mục cài đặt.`);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không thể lưu cài đặt.");
     } finally {
@@ -268,6 +377,8 @@ export default function AdminSettingsPage() {
         body: JSON.stringify({
           title: broadcast.title,
           message: broadcast.message,
+          titleEn: broadcast.titleEn.trim() || undefined,
+          messageEn: broadcast.messageEn.trim() || undefined,
           link: broadcast.link || undefined,
           channelInApp: broadcast.channelInApp,
           channelEmail: broadcast.channelEmail,
@@ -313,6 +424,11 @@ export default function AdminSettingsPage() {
         </>
       }
     >
+      {loadError ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError} Các giá trị bên dưới có thể chưa phản ánh cấu hình hiện tại — không nên lưu cho đến khi tải lại thành công.
+        </div>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-4">
         <AdminCard className="p-5">
           <Stat label="Chế độ bảo trì" value={summary.maintenance} tone="text-slate-800" />
@@ -339,7 +455,7 @@ export default function AdminSettingsPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full rounded-lg border px-4 py-3 text-left transition ${
+                  className={`w-full rounded-xl border px-4 py-3 text-left transition ${
                     active
                       ? "border-teal-600 bg-emerald-600/10 text-blue-600"
                       : "border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:bg-white"
@@ -465,7 +581,7 @@ export default function AdminSettingsPage() {
                     <input type="email" value={settings.smtp_user || ""} onChange={(event) => updateSetting("smtp_user", event.target.value)} className="admin-input" placeholder="noreply@example.com" />
                   </Field>
                   <Field label="Mật khẩu SMTP">
-                    <input type="password" value={settings.smtp_pass || ""} onChange={(event) => updateSetting("smtp_pass", event.target.value)} className="admin-input" placeholder="••••••••" />
+                    <input type="password" value={settings.smtp_pass || ""} onChange={(event) => updateSetting("smtp_pass", event.target.value)} className="admin-input" placeholder={secretPlaceholder("smtp_pass", "••••••••")} />
                   </Field>
                   <Field label="Email gửi từ (From)">
                     <input type="email" value={settings.smtp_from || ""} onChange={(event) => updateSetting("smtp_from", event.target.value)} className="admin-input" placeholder="noreply@likefood.com" />
@@ -575,7 +691,7 @@ export default function AdminSettingsPage() {
                       value={(settings as Record<string, string>).thueapi_token ?? ""}
                       onChange={(e) => setSettings(prev => ({ ...prev, thueapi_token: e.target.value } as any))}
                       className="admin-input font-mono text-sm"
-                      placeholder="Dán token từ thueapi.pro..."
+                      placeholder={secretPlaceholder("thueapi_token", "Dán token từ thueapi.pro...")}
                       autoComplete="off"
                     />
                     <p className="mt-1 text-[11px] text-slate-400">Đăng ký tại thueapi.pro → Dashboard → Lấy token MBBank</p>
@@ -610,6 +726,9 @@ export default function AdminSettingsPage() {
                   <Field label="Nội dung thông báo">
                     <textarea value={settings.announcement_text || ""} onChange={(event) => updateSetting("announcement_text", event.target.value)} className="admin-textarea" rows={4} placeholder="Example: Free standard shipping on orders over $500." />
                   </Field>
+                  <Field label="Nội dung thông báo (tiếng Anh)">
+                    <textarea value={settings.announcement_text_en || ""} onChange={(event) => updateSetting("announcement_text_en", event.target.value)} className="admin-textarea" rows={3} placeholder="Để trống = dùng bản tiếng Việt. Nhiều câu cách nhau bằng dấu |" />
+                  </Field>
                   <ToggleField
                     label="Chế độ bảo trì"
                     value={settings.maintenance_mode || "OFF"}
@@ -630,6 +749,12 @@ export default function AdminSettingsPage() {
                     </Field>
                     <Field label="Nội dung">
                       <textarea value={broadcast.message} onChange={(event) => setBroadcast((prev) => ({ ...prev, message: event.target.value }))} className="admin-textarea" rows={5} placeholder="Tell customers exactly what changed and what they should expect next." />
+                    </Field>
+                    <Field label="Tiêu đề tiếng Anh (tùy chọn)">
+                      <input value={broadcast.titleEn} onChange={(event) => setBroadcast((prev) => ({ ...prev, titleEn: event.target.value }))} className="admin-input" placeholder="Weekend shipping update" />
+                    </Field>
+                    <Field label="Nội dung tiếng Anh (tùy chọn)">
+                      <textarea value={broadcast.messageEn} onChange={(event) => setBroadcast((prev) => ({ ...prev, messageEn: event.target.value }))} className="admin-textarea" rows={4} placeholder="Shown to customers browsing in English. Leave empty to show the Vietnamese text." />
                     </Field>
                     <Field label="Liên kết (tùy chọn)">
                       <input value={broadcast.link} onChange={(event) => setBroadcast((prev) => ({ ...prev, link: event.target.value }))} className="admin-input" placeholder="https://example.com/help/shipping" />
@@ -687,7 +812,7 @@ export default function AdminSettingsPage() {
                       value={settings.turnstile_secret_key ?? ""}
                       onChange={(e) => updateSetting("turnstile_secret_key", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="0x4AAAAAAA..."
+                      placeholder={secretPlaceholder("turnstile_secret_key", "0x4AAAAAAA...")}
                       autoComplete="off"
                     />
                     <p className="mt-1 text-[11px] text-slate-400">Bảo mật, không gửi ra trình duyệt. Có thể dùng TURNSTILE_SECRET_KEY trong .env thay thế.</p>
@@ -724,7 +849,7 @@ export default function AdminSettingsPage() {
                       value={(settings as Record<string, string>).openai_api_key ?? ""}
                       onChange={(e) => updateSetting("openai_api_key" as SettingKey, e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="sk-proj-..."
+                      placeholder={secretPlaceholder("openai_api_key", "sk-proj-...")}
                       autoComplete="off"
                     />
                     <p className="mt-1 text-[11px] text-slate-400">Lấy tại: https://platform.openai.com/api-keys — Model: gpt-4o-mini (chat, summarize), gpt-4o (admin insights, product analysis, content generation)</p>
@@ -756,7 +881,7 @@ export default function AdminSettingsPage() {
                       value={settings.upstash_redis_rest_token ?? ""}
                       onChange={(e) => updateSetting("upstash_redis_rest_token", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="..."
+                      placeholder={secretPlaceholder("upstash_redis_rest_token", "...")}
                       autoComplete="off"
                     />
                     <p className="mt-1 text-[11px] text-slate-400">Lấy tại: https://console.upstash.com</p>
@@ -779,7 +904,7 @@ export default function AdminSettingsPage() {
                       value={settings.telegram_bot_token ?? ""}
                       onChange={(e) => updateSetting("telegram_bot_token", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="123456:ABC-DEF..."
+                      placeholder={secretPlaceholder("telegram_bot_token", "123456:ABC-DEF...")}
                       autoComplete="off"
                     />
                     <p className="mt-1 text-[11px] text-slate-400">Lấy từ @BotFather trên Telegram</p>
@@ -822,7 +947,7 @@ export default function AdminSettingsPage() {
                         value={settings.stripe_secret_key ?? ""}
                         onChange={(e) => updateSetting("stripe_secret_key", e.target.value)}
                         className="admin-input font-mono text-sm"
-                        placeholder="sk_test_..."
+                        placeholder={secretPlaceholder("stripe_secret_key", "sk_test_...")}
                         autoComplete="off"
                       />
                     </Field>
@@ -832,7 +957,7 @@ export default function AdminSettingsPage() {
                         value={settings.stripe_webhook_secret ?? ""}
                         onChange={(e) => updateSetting("stripe_webhook_secret", e.target.value)}
                         className="admin-input font-mono text-sm"
-                        placeholder="whsec_..."
+                        placeholder={secretPlaceholder("stripe_webhook_secret", "whsec_...")}
                         autoComplete="off"
                       />
                     </Field>
@@ -864,7 +989,7 @@ export default function AdminSettingsPage() {
                       value={settings.google_client_secret ?? ""}
                       onChange={(e) => updateSetting("google_client_secret", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="..."
+                      placeholder={secretPlaceholder("google_client_secret", "...")}
                       autoComplete="off"
                     />
                     <p className="mt-1 text-[11px] text-slate-400">Lấy tại: Google Cloud Console → APIs & Services → Credentials</p>
@@ -905,7 +1030,7 @@ export default function AdminSettingsPage() {
                       value={settings.aws_access_key_id ?? ""}
                       onChange={(e) => updateSetting("aws_access_key_id", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="AKIA..."
+                      placeholder={secretPlaceholder("aws_access_key_id", "AKIA...")}
                       autoComplete="off"
                     />
                   </Field>
@@ -915,7 +1040,7 @@ export default function AdminSettingsPage() {
                       value={settings.aws_secret_access_key ?? ""}
                       onChange={(e) => updateSetting("aws_secret_access_key", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="..."
+                      placeholder={secretPlaceholder("aws_secret_access_key", "...")}
                       autoComplete="off"
                     />
                   </Field>
@@ -994,7 +1119,7 @@ export default function AdminSettingsPage() {
                       value={settings.sentry_auth_token ?? ""}
                       onChange={(e) => updateSetting("sentry_auth_token", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="sntrys..."
+                      placeholder={secretPlaceholder("sentry_auth_token", "sntrys...")}
                       autoComplete="off"
                     />
                   </Field>
@@ -1025,7 +1150,7 @@ export default function AdminSettingsPage() {
                       value={settings.health_secret ?? ""}
                       onChange={(e) => updateSetting("health_secret", e.target.value)}
                       className="admin-input font-mono text-sm"
-                      placeholder="Tạo ngẫu nhiên: openssl rand -hex 32"
+                      placeholder={secretPlaceholder("health_secret", "Tạo ngẫu nhiên: openssl rand -hex 32")}
                       autoComplete="off"
                     />
                     <p className="mt-1 text-[11px] text-slate-400">Dùng cho /api/health?secret=...</p>
@@ -1218,7 +1343,7 @@ function CheckCard({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-lg border p-4 text-left transition ${checked ? "border-teal-600 bg-emerald-600/10 text-emerald-600" : "border-slate-200 bg-slate-50 text-slate-600"}`}
+      className={`rounded-xl border p-4 text-left transition ${checked ? "border-teal-600 bg-emerald-600/10 text-emerald-600" : "border-slate-200 bg-slate-50 text-slate-600"}`}
     >
       <p className="font-semibold">{title}</p>
       <p className={`mt-2 text-sm ${checked ? "text-emerald-600/70" : "text-slate-400"}`}>{description}</p>

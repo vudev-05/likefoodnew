@@ -26,24 +26,33 @@ import SortBar from "@/components/products/SortBar";
 import ActiveFiltersBar from "@/components/products/ActiveFiltersBar";
 import ProductGrid from "@/components/products/ProductGrid";
 
-// Categories will be translated dynamically based on language
+type DbCategory = { id: string; name: string; nameEn: string | null; slug: string };
 
-// Fallback slug → Vietnamese name map (used when API is unavailable)
-const CATEGORY_TO_DB_STATIC: Record<string, string> = {
-    "ca-kho": "Cá khô",
-    "muc-kho": "Tôm & Mực khô",
-    "trai-cay-say": "Trái cây sấy",
-    "banh-mut": "Trà & Bánh mứt",
-    "gia-vi": "Gia vị Việt",
+// The selected category is always kept as its slug (state + URL + API); names are labels only.
+// Fallback list (used when /api/categories is unavailable) mirrors prisma/seed-categories.ts.
+const FALLBACK_CATEGORIES: DbCategory[] = [
+    { id: "ca-kho", slug: "ca-kho", name: "Cá khô", nameEn: "Dried Fish" },
+    { id: "tom-muc-kho", slug: "tom-muc-kho", name: "Tôm & Mực khô", nameEn: "Dried Shrimp & Squid" },
+    { id: "trai-cay-say", slug: "trai-cay-say", name: "Trái cây sấy", nameEn: "Dried Fruits" },
+    { id: "tra-banh-mut", slug: "tra-banh-mut", name: "Trà & Bánh mứt", nameEn: "Tea & Confectionery" },
+    { id: "gia-vi-viet", slug: "gia-vi-viet", name: "Gia vị Việt", nameEn: "Vietnamese Spices" },
+    { id: "do-an-vat", slug: "do-an-vat", name: "Đồ ăn vặt", nameEn: "Snacks" },
+];
+
+// Old slugs still found in bookmarks/links → current slugs
+const LEGACY_CATEGORY_SLUGS: Record<string, string> = {
+    "muc-kho": "tom-muc-kho",
+    "banh-mut": "tra-banh-mut",
+    "gia-vi": "gia-vi-viet",
 };
 
-// Fallback category names (used when /api/categories is unavailable)
-const FALLBACK_CATEGORY_NAMES = {
-    vi: ["Cá khô", "Tôm & Mực khô", "Trái cây sấy", "Trà & Bánh mứt", "Gia vị Việt"],
-    en: ["Dried fish", "Dried shrimp & squid", "Dried fruits", "Tea & preserves", "Vietnamese spices"],
-} as const;
+// Aliases understood by /api/products that are not rows in the category table
+const SPECIAL_CATEGORY_LABELS: Record<string, { vi: string; en: string }> = {
+    gifts: { vi: "Quà tặng", en: "Gifts" },
+    seafood: { vi: "Hải sản khô", en: "Dried seafood" },
+};
 
-type DbCategory = { id: string; name: string; nameEn: string | null; slug: string };
+const ALL_CATEGORY_LABELS = new Set(["Tất cả", "Tất cả danh mục", "All", "All Categories"]);
 
 function ProductCatalogContent() {
     const searchParams = useSearchParams();
@@ -62,19 +71,31 @@ function ProductCatalogContent() {
             .catch(() => {});
     }, []);
 
-    // Build category list from DB - use nameEn when language is English
-    const categoryNames = dbCategories.length > 0
-        ? dbCategories.map(c => language === "en" && c.nameEn ? c.nameEn : c.name)
-        : FALLBACK_CATEGORY_NAMES[language === "en" ? "en" : "vi"];
+    const categoryList = dbCategories.length > 0 ? dbCategories : FALLBACK_CATEGORIES;
 
-    const CATEGORIES = [t("shopPage.allCategories"), ...categoryNames];
+    // Options shown in the sidebar: value = slug ("" = all), label = localized name
+    const categoryOptions = useMemo(() => [
+        { value: "", label: t("shopPage.allCategories") },
+        ...categoryList.map(c => ({ value: c.slug, label: language === "en" && c.nameEn ? c.nameEn : c.name })),
+    ], [categoryList, language, t]);
 
-    // Build slug → Vietnamese name map: merge static fallback with DB slugs
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const CATEGORY_TO_DB = useMemo(() => ({
-        ...CATEGORY_TO_DB_STATIC,
-        ...Object.fromEntries(dbCategories.map(c => [c.slug, c.name])),
-    }), [dbCategories]);
+    // Normalize anything a link may carry (slug, VI/EN name, legacy slug) to a slug
+    const toCategorySlug = useCallback((raw: string | null | undefined): string => {
+        const value = (raw || "").trim();
+        if (!value || ALL_CATEGORY_LABELS.has(value)) return "";
+        if (LEGACY_CATEGORY_SLUGS[value]) return LEGACY_CATEGORY_SLUGS[value];
+        const match = categoryList.find(c => c.slug === value || c.name === value || c.nameEn === value);
+        return match ? match.slug : value;
+    }, [categoryList]);
+
+    const categoryLabel = useCallback((slug: string): string => {
+        if (!slug) return t("shopPage.allCategories");
+        const match = categoryList.find(c => c.slug === slug);
+        if (match) return language === "en" && match.nameEn ? match.nameEn : match.name;
+        const special = SPECIAL_CATEGORY_LABELS[slug];
+        if (special) return language === "en" ? special.en : special.vi;
+        return slug;
+    }, [categoryList, language, t]);
 
 
 
@@ -86,7 +107,9 @@ function ProductCatalogContent() {
         { value: "price-desc", label: t("shopPage.sortPriceDesc") },
         { value: "name", label: t("shopPage.sortNameAZ") },
     ];
-    const queryCategory = searchParams.get("category") || t("shopPage.allCategories");
+    const queryCategory = searchParams.get("category") || "";
+    const queryFeatured = searchParams.get("featured") === "true";
+    const queryTags = searchParams.get("tags") || searchParams.get("tag") || "";
     const queryMinPrice = searchParams.get("minPrice") || "";
     const queryMaxPrice = searchParams.get("maxPrice") || "";
 
@@ -114,7 +137,10 @@ function ProductCatalogContent() {
 
     // Filters
     const [searchQuery, setSearchQuery] = useState(querySearch);
-    const [selectedCategory, setSelectedCategory] = useState(queryCategory || t("shopPage.allCategories"));
+    // Category slug ("" = all categories)
+    const [selectedCategory, setSelectedCategory] = useState(() => toCategorySlug(queryCategory));
+    const [featuredOnly, setFeaturedOnly] = useState(queryFeatured);
+    const [tagFilter, setTagFilter] = useState(queryTags);
     const [minPrice, setMinPrice] = useState("");
     const [maxPrice, setMaxPrice] = useState("");
     const [sort, setSort] = useState("newest");
@@ -211,9 +237,9 @@ function ProductCatalogContent() {
     useEffect(() => {
         skipNextUrlSync.current = true;
         setSearchQuery(querySearch);
-        // Normalize slug → Vietnamese DB name, then use directly (always VI canonical)
-        const viName = CATEGORY_TO_DB[queryCategory] ?? queryCategory;
-        setSelectedCategory(viName || queryCategory);
+        setSelectedCategory(toCategorySlug(queryCategory));
+        setFeaturedOnly(queryFeatured);
+        setTagFilter(queryTags);
         setMinPrice(queryMinPrice);
         setMaxPrice(queryMaxPrice);
 
@@ -224,7 +250,8 @@ function ProductCatalogContent() {
     }, [
         querySearch,
         queryCategory,
-        language,
+        queryFeatured,
+        queryTags,
         queryMinPrice,
         queryMaxPrice,
 
@@ -232,7 +259,7 @@ function ProductCatalogContent() {
         queryInStock,
         querySort,
         queryPage,
-        CATEGORY_TO_DB,
+        toCategorySlug,
     ]);
 
     // Sync URL from state (full filter/sort/page)
@@ -246,7 +273,9 @@ function ProductCatalogContent() {
         const params = new URLSearchParams();
 
         if (debouncedSearch) params.set("search", debouncedSearch);
-        if (selectedCategory && selectedCategory !== t("shopPage.allCategories")) params.set("category", selectedCategory);
+        if (selectedCategory) params.set("category", selectedCategory);
+        if (featuredOnly) params.set("featured", "true");
+        if (tagFilter) params.set("tags", tagFilter);
         if (debouncedMinPrice) params.set("minPrice", debouncedMinPrice);
         if (debouncedMaxPrice) params.set("maxPrice", debouncedMaxPrice);
 
@@ -266,6 +295,8 @@ function ProductCatalogContent() {
     }, [
         debouncedSearch,
         selectedCategory,
+        featuredOnly,
+        tagFilter,
         debouncedMinPrice,
         debouncedMaxPrice,
 
@@ -296,16 +327,17 @@ function ProductCatalogContent() {
             const params = new URLSearchParams();
 
             if (debouncedSearch) params.append("search", debouncedSearch);
-            if (selectedCategory && selectedCategory !== t("shopPage.allCategories")) {
-                // Always send the Vietnamese DB-canonical name to the API
-                params.append("category", CATEGORY_TO_DB[selectedCategory] ?? selectedCategory);
-            }
+            // The API resolves the category by slug (also id/name)
+            if (selectedCategory) params.append("category", selectedCategory);
+            if (featuredOnly) params.append("featured", "true");
+            if (tagFilter) params.append("tags", tagFilter);
             if (debouncedMinPrice) params.append("minPrice", debouncedMinPrice);
             if (debouncedMaxPrice) params.append("maxPrice", debouncedMaxPrice);
 
-            if (minRating) params.append("rating_gte", minRating.toString());
-            if (inStockOnly) params.append("in_stock", "true");
-            if (freeShippingOnly) params.append("free_shipping", "true");
+            // Param names expected by productQuerySchema (/api/products)
+            if (minRating) params.append("ratingGte", minRating.toString());
+            if (inStockOnly) params.append("inStock", "true");
+            if (freeShippingOnly) params.append("freeShipping", "true");
             params.append("sort", sort);
             params.append("page", currentPage.toString());
             params.append("limit", itemsPerPage.toString());
@@ -341,6 +373,8 @@ function ProductCatalogContent() {
     }, [ // eslint-disable-line react-hooks/exhaustive-deps
         debouncedSearch,
         selectedCategory,
+        featuredOnly,
+        tagFilter,
         debouncedMinPrice,
         debouncedMaxPrice,
         sort,
@@ -405,7 +439,7 @@ function ProductCatalogContent() {
     useEffect(() => {
         // Build a fingerprint of current filters to detect changes
         const filterKey = JSON.stringify([
-            debouncedSearch, selectedCategory, debouncedMinPrice, debouncedMaxPrice,
+            debouncedSearch, selectedCategory, featuredOnly, tagFilter, debouncedMinPrice, debouncedMaxPrice,
             minRating, inStockOnly, freeShippingOnly, sort, itemsPerPage
         ]);
 
@@ -421,7 +455,7 @@ function ProductCatalogContent() {
         prevFiltersRef.current = filterKey;
 
         // Track view_item_list event (debounced to avoid spam)
-        const categoryParam = selectedCategory !== t("shopPage.allCategories") ? selectedCategory : undefined;
+        const categoryParam = selectedCategory || undefined;
         const searchParam = debouncedSearch || undefined;
         const key = { category: categoryParam, search: searchParam };
 
@@ -435,7 +469,7 @@ function ProductCatalogContent() {
 
         tracking.viewItemList(categoryParam, searchParam);
         lastTrackedList.current = key;
-    }, [fetchProducts, selectedCategory, debouncedSearch, debouncedMinPrice, debouncedMaxPrice, minRating, inStockOnly, freeShippingOnly, sort, itemsPerPage]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [fetchProducts, selectedCategory, featuredOnly, tagFilter, debouncedSearch, debouncedMinPrice, debouncedMaxPrice, minRating, inStockOnly, freeShippingOnly, sort, itemsPerPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Separate effect for page change only (user clicks pagination)
     useEffect(() => {
@@ -446,7 +480,9 @@ function ProductCatalogContent() {
 
     const handleClearFilters = () => {
         setSearchQuery("");
-        setSelectedCategory(t("shopPage.allCategories"));
+        setSelectedCategory("");
+        setFeaturedOnly(false);
+        setTagFilter("");
         setMinPrice("");
         setMaxPrice("");
 
@@ -462,7 +498,9 @@ function ProductCatalogContent() {
 
     const hasActiveFilters =
         searchQuery !== "" ||
-        selectedCategory !== t("shopPage.allCategories") ||
+        selectedCategory !== "" ||
+        featuredOnly ||
+        tagFilter !== "" ||
         minPrice !== "" ||
         maxPrice !== "" ||
 
@@ -497,7 +535,7 @@ function ProductCatalogContent() {
         if (saved) {
             try {
                 const filters = JSON.parse(saved);
-                if (filters.category) setSelectedCategory(filters.category);
+                if (filters.category) setSelectedCategory(toCategorySlug(filters.category));
                 if (filters.minPrice) setMinPrice(filters.minPrice);
                 if (filters.maxPrice) setMaxPrice(filters.maxPrice);
 
@@ -510,64 +548,59 @@ function ProductCatalogContent() {
         }
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Get category gradient based on name  
-    const getCategoryGradient = (cat: string) => {
-        if (!cat) return 'from-primary to-orange-600';
-        const lower = cat.toLowerCase();
-        if (lower.includes('cá') || lower.includes('tôm') || lower.includes('mực')) return 'from-sky-500 to-blue-600';
-        if (lower.includes('trái cây')) return 'from-emerald-500 to-green-600';
-        if (lower.includes('bánh') || lower.includes('trà')) return 'from-amber-500 to-yellow-600';
-        if (lower.includes('gia vị')) return 'from-rose-500 to-red-600';
-        return 'from-primary to-orange-600';
-    };
+    const selectedCategoryLabel = categoryLabel(selectedCategory);
+    const extraFilters = [
+        ...(featuredOnly ? [{ key: "featured", label: language === "vi" ? "Nổi bật" : "Featured", onClear: () => { setFeaturedOnly(false); setPage(1); } }] : []),
+        ...(tagFilter ? [{
+            key: "tags",
+            label: tagFilter.split(",").map(tag => tag.trim() === "gift" ? t("shopPage.tagGift") : `#${tag.trim()}`).join(", "),
+            onClear: () => { setTagFilter(""); setPage(1); },
+        }] : []),
+    ];
     return (
         <>
-        <div className="bg-white min-h-screen">
-            <div className="max-w-[82rem] mx-auto px-4 sm:px-6 lg:px-8">
-            <section className="bg-white pt-5 pb-4 sm:pt-7 sm:pb-5 border-b border-slate-100">
-                <div>
-                    <div className="mb-4 sm:mb-6 flex items-center gap-2 text-sm">
-                        <Link href="/" className="text-slate-400 hover:text-primary">
-                            {t("common.home")}
-                        </Link>
-                        <span className="text-slate-300">/</span>
-                        <span className="text-slate-900 font-bold">{t("common.products")}</span>
-                    </div>
+        <div className="bg-slate-50 min-h-screen pb-12">
+            <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
+            <section className="pt-4 md:pt-6">
+                <nav className="mb-3 flex items-center gap-1.5 text-xs text-slate-500" aria-label="Breadcrumb">
+                    <Link href="/" className="hover:text-emerald-700 transition-colors">
+                        {t("common.home")}
+                    </Link>
+                    <span className="text-slate-300">/</span>
+                    <span className="text-slate-700 font-medium">{t("common.products")}</span>
+                </nav>
 
-                    <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-                        <div className="max-w-2xl">
-                            <h1 className="text-2xl font-black uppercase tracking-tighter sm:text-3xl md:text-5xl text-black">
-                                {t("shopPage.shopTitle")} <span className="text-primary">LIKEFOOD</span>
-                            </h1>
-                            <p className="text-muted-foreground mt-1.5 text-sm">
-                                {t("shopPage.qualityProducts")}
-                            </p>
-                        </div>
-                    </div>
+                <div>
+                    <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
+                        {t("shopPage.shopTitle")} <span className="text-emerald-600">LIKEFOOD</span>
+                    </h1>
+                    <p className="text-sm md:text-base text-slate-500 mt-1">
+                        {t("shopPage.qualityProducts")}
+                    </p>
                 </div>
             </section>
 
-            <div className="py-5">
-                <div className="flex flex-col lg:flex-row gap-6">
+            <div className="mt-4 md:mt-6">
+                <div className="flex flex-col lg:flex-row gap-5">
                     <div className="lg:hidden flex items-center justify-between mb-2">
                         <button
                             onClick={() => setShowMobileFilters(v => !v)}
-                            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-2xl font-bold text-sm shadow-sm"
+                            className="flex items-center gap-2 h-10 px-4 bg-white border border-slate-200 rounded-xl font-semibold text-sm text-slate-700 shadow-sm"
                         >
                             <Filter className="w-4 h-4" />
                             {language === "vi" ? "Bộ lọc" : "Filters"}
                             {hasActiveFilters && (
-                                <span className="w-5 h-5 rounded-full bg-primary text-slate-900 text-[10px] font-black flex items-center justify-center">
-                                    {[selectedCategory !== t("shopPage.allCategories"), debouncedMinPrice || debouncedMaxPrice, minRating > 0, inStockOnly, freeShippingOnly, sort !== "newest"].filter(Boolean).length}
+                                <span className="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-extrabold flex items-center justify-center">
+                                    {[selectedCategory !== "", featuredOnly, tagFilter !== "", debouncedMinPrice || debouncedMaxPrice, minRating > 0, inStockOnly, freeShippingOnly, sort !== "newest"].filter(Boolean).length}
                                 </span>
                             )}
                         </button>
                         <span className="text-xs text-slate-500 font-medium">{total} {t("shopPage.productsLabel")}</span>
                     </div>
 
-                    <div className={`w-full lg:w-64 shrink-0 ${showMobileFilters ? "block" : "hidden lg:block"}`}>
+                    <div className={`w-full lg:w-60 shrink-0 ${showMobileFilters ? "block" : "hidden lg:block"}`}>
                         <FilterSidebar
-                            categories={CATEGORIES}
+                            categories={categoryOptions}
                             selectedCategory={selectedCategory}
                             minPrice={minPrice}
                             maxPrice={maxPrice}
@@ -586,10 +619,10 @@ function ProductCatalogContent() {
                         />
                     </div>
 
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                         <SortBar
                             total={total}
-                            selectedCategory={selectedCategory}
+                            selectedCategory={selectedCategoryLabel}
                             debouncedSearch={debouncedSearch}
                             sort={sort}
                             sortOptions={SORT_OPTIONS}
@@ -604,7 +637,8 @@ function ProductCatalogContent() {
                         {hasActiveFilters && (
                             <ActiveFiltersBar
                                 searchQuery={searchQuery}
-                                selectedCategory={selectedCategory}
+                                selectedCategory={selectedCategoryLabel}
+                                extraFilters={extraFilters}
                                 minPrice={minPrice}
                                 maxPrice={maxPrice}
                                 minRating={minRating}
@@ -613,7 +647,7 @@ function ProductCatalogContent() {
                                 sort={sort}
                                 sortOptions={SORT_OPTIONS}
                                 onSearchClear={() => { setSearchQuery(""); setPage(1); }}
-                                onCategoryClear={() => { setSelectedCategory(t("shopPage.allCategories")); setPage(1); }}
+                                onCategoryClear={() => { setSelectedCategory(""); setPage(1); }}
                                 onPriceClear={() => { setMinPrice(""); setMaxPrice(""); setPage(1); }}
                                 onRatingClear={() => { setMinRating(0); setPage(1); }}
                                 onInStockClear={() => { setInStockOnly(false); setPage(1); }}
@@ -637,53 +671,25 @@ function ProductCatalogContent() {
                             onRetry={fetchProducts}
                             onClearFilters={handleClearFilters}
                             onSearchChange={setSearchQuery}
-                            onCategoryReset={() => setSelectedCategory(t("shopPage.allCategories"))}
+                            onCategoryReset={() => setSelectedCategory("")}
                             onPageReset={() => setPage(1)}
                         />
                     </div>
                 </div>
             </div>
             
-            <div className="py-8 flex justify-center border-t border-slate-100">
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => {
-                            setPage(p => Math.max(1, p - 1));
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        disabled={page === 1}
-                        className="px-4 py-2 border border-slate-200 rounded-xl text-sm font-bold disabled:opacity-50 hover:bg-slate-50 transition-colors"
-                    >
-                        {t("common.prev")}
-                    </button>
-                    <span className="text-sm font-medium text-slate-500">
-                        {page} / {totalPages}
-                    </span>
-                    <button
-                        onClick={() => {
-                            setPage(p => Math.min(totalPages, p + 1));
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        disabled={page === totalPages}
-                        className="px-4 py-2 border border-slate-200 rounded-xl text-sm font-bold disabled:opacity-50 hover:bg-slate-50 transition-colors"
-                    >
-                        {t("common.next")}
-                    </button>
-                </div>
-            </div>
-
-            </div> {/* Close max-w-[82rem] */}
-        </div> {/* Close bg-white min-h-screen */}
+            </div> {/* Close container */}
+        </div> {/* Close page wrapper */}
         
         <AnimatePresence>
             {showScrollTop && (
                 <motion.button
-                    initial={{ opacity: 0, scale: 0.8, y: 20 }}
+                    initial={{ opacity: 0, scale: 0.96, y: 12 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.8, y: 20 }}
+                    exit={{ opacity: 0, scale: 0.96, y: 12 }}
                     transition={{ duration: 0.2 }}
                     onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-                    className="fixed bottom-20 lg:bottom-8 right-3 lg:right-8 z-40 w-11 h-11 lg:w-12 lg:h-12 bg-slate-900 text-white rounded-2xl shadow-xl shadow-slate-900/25 flex items-center justify-center hover:bg-emerald-600 transition-colors"
+                    className="fixed right-5 bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:right-8 lg:bottom-[5.75rem] z-40 w-10 h-10 bg-slate-900 text-white rounded-full shadow-lg shadow-slate-900/20 flex items-center justify-center hover:bg-emerald-600 transition-colors"
                     aria-label={language === "vi" ? "Cuộn lên đầu trang" : "Scroll to top"}
                 >
                     <ChevronUp className="w-5 h-5" />
@@ -697,9 +703,9 @@ function ProductCatalogContent() {
 export default function ProductCatalog() {
     return (
         <Suspense fallback={
-            <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%] py-8">
+            <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px] py-8">
                 <div className="flex items-center justify-center h-96">
-                    <Loader2 className="w-10 h-10 animate-spin text-primary" />
+                    <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 </div>
             </div>
         }>

@@ -7,12 +7,14 @@
  *       → User goes to store to pick up and pay
  */
 
+import { ORDER_CREATION_NOTES } from "@/lib/orders/order-status";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { POINTS_PER_DOLLAR, getStoreAddressFromDB } from "@/lib/commerce";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 interface PickupItem {
     productId: string | number;
@@ -21,12 +23,13 @@ interface PickupItem {
 }
 
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         // Require authentication
         const authSession = await getServerSession(authOptions);
         if (!authSession?.user?.id) {
             return NextResponse.json(
-                { error: "Vui lòng đăng nhập để đặt hàng" },
+                { error: tr(lang, "Vui lòng đăng nhập để đặt hàng", "Please sign in to place an order") },
                 { status: 401 }
             );
         }
@@ -52,10 +55,10 @@ export async function POST(req: NextRequest) {
 
         // Validate
         if (!items || !Array.isArray(items) || items.length === 0) {
-            return NextResponse.json({ error: "Giỏ hàng trống" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Giỏ hàng trống", "Your cart is empty") }, { status: 400 });
         }
         if (!fullName || !phone) {
-            return NextResponse.json({ error: "Vui lòng nhập đầy đủ họ tên và số điện thoại" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Vui lòng nhập đầy đủ họ tên và số điện thoại", "Please enter your full name and phone number") }, { status: 400 });
         }
 
         const userId = authSession.user.id;
@@ -66,7 +69,7 @@ export async function POST(req: NextRequest) {
             select: { id: true, points: true, email: true, name: true },
         });
         if (!existingUser) {
-            return NextResponse.json({ error: "Tài khoản không hợp lệ" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Tài khoản không hợp lệ", "Invalid account") }, { status: 400 });
         }
 
         // Fetch products
@@ -118,7 +121,7 @@ export async function POST(req: NextRequest) {
             const product = productMap.get(Number(item.productId));
             if (!product) {
                 return NextResponse.json(
-                    { error: `Sản phẩm không tồn tại (ID: ${item.productId})` },
+                    { error: tr(lang, `Sản phẩm không tồn tại (ID: ${item.productId})`, `Product does not exist (ID: ${item.productId})`) },
                     { status: 400 }
                 );
             }
@@ -128,7 +131,7 @@ export async function POST(req: NextRequest) {
             // Verify variant belongs to product
             if (variant && String(variant.productId) !== String(item.productId)) {
                 return NextResponse.json(
-                    { error: "Dữ liệu không hợp lệ: loại sản phẩm không khớp" },
+                    { error: tr(lang, "Dữ liệu không hợp lệ: loại sản phẩm không khớp", "Invalid data: product option does not match") },
                     { status: 400 }
                 );
             }
@@ -138,14 +141,14 @@ export async function POST(req: NextRequest) {
                 if (variant.stock < item.quantity) {
                     const variantName = [variant.weight, variant.flavor].filter(Boolean).join(" - ");
                     return NextResponse.json(
-                        { error: `Sản phẩm "${product.name} - ${variantName}" chỉ còn ${variant.stock} trong kho` },
+                        { error: tr(lang, `Sản phẩm "${product.name} - ${variantName}" chỉ còn ${variant.stock} trong kho`, `Only ${variant.stock} of "${product.name} - ${variantName}" left in stock`) },
                         { status: 400 }
                     );
                 }
             } else {
                 if (product.inventory < item.quantity) {
                     return NextResponse.json(
-                        { error: `Sản phẩm "${product.name}" chỉ còn ${product.inventory} trong kho` },
+                        { error: tr(lang, `Sản phẩm "${product.name}" chỉ còn ${product.inventory} trong kho`, `Only ${product.inventory} of "${product.name}" left in stock`) },
                         { status: 400 }
                     );
                 }
@@ -341,7 +344,7 @@ export async function POST(req: NextRequest) {
                 data: {
                     orderId: newOrder.id,
                     status: "PENDING",
-                    note: "Đơn hàng nhận tại cửa hàng đã được tạo — chờ khách đến nhận",
+                    note: ORDER_CREATION_NOTES.PICKUP, // marks "stock deducted at creation"
                 },
             });
 
@@ -402,11 +405,11 @@ export async function POST(req: NextRequest) {
             orderId: order.id,
             total: order.total,
             status: order.status,
-            message: "Đơn hàng đã được tạo. Vui lòng đến cửa hàng để nhận hàng và thanh toán.",
+            message: tr(lang, "Đơn hàng đã được tạo. Vui lòng đến cửa hàng để nhận hàng và thanh toán.", "Your order has been placed. Please come to the store to pick it up and pay."),
         });
     } catch (error) {
         logger.error("[PICKUP] Order creation error", error as Error, { context: "pickup-order" });
-        const message = error instanceof Error ? error.message : "Không tạo được đơn hàng";
+        const message = error instanceof Error ? error.message : tr(lang, "Không tạo được đơn hàng", "Could not place the order");
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

@@ -23,7 +23,7 @@ const EMPTY_PRODUCT = {
   categoryId: 0,
   weight: "",
   weightEn: "",
-  inventory: "9999",
+  inventory: "",
   inStock: true,
   image: "",
   images: [] as string[],
@@ -33,6 +33,8 @@ const EMPTY_PRODUCT = {
   tags: "",
   isOnSale: false,
   isVisible: true,
+  saleStartAt: "",
+  saleEndAt: "",
 };
 
 export default function NewProductPage() {

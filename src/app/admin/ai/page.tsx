@@ -39,6 +39,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/currency";
 import { BehaviorTab } from "./BehaviorTab";
+import CustomerScoringTab from "./CustomerScoringTab";
+import SegmentsTab, { SegmentOverviewStrip } from "./SegmentsTab";
 
 // ─── Types ───────────────────────────────────────────────────
 
@@ -155,10 +157,12 @@ interface Message {
   content: string;
 }
 
-type TabId = "overview" | "prospects" | "behavior" | "chat";
+type TabId = "overview" | "customers" | "segments" | "prospects" | "behavior" | "chat";
 
 const TABS: { id: TabId; label: string; icon: typeof Brain }[] = [
   { id: "overview", label: "Tổng quan", icon: Brain },
+  { id: "customers", label: "Khách tiêu biểu", icon: Target },
+  { id: "segments", label: "Phân khúc", icon: Users },
   { id: "behavior", label: "Hành vi", icon: TrendingUp },
   { id: "prospects", label: "Tiềm năng", icon: UserSearch },
   { id: "chat", label: "Chat AI", icon: Bot },
@@ -228,26 +232,30 @@ export default function AICommandCenter() {
   const loadOverviewData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [analyticsRes, inventoryRes, customersRes, summaryRes, hotLeadsRes] = await Promise.all([
+      // The AI executive summary is slow (LLM) — load it in the background so it never blocks the page.
+      setSummary("");
+      void fetch("/api/ai/admin?type=summary")
+        .then((r) => (r.ok ? r.json() : { summary: "" }))
+        .then((data) => setSummary(data.summary || "Chưa có dữ liệu."))
+        .catch(() => setSummary("Chưa có dữ liệu."));
+
+      const [analyticsRes, inventoryRes, customersRes, hotLeadsRes] = await Promise.all([
         fetch("/api/ai/admin?type=analytics"),
         fetch("/api/ai/admin?type=inventory"),
         fetch("/api/ai/admin?type=customers"),
-        fetch("/api/ai/admin?type=summary"),
         fetch("/api/ai/admin?type=hot-leads"),
       ]);
 
-      const [analyticsData, inventoryData, customerData, summaryData, hotLeadsData] = await Promise.all([
+      const [analyticsData, inventoryData, customerData, hotLeadsData] = await Promise.all([
         analyticsRes.ok ? analyticsRes.json() : { insights: [] },
         inventoryRes.ok ? inventoryRes.json() : { forecasts: [] },
         customersRes.ok ? customersRes.json() : { segments: [] },
-        summaryRes.ok ? summaryRes.json() : { summary: "" },
         hotLeadsRes.ok ? hotLeadsRes.json() : { leads: [] },
       ]);
 
       setInsights(Array.isArray(analyticsData.insights) ? analyticsData.insights : []);
       setForecasts(Array.isArray(inventoryData.forecasts) ? inventoryData.forecasts : []);
       setSegments(Array.isArray(customerData.segments) ? customerData.segments : []);
-      setSummary(summaryData.summary || "");
       setHotLeads(Array.isArray(hotLeadsData.leads) ? hotLeadsData.leads : []);
     } catch {
       toast.error("Không thể tải dữ liệu AI.");
@@ -362,17 +370,23 @@ export default function AICommandCenter() {
         const decoder = new TextDecoder();
         const reader = response.body.getReader();
         let fullContent = "";
+        let buffer = "";
+        let streamError = "";
+        let eventType = "";
 
         try {
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
 
-            const text = decoder.decode(value);
-            const lines = text.split("\n");
+            // Keep the last partial line for the next read (SSE lines can be split across chunks)
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
 
             for (const line of lines) {
               const trimmedLine = line.trim();
+              if (trimmedLine.startsWith("event: ")) { eventType = trimmedLine.slice(7); continue; }
               if (!trimmedLine || trimmedLine === "data:") continue;
 
               if (trimmedLine.startsWith("data: ")) {
@@ -380,6 +394,7 @@ export default function AICommandCenter() {
                   const dataStr = trimmedLine.slice(6);
                   const evt = JSON.parse(dataStr);
                   const content = evt?.data?.content || evt?.content || "";
+                  if (eventType === "error" && typeof evt?.message === "string") streamError = evt.message;
                   if (content) {
                     fullContent = content;
                     setMessages((prev) =>
@@ -391,6 +406,7 @@ export default function AICommandCenter() {
             }
           }
         } catch { /* stream ended */ }
+        if (!fullContent && streamError) throw new Error(streamError);
 
         // Ensure final message is set
         if (fullContent) {
@@ -498,7 +514,7 @@ export default function AICommandCenter() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition ${activeTab === tab.id
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition ${activeTab === tab.id
                 ? "bg-emerald-500 text-white shadow-lg shadow-teal-600/20"
                 : "text-slate-500 hover:text-slate-800 hover:bg-white/50"
                 }`}
@@ -512,6 +528,8 @@ export default function AICommandCenter() {
 
       {/* Tab Content */}
       {activeTab === "overview" && <OverviewTab insights={insights} summary={summary} forecasts={forecasts} segments={segments} hotLeads={hotLeads} />}
+      {activeTab === "customers" && <CustomerScoringTab />}
+      {activeTab === "segments" && <SegmentsTab />}
       {activeTab === "behavior" && <BehaviorTab />}
       {activeTab === "prospects" && <ProspectsTab prospects={prospects} isLoading={isLoadingProspects} onRefresh={loadProspects} />}
       {activeTab === "chat" && (
@@ -543,7 +561,11 @@ function OverviewTab({
       {/* Executive Summary + Hot Leads */}
       <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
         <SectionCard title="Tóm tắt điều hành" icon={Brain}>
-          <p className="whitespace-pre-line text-sm leading-7 text-slate-500">{summary || "Chưa có dữ liệu."}</p>
+          {summary ? (
+            <p className="whitespace-pre-line text-sm leading-7 text-slate-500">{summary}</p>
+          ) : (
+            <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin text-emerald-600" />AI đang tóm tắt (có thể mất ~20 giây)...</p>
+          )}
         </SectionCard>
 
         <SectionCard title="Khách hàng tiềm năng" icon={Flame} badge={hotLeads.length > 0 ? `${hotLeads.length} leads` : undefined}>
@@ -567,6 +589,8 @@ function OverviewTab({
           )}
         </SectionCard>
       </div>
+
+      <SegmentOverviewStrip />
 
       {/* Insights */}
       <SectionCard title="AI Insights" icon={Sparkles}>
@@ -626,7 +650,7 @@ function OverviewTab({
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{seg.segment}</p>
                   <p className="mt-1 text-2xl font-black text-slate-800">{seg.count}</p>
                   <p className="mt-1 text-xs text-slate-500">Doanh thu {formatPrice(seg.totalRevenue)}</p>
-                  <p className="text-xs text-slate-400">TB {formatPrice(seg.avgOrderValue)}</p>
+                  <p className="text-xs text-slate-400">TB/đơn {formatPrice(seg.avgOrderValue)}</p>
                 </div>
               ))}
             </div>
@@ -949,7 +973,7 @@ function ProspectsTab({ prospects, isLoading, onRefresh }: { prospects: Prospect
                             <button
                               type="button"
                               onClick={() => copyToClipboard(prospect.suggestedMessage, `msg-${prospect.id}`)}
-                              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
+                              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
                             >
                               {copiedField === `msg-${prospect.id}` ? (
                                 <><MessageSquare className="h-3.5 w-3.5 text-emerald-600" />Đã copy</>
@@ -960,7 +984,7 @@ function ProspectsTab({ prospects, isLoading, onRefresh }: { prospects: Prospect
                             <button
                               type="button"
                               onClick={() => copyToClipboard(prospect.email, `email-${prospect.id}`)}
-                              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
+                              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
                             >
                               {copiedField === `email-${prospect.id}` ? (
                                 <><Mail className="h-3.5 w-3.5 text-emerald-600" />Đã copy</>
@@ -972,7 +996,7 @@ function ProspectsTab({ prospects, isLoading, onRefresh }: { prospects: Prospect
                               <button
                                 type="button"
                                 onClick={() => copyToClipboard(prospect.phone!, `phone-${prospect.id}`)}
-                                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
+                                className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
                               >
                                 {copiedField === `phone-${prospect.id}` ? (
                                   <><Phone className="h-3.5 w-3.5 text-emerald-600" />Đã copy</>
@@ -1031,7 +1055,7 @@ function ProfilesTab({
             <button
               key={c.id}
               onClick={() => onSelectCustomer(c.id)}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-white/50"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/50"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600/20 text-emerald-600">
                 <User className="h-4 w-4" />
@@ -1096,7 +1120,7 @@ function SalesTab({
             <button
               key={c.id}
               onClick={() => onSelectCustomer(c.id)}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-white/50"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/50"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-600/20 text-orange-400">
                 <Target className="h-4 w-4" />
@@ -1153,7 +1177,7 @@ function ChatTab({
             key={prompt}
             type="button"
             onClick={() => void onSend(prompt)}
-            className="rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-800"
+            className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-800"
           >
             {prompt}
           </button>

@@ -5,6 +5,7 @@
  * https://github.com/tranquocvu-3011/likefood
  */
 
+import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -14,7 +15,7 @@ import prisma from "@/lib/prisma";
 // POST /api/brands/seed - Seed sample brands (ADMIN only)
 export async function POST() {
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user.role !== "ADMIN")) {
+    if (!session?.user || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     try {
@@ -86,7 +87,7 @@ export async function POST() {
 // GET /api/brands/seed - List all brands (ADMIN only)
 export async function GET() {
     const session = await getServerSession(authOptions);
-    if (!session?.user || (session.user.role !== "ADMIN")) {
+    if (!session?.user || (!isAdminRole(session.user.role))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     try {

@@ -8,13 +8,14 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { isAdminRole as isAdminLevelRole } from "@/lib/roles";
 
 /**
  * API Auth Helpers - Standardized authentication/authorization for API routes
  * Use these in all protected API routes to ensure consistency
  */
 
-type UserRole = "USER" | "ADMIN" | "ADMIN";
+type UserRole = "USER" | "ADMIN" | "SUPER_ADMIN";
 
 /**
  * Require user to be authenticated
@@ -58,17 +59,17 @@ export async function requireRole(...roles: UserRole[]) {
 }
 
 /**
- * Require admin role (ADMIN or ADMIN)
+ * Require admin role (ADMIN or SUPER_ADMIN)
  */
 export async function requireAdmin() {
-    return requireRole("ADMIN");
+    return requireRole("ADMIN", "SUPER_ADMIN");
 }
 
 /**
  * Require super admin role only
  */
 export async function requireSuperAdmin() {
-    return requireRole("ADMIN");
+    return requireRole("SUPER_ADMIN");
 }
 
 /**
@@ -79,7 +80,7 @@ export async function isAdmin() {
     if (!session?.user?.id) return false;
     
     const role = session.user.role as string;
-    return role === "ADMIN" || role === "ADMIN";
+    return isAdminLevelRole(role);
 }
 
 /**

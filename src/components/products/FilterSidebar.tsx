@@ -11,7 +11,8 @@ import { SlidersHorizontal } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
 
 interface FilterSidebarProps {
-    categories: string[];
+    /** value = category slug ("" = all categories), label = localized name */
+    categories: { value: string; label: string }[];
     // State values
     selectedCategory: string;
     minPrice: string;
@@ -52,10 +53,10 @@ function FilterSidebarInner({
     const { t } = useLanguage();
 
     return (
-        <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-100/80 shadow-[0_8px_40px_rgba(0,0,0,0.04)]">
+        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm lg:sticky lg:top-24">
             <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-emerald-50 flex items-center justify-center">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-xl bg-emerald-50 flex items-center justify-center">
                         <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600" />
                     </div>
                     {t("shopPage.filters")}
@@ -63,7 +64,7 @@ function FilterSidebarInner({
                 {hasActiveFilters && (
                     <button
                         onClick={onClearFilters}
-                        className="text-[10px] font-black uppercase tracking-widest text-rose-500 hover:text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition-all"
+                        className="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl transition-all"
                     >
                         {t("shopPage.clearFilters")}
                     </button>
@@ -73,22 +74,23 @@ function FilterSidebarInner({
             <div className="space-y-4">
                 {/* Categories */}
                 <div>
-                    <h4 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 mb-2 px-1">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2 px-1">
                         {t("shopPage.productCategories")}
                     </h4>
                     <div className="flex flex-col gap-0.5">
                         {categories.map((cat) => {
-                            const isActive = selectedCategory === cat;
+                            const isActive = selectedCategory === cat.value;
                             return (
                                 <button
-                                    key={cat}
-                                    onClick={() => onCategoryChange(cat)}
-                                    className={`text-left px-3 py-2 rounded-lg text-xs transition-all duration-200 border ${isActive
-                                        ? "bg-slate-900 border-slate-900 text-white shadow-md font-bold"
-                                        : "bg-white border-transparent text-slate-600 hover:bg-slate-50 font-semibold"
+                                    key={cat.value || "all"}
+                                    onClick={() => onCategoryChange(cat.value)}
+                                    aria-pressed={isActive}
+                                    className={`text-left px-3 py-2 rounded-xl text-sm transition-all duration-200 border ${isActive
+                                        ? "bg-emerald-50 border-emerald-200 text-emerald-700 font-semibold"
+                                        : "bg-white border-transparent text-slate-600 hover:bg-slate-50 hover:text-emerald-700 font-medium"
                                         }`}
                                 >
-                                    {cat}
+                                    {cat.label}
                                 </button>
                             );
                         })}
@@ -96,8 +98,8 @@ function FilterSidebarInner({
                 </div>
 
                 {/* Price Range */}
-                <div className="pt-3 border-t border-slate-100/80">
-                    <h4 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 mb-2 px-1">
+                <div className="pt-3 border-t border-slate-100">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2 px-1">
                         {t("shopPage.priceRange")}
                     </h4>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -106,14 +108,14 @@ function FilterSidebarInner({
                             placeholder={t("shopPage.priceFrom")}
                             value={minPrice}
                             onChange={(e) => onMinPriceChange(e.target.value)}
-                            className="bg-slate-50/80 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-100 focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300 outline-none transition-all"
+                            className="w-full h-9 bg-white px-3 rounded-xl text-sm border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
                         />
                         <input
                             type="number"
                             placeholder={t("shopPage.priceTo")}
                             value={maxPrice}
                             onChange={(e) => onMaxPriceChange(e.target.value)}
-                            className="bg-slate-50/80 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-100 focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300 outline-none transition-all"
+                            className="w-full h-9 bg-white px-3 rounded-xl text-sm border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
                         />
                     </div>
                 </div>
@@ -121,13 +123,13 @@ function FilterSidebarInner({
 
 
                 {/* Rating */}
-                <div className="pt-3 border-t border-slate-100/80">
-                    <h4 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 mb-2 px-1">
+                <div className="pt-3 border-t border-slate-100">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2 px-1">
                         {t("shopPage.rating")}
                     </h4>
                     <button
                         onClick={() => onRatingChange(minRating === 4 ? 0 : 4)}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg font-semibold text-xs transition-all duration-200 ${minRating === 4
+                        className={`flex items-center gap-1.5 h-9 px-3 rounded-xl font-semibold text-sm transition-all duration-200 ${minRating === 4
                             ? "bg-amber-50 text-amber-700 border border-amber-200 shadow-sm"
                             : "text-slate-600 hover:bg-slate-50 bg-white border border-slate-100"
                             }`}
@@ -137,13 +139,13 @@ function FilterSidebarInner({
                 </div>
 
                 {/* Stock & Free Shipping */}
-                <div className="pt-3 border-t border-slate-100/80 space-y-2">
+                <div className="pt-3 border-t border-slate-100 space-y-2">
                     <label className="flex items-center gap-2 cursor-pointer group">
                         <input
                             type="checkbox"
                             checked={inStockOnly}
                             onChange={(e) => { onInStockChange(e.target.checked); onPageReset(); }}
-                            className="w-4 h-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-300 transition-all"
+                            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500/30 transition-all"
                         />
                         <span className="text-xs font-semibold text-slate-600 group-hover:text-slate-900 transition-colors">
                             {t("shopPage.inStockOnly")}
@@ -154,7 +156,7 @@ function FilterSidebarInner({
                             type="checkbox"
                             checked={freeShippingOnly}
                             onChange={(e) => { onFreeShippingChange(e.target.checked); onPageReset(); }}
-                            className="w-4 h-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-300 transition-all"
+                            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500/30 transition-all"
                         />
                         <span className="text-xs font-semibold text-slate-600 group-hover:text-slate-900 transition-colors">
                             {t("shopPage.freeShippingOnly")}

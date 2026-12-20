@@ -200,7 +200,7 @@ export default function AdminNewsletterPage() {
                     <button
                       onClick={() => handleDelete(sub.id)}
                       disabled={deletingId === sub.id}
-                      className="p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-40"
+                      className="p-2 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-500/10 transition-colors disabled:opacity-40"
                     >
                       {deletingId === sub.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                     </button>

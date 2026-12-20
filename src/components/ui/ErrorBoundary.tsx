@@ -15,6 +15,18 @@
 
 import React from "react";
 
+// Class components cannot use the useLanguage hook; read the language cookie instead.
+function isEnglish(): boolean {
+    if (typeof document === "undefined") return false;
+    const match = document.cookie.match(/(?:^|;\s*)language=([^;]*)/);
+    if (match) return match[1] === "en";
+    try {
+        return localStorage.getItem("language") === "en";
+    } catch {
+        return false;
+    }
+}
+
 interface ErrorBoundaryProps {
     children: React.ReactNode;
     fallback?: React.ReactNode;
@@ -51,6 +63,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             if (this.props.fallback) {
                 return this.props.fallback;
             }
+            const en = isEnglish();
 
             return (
                 <div
@@ -65,10 +78,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 >
                     <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>⚠️</div>
                     <h3 style={{ color: "#dc2626", fontSize: "1.1rem", marginBottom: "0.5rem" }}>
-                        Đã xảy ra lỗi
+                        {en ? "Something went wrong" : "Đã xảy ra lỗi"}
                     </h3>
                     <p style={{ color: "#6b7280", fontSize: "0.9rem", marginBottom: "1rem" }}>
-                        Vui lòng tải lại trang hoặc thử lại sau.
+                        {en ? "Please reload the page or try again later." : "Vui lòng tải lại trang hoặc thử lại sau."}
                     </p>
                     <button
                         onClick={() => this.setState({ hasError: false, error: null })}
@@ -82,7 +95,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                             fontSize: "0.9rem",
                         }}
                     >
-                        Thử lại
+                        {en ? "Try again" : "Thử lại"}
                     </button>
                 </div>
             );

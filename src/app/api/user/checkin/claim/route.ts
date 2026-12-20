@@ -10,7 +10,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { applyRateLimit } from "@/lib/ratelimit";
-import crypto from "crypto";
+import crypto from "crypto";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 const CHECKIN_MILESTONES = [
     { points: 200, discountType: "FIXED", discountValue: 3, maxDiscount: 3, minOrderValue: 0, category: "shipping", description: "Miễn phí ship $3", descriptionEn: "Free shipping $3" },
@@ -25,14 +26,15 @@ function generateVoucherCode(milestonePoints: number): string {
 }
 
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     const userId = Number(session.user.id);
     if (!Number.isInteger(userId) || userId <= 0) {
-        return NextResponse.json({ error: "Invalid session" }, { status: 400 });
+        return NextResponse.json({ error: tr(lang, "Phiên đăng nhập không hợp lệ", "Invalid session") }, { status: 400 });
     }
 
     // Rate limit
@@ -46,7 +48,7 @@ export async function POST(req: NextRequest) {
         const milestone = CHECKIN_MILESTONES.find((m) => m.points === milestonePoints);
         if (!milestone) {
             return NextResponse.json(
-                { error: "Mốc thưởng không hợp lệ", errorEn: "Invalid milestone" },
+                { error: tr(lang, "Mốc thưởng không hợp lệ", "Invalid milestone"), errorEn: "Invalid milestone" },
                 { status: 400 }
             );
         }
@@ -58,12 +60,12 @@ export async function POST(req: NextRequest) {
         });
 
         if (!user) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy người dùng", "User not found") }, { status: 404 });
         }
 
         if ((Number(user.points) || 0) < milestone.points) {
             return NextResponse.json(
-                { error: "Bạn chưa đủ xu để nhận mốc thưởng này", errorEn: "Not enough points for this milestone" },
+                { error: tr(lang, "Bạn chưa đủ xu để nhận mốc thưởng này", "Not enough points for this milestone"), errorEn: "Not enough points for this milestone" },
                 { status: 400 }
             );
         }
@@ -83,7 +85,7 @@ export async function POST(req: NextRequest) {
         if (existingClaim) {
             return NextResponse.json(
                 {
-                    error: "Bạn đã nhận mốc thưởng này rồi",
+                    error: tr(lang, "Bạn đã nhận mốc thưởng này rồi", "You have already claimed this milestone"),
                     errorEn: "You have already claimed this milestone",
                     code: existingClaim.coupon.code,
                 },
@@ -133,6 +135,8 @@ export async function POST(req: NextRequest) {
                     type: "VOUCHER",
                     title: `Nhận voucher mốc ${milestone.points} Xu thành công!`,
                     message: `Bạn đã nhận mã ${code} - ${milestone.description}. Sử dụng khi thanh toán.`,
+                    titleEn: `Your ${milestone.points}-point voucher is ready!`,
+                    messageEn: `You received code ${code}. Use it at checkout.`,
                     link: "/profile/vouchers",
                 },
             });
@@ -150,11 +154,11 @@ export async function POST(req: NextRequest) {
             maxDiscount: milestone.maxDiscount,
             description: milestone.description,
             descriptionEn: milestone.descriptionEn,
-            message: `Nhận thành công mã ${code}!`,
+            message: lang === "en" ? `Successfully claimed code ${code}!` : `Nhận thành công mã ${code}!`,
             messageEn: `Successfully claimed code ${code}!`,
         });
     } catch (error) {
         logger.error("Claim milestone error", error as Error, { userId: String(userId) });
-        return NextResponse.json({ error: "Lỗi hệ thống khi nhận voucher" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi hệ thống khi nhận voucher", "System error while claiming the voucher") }, { status: 500 });
     }
 }

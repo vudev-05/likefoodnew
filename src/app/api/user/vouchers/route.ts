@@ -9,14 +9,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/prisma";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 // GET /api/user/vouchers - Get user's voucher wallet
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
         }
 
         const searchParams = request.nextUrl.searchParams;
@@ -73,7 +75,7 @@ export async function GET(request: NextRequest) {
         // best-effort logging
         logger.error("[user-vouchers] failed to load", error as Error, { context: "user-vouchers-api" });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi tải voucher" },
+            { error: tr(lang, "Có lỗi xảy ra khi tải voucher", "Something went wrong while loading vouchers") },
             { status: 500 }
         );
     }

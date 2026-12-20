@@ -10,6 +10,7 @@
 import { useState, useRef, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import { Shield, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -116,29 +117,29 @@ function TwoFactorContent() {
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-900 flex items-center justify-center p-4">
+        <div className="min-h-screen flex items-center justify-center px-4 py-10 sm:py-14">
             <motion.div
-                initial={{ opacity: 0, y: 24 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
-                className="bg-white rounded-[2.5rem] shadow-2xl p-10 w-full max-w-md text-center"
+                transition={{ duration: 0.4 }}
+                className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8 w-full max-w-md text-center"
             >
                 <motion.div
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    transition={{ type: "spring", stiffness: 200, delay: 0.2 }}
-                    className="w-20 h-20 bg-emerald-500 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-2xl shadow-emerald-500/30"
+                    transition={{ duration: 0.4, delay: 0.1, ease: EASE_OUT }}
+                    className="w-16 h-16 bg-emerald-500 rounded-2xl flex items-center justify-center mx-auto mb-6"
                 >
-                    <Shield className="w-10 h-10 text-white" />
+                    <Shield className="w-8 h-8 text-white" />
                 </motion.div>
 
-                <h1 className="text-3xl font-black uppercase tracking-tight text-slate-900 mb-2">
+                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-2">
                     {t("auth.twoFactorAuthTitle")}
                 </h1>
                 <p className="text-slate-500 font-medium mb-1">
                     {t("auth.enter6Digits2FA")}
                 </p>
-                <p className="text-emerald-600 font-black mb-8">{email}</p>
+                <p className="text-emerald-600 font-extrabold mb-6">{email}</p>
 
                 {/* OTP Input */}
                 <div className="flex gap-3 justify-center mb-6" onPaste={handlePaste}>
@@ -152,10 +153,10 @@ function TwoFactorContent() {
                             value={digit}
                             onChange={e => handleOtpChange(i, e.target.value)}
                             onKeyDown={e => handleKeyDown(i, e)}
-                            initial={{ scale: 0.8, opacity: 0 }}
+                            initial={{ scale: 0.96, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             transition={{ delay: 0.1 * i }}
-                            className={`w-12 h-14 text-center text-2xl font-black rounded-2xl border-2 outline-none transition-all ${digit
+                            className={`w-11 h-12 text-center text-xl font-bold rounded-xl border-2 outline-none transition-all ${digit
                                 ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                                 : "border-slate-200 bg-slate-50 text-slate-900 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10"
                                 }`}
@@ -166,7 +167,7 @@ function TwoFactorContent() {
                 <button
                     onClick={() => handleVerify()}
                     disabled={isVerifying || otp.join("").length !== 6}
-                    className="w-full py-4 rounded-2xl bg-slate-900 hover:bg-emerald-600 text-white font-bold uppercase tracking-widest text-sm transition-all disabled:opacity-50 flex items-center justify-center gap-2 mb-6"
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition-all disabled:opacity-50 flex items-center justify-center gap-2 mb-6"
                 >
                     {isVerifying ? <><Loader2 className="w-4 h-4 animate-spin" /> {t("auth.verifying2FA")}</> : t("auth.confirm2FA")}
                 </button>
@@ -180,7 +181,7 @@ function TwoFactorContent() {
                     {canResend ? t("auth.resend2FA") : `${t("auth.resend2FAIn")} ${countdown}s`}
                 </button>
 
-                <div className="mt-8 pt-6 border-t border-slate-50">
+                <div className="mt-6 pt-5 border-t border-slate-50">
                     <Link href="/login" className="text-xs text-slate-400 font-medium hover:text-emerald-600">
                         ← {t("auth.backToLogin3")}
                     </Link>

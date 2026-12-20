@@ -44,6 +44,8 @@ const COMMANDS: CommandItem[] = [
   // Điều hướng
   { id: 'nav-dashboard', label: 'Bảng điều khiển', icon: Home, href: '/admin', category: 'Điều hướng' },
   { id: 'nav-orders', label: 'Đơn hàng', icon: ClipboardList, href: '/admin/orders', category: 'Điều hướng' },
+  { id: 'nav-refunds', label: 'Yêu cầu hoàn tiền', icon: ClipboardList, href: '/admin/refunds', category: 'Điều hướng' },
+  { id: 'nav-referrals', label: 'Rút tiền giới thiệu', icon: Users, href: '/admin/referrals', category: 'Điều hướng' },
   { id: 'nav-products', label: 'Sản phẩm', icon: Package, href: '/admin/products', category: 'Điều hướng' },
   { id: 'nav-customers', label: 'Khách hàng', icon: Users, href: '/admin/customers', category: 'Điều hướng' },
   { id: 'nav-inventory', label: 'Kho hàng', icon: Database, href: '/admin/inventory', category: 'Điều hướng' },
@@ -158,7 +160,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             </kbd>
             <button 
               onClick={() => onOpenChange(false)}
-              className="p-1 rounded-md text-zinc-500 hover:text-zinc-300"
+              className="p-1 rounded-xl text-zinc-500 hover:text-zinc-300"
             >
               <X className="h-4 w-4" />
             </button>

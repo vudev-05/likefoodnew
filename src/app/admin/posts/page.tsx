@@ -102,7 +102,7 @@ export default function AdminPostsPage() {
                     <p className="text-sm text-slate-400 mt-0.5">Quản lý nội dung tin tức và Blog trên hệ thống.</p>
                 </div>
                 <Link href="/admin/posts/new">
-                    <Button className="px-4 py-2 rounded-md bg-emerald-500 hover:bg-teal-400 text-white font-semibold shadow-lg shadow-teal-500/20 gap-2">
+                    <Button className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-teal-400 text-white font-semibold shadow-lg shadow-teal-500/20 gap-2">
                         <Plus className="w-4 h-4" /> Thêm bài viết
                     </Button>
                 </Link>
@@ -200,18 +200,18 @@ export default function AdminPostsPage() {
                                     <td className="px-4 py-4">
                                         <div className="flex items-center gap-1">
                                             <Link href={`/posts/${post.slug}`} target="_blank">
-                                                <button className="p-2 rounded-md hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors" title="Xem bài viết">
+                                                <button className="p-2 rounded-xl hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors" title="Xem bài viết">
                                                     <Eye className="w-4 h-4" />
                                                 </button>
                                             </Link>
                                             <Link href={`/admin/posts/${post.id}/edit`}>
-                                                <button className="p-2 rounded-md hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors" title="Sửa">
+                                                <button className="p-2 rounded-xl hover:bg-white text-slate-400 hover:text-emerald-600 transition-colors" title="Sửa">
                                                     <Edit className="w-4 h-4" />
                                                 </button>
                                             </Link>
                                             <button
                                                 onClick={() => setDeleteId(post.id)}
-                                                className="p-2 rounded-md hover:bg-white text-slate-400 hover:text-red-600 transition-colors"
+                                                className="p-2 rounded-xl hover:bg-white text-slate-400 hover:text-red-600 transition-colors"
                                                 title="Xóa"
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -234,7 +234,7 @@ export default function AdminPostsPage() {
                             <button
                                 onClick={() => setPage(Math.max(1, page - 1))}
                                 disabled={page <= 1}
-                                className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
+                                className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
                             >
                                 <ChevronLeft className="w-4 h-4 mx-auto" />
                             </button>
@@ -242,7 +242,7 @@ export default function AdminPostsPage() {
                                 <button
                                     key={i + 1}
                                     onClick={() => setPage(i + 1)}
-                                    className={`h-8 w-8 rounded-md text-xs font-medium transition-colors ${page === i + 1
+                                    className={`h-8 w-8 rounded-xl text-xs font-medium transition-colors ${page === i + 1
                                         ? "bg-emerald-500 text-white"
                                         : "border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700"
                                         }`}
@@ -253,7 +253,7 @@ export default function AdminPostsPage() {
                             <button
                                 onClick={() => setPage(Math.min(totalPages, page + 1))}
                                 disabled={page >= totalPages}
-                                className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
+                                className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40 transition-colors"
                             >
                                 <ChevronRight className="w-4 h-4 mx-auto" />
                             </button>
@@ -287,7 +287,7 @@ export default function AdminPostsPage() {
                             <div className="flex gap-3">
                                 <Button
                                     onClick={() => setDeleteId(null)}
-                                    className="flex-1 h-10 rounded-lg border border-slate-300 text-slate-600 hover:bg-white font-medium"
+                                    className="flex-1 h-10 rounded-xl border border-slate-300 text-slate-600 hover:bg-white font-medium"
                                     variant="outline"
                                 >
                                     Hủy
@@ -295,7 +295,7 @@ export default function AdminPostsPage() {
                                 <Button
                                     onClick={confirmDelete}
                                     disabled={isDeleting}
-                                    className="flex-1 h-10 rounded-lg bg-red-500 hover:bg-red-400 text-white font-semibold shadow-lg shadow-red-500/20"
+                                    className="flex-1 h-10 rounded-xl bg-red-500 hover:bg-red-400 text-white font-semibold shadow-lg shadow-red-500/20"
                                 >
                                     {isDeleting ? <Loader2 className="w-5 h-5 animate-spin" /> : "Xóa ngay"}
                                 </Button>

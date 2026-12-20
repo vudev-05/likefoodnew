@@ -12,6 +12,7 @@ import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import Stripe from "stripe";
 import { getSystemSettingTrimmed } from "@/lib/system-settings";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 async function getStripeClient(): Promise<Stripe | null> {
     const secret =
@@ -25,10 +26,11 @@ async function getStripeClient(): Promise<Stripe | null> {
 }
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session || !session.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Bạn chưa đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     const stripe = await getStripeClient();
@@ -40,7 +42,7 @@ export async function POST(req: Request) {
         const { orderId } = await req.json();
 
         if (!orderId) {
-            return NextResponse.json({ error: "Missing orderId" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Thiếu mã đơn hàng", "Missing orderId") }, { status: 400 });
         }
 
         const order = await prisma.order.findFirst({
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
         });
 
         if (!order) {
-            return NextResponse.json({ error: "Order not found" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Không tìm thấy đơn hàng", "Order not found") }, { status: 404 });
         }
 
         const amount = Math.round(order.total * 100);
@@ -84,7 +86,7 @@ export async function POST(req: Request) {
             userId: String(Number(session?.user?.id)),
         });
         return NextResponse.json(
-            { error: "Khong the tao payment intent, vui long thu lai" },
+            { error: tr(lang, "Khong the tao payment intent, vui long thu lai", "Could not create the payment, please try again") },
             { status: 500 }
         );
     }

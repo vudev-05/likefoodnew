@@ -9,11 +9,14 @@ export interface FeaturedProduct {
     id: number;
     slug?: string;
     name: string;
+    nameEn?: string | null;
     price: number;
     basePrice?: number;
     image?: string | null;
     category?: string;
+    categoryEn?: string | null;
     description?: string | null;
+    descriptionEn?: string | null;
     colorLabel?: string;
 }
 

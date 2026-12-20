@@ -124,7 +124,7 @@ export function AdminButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors border',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-colors border',
         variants[variant],
         sizes[size],
         disabled && 'opacity-50 cursor-not-allowed',

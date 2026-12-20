@@ -12,41 +12,43 @@ import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { logger } from "@/lib/logger";
-import { applyRateLimit } from "@/lib/ratelimit";
+import { applyRateLimit } from "@/lib/ratelimit";
+import { getRequestLanguage, tr, type Lang } from "@/lib/i18n/server";
 
-const changePasswordSchema = z.object({
-    currentPassword: z.string().min(1, "Mật khẩu hiện tại không được để trống"),
+const changePasswordSchema = (lang: Lang) => z.object({
+    currentPassword: z.string().min(1, tr(lang, "Mật khẩu hiện tại không được để trống", "Current password is required")),
     newPassword: z.string()
-        .min(8, "Mật khẩu mới phải có ít nhất 8 ký tự")
-        .regex(/[A-Z]/, "Mật khẩu phải có ít nhất 1 chữ hoa")
-        .regex(/[a-z]/, "Mật khẩu phải có ít nhất 1 chữ thường")
-        .regex(/[0-9]/, "Mật khẩu phải có ít nhất 1 số")
-        .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, "Mật khẩu phải có ít nhất 1 ký tự đặc biệt"),
+        .min(8, tr(lang, "Mật khẩu mới phải có ít nhất 8 ký tự", "New password must be at least 8 characters"))
+        .regex(/[A-Z]/, tr(lang, "Mật khẩu phải có ít nhất 1 chữ hoa", "Password must contain at least 1 uppercase letter"))
+        .regex(/[a-z]/, tr(lang, "Mật khẩu phải có ít nhất 1 chữ thường", "Password must contain at least 1 lowercase letter"))
+        .regex(/[0-9]/, tr(lang, "Mật khẩu phải có ít nhất 1 số", "Password must contain at least 1 number"))
+        .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, tr(lang, "Mật khẩu phải có ít nhất 1 ký tự đặc biệt", "Password must contain at least 1 special character")),
     confirmPassword: z.string(),
 }).refine(data => data.newPassword === data.confirmPassword, {
-    message: "Mật khẩu xác nhận không khớp",
+    message: tr(lang, "Mật khẩu xác nhận không khớp", "Passwords do not match"),
     path: ["confirmPassword"],
 });
 
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
-            return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+            return NextResponse.json({ error: tr(lang, "Chưa đăng nhập", "You are not signed in") }, { status: 401 });
         }
 
         // Rate limit password changes: 5 per hour per user
         const identifier = `user:${session.user.id}`;
         const rl = await applyRateLimit(identifier, null, { windowMs: 60 * 60 * 1000, maxRequests: 5 });
         if (!rl.success) {
-            return NextResponse.json({ error: "Quá nhiều yêu cầu. Vui lòng thử lại sau." }, { status: 429 });
+            return NextResponse.json({ error: tr(lang, "Quá nhiều yêu cầu. Vui lòng thử lại sau.", "Too many requests. Please try again later.") }, { status: 429 });
         }
 
         const body = await req.json();
-        const parsed = changePasswordSchema.safeParse(body);
+        const parsed = changePasswordSchema(lang).safeParse(body);
         if (!parsed.success) {
             const firstError = parsed.error.flatten().fieldErrors;
-            const firstMsg = Object.values(firstError).flat()[0] ?? "Dữ liệu không hợp lệ";
+            const firstMsg = Object.values(firstError).flat()[0] ?? tr(lang, "Dữ liệu không hợp lệ", "Invalid data");
             return NextResponse.json(
                 { error: firstMsg },
                 { status: 400 }
@@ -63,7 +65,7 @@ export async function POST(req: NextRequest) {
 
         if (!user || !user.password) {
             return NextResponse.json(
-                { error: "Tài khoản không hỗ trợ đổi mật khẩu (OAuth account)" },
+                { error: tr(lang, "Tài khoản không hỗ trợ đổi mật khẩu (OAuth account)", "This account does not support changing the password (OAuth account)") },
                 { status: 400 }
             );
         }
@@ -72,7 +74,7 @@ export async function POST(req: NextRequest) {
         const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password);
         if (!isCurrentPasswordValid) {
             return NextResponse.json(
-                { error: "Mật khẩu hiện tại không đúng" },
+                { error: tr(lang, "Mật khẩu hiện tại không đúng", "Current password is incorrect") },
                 { status: 400 }
             );
         }
@@ -81,7 +83,7 @@ export async function POST(req: NextRequest) {
         const isSamePassword = await bcrypt.compare(newPassword, user.password);
         if (isSamePassword) {
             return NextResponse.json(
-                { error: "Mật khẩu mới phải khác mật khẩu hiện tại" },
+                { error: tr(lang, "Mật khẩu mới phải khác mật khẩu hiện tại", "New password must be different from your current password") },
                 { status: 400 }
             );
         }
@@ -93,11 +95,11 @@ export async function POST(req: NextRequest) {
             data: { password: hashedPassword },
         });
 
-        return NextResponse.json({ message: "Đổi mật khẩu thành công" });
+        return NextResponse.json({ message: tr(lang, "Đổi mật khẩu thành công", "Password changed successfully") });
     } catch (error) {
         logger.error("Change password error", error as Error, { context: "change-password" });
         return NextResponse.json(
-            { error: "Đã xảy ra lỗi. Vui lòng thử lại." },
+            { error: tr(lang, "Đã xảy ra lỗi. Vui lòng thử lại.", "Something went wrong. Please try again.") },
             { status: 500 }
         );
     }

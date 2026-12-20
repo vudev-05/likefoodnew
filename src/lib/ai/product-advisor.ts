@@ -8,6 +8,8 @@
 
 import { callGPTJSON } from "@/lib/ai/ai-provider";
 import prisma from "@/lib/prisma";
+import { VISIBLE_PRODUCT_WHERE } from "@/lib/ai/catalog";
+import { excludeDemoReviewsWhere } from "@/lib/reviews/demo";
 import type {
   ProductComparison,
   ProductComparisonItem,
@@ -37,7 +39,7 @@ interface ProductRecord {
 
 async function loadProducts(ids: number[]): Promise<ProductRecord[]> {
   const products = await prisma.product.findMany({
-    where: { id: { in: ids }, isDeleted: false },
+    where: { id: { in: ids }, ...VISIBLE_PRODUCT_WHERE },
     select: {
       id: true, name: true, slug: true, description: true,
       price: true, salePrice: true, isOnSale: true, category: true,
@@ -58,7 +60,7 @@ export async function compareProducts(productIds: number[]): Promise<ProductComp
 
   // Get reviews for each product
   const reviews = await prisma.review.findMany({
-    where: { productId: { in: productIds }, status: "APPROVED" },
+    where: { productId: { in: productIds }, status: "APPROVED", ...excludeDemoReviewsWhere() },
     select: { productId: true, rating: true, comment: true },
     take: 30,
   });
@@ -157,7 +159,7 @@ export async function getProductStrengthsWeaknesses(productId: number): Promise<
     where: {
       category: product.category,
       id: { not: productId },
-      isDeleted: false,
+      ...VISIBLE_PRODUCT_WHERE,
       inventory: { gt: 0 },
     },
     select: { id: true, name: true, slug: true, price: true, salePrice: true, isOnSale: true, soldCount: true, ratingAvg: true },
@@ -228,7 +230,7 @@ export async function getAdvisorResponse(
   if (isComparison) {
     // Try to extract product names from query
     const products = await prisma.product.findMany({
-      where: { isDeleted: false, inventory: { gt: 0 } },
+      where: { ...VISIBLE_PRODUCT_WHERE, inventory: { gt: 0 } },
       select: { id: true, name: true },
       take: 100,
     });
@@ -255,7 +257,7 @@ export async function getAdvisorResponse(
 
   // General advisor: find relevant products and provide advice
   const products = await prisma.product.findMany({
-    where: { isDeleted: false, inventory: { gt: 0 } },
+    where: { ...VISIBLE_PRODUCT_WHERE, inventory: { gt: 0 } },
     select: { id: true, name: true, slug: true, price: true, salePrice: true, isOnSale: true, image: true, category: true, soldCount: true, ratingAvg: true },
     orderBy: [{ soldCount: "desc" }],
     take: 30,

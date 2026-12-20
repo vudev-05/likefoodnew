@@ -35,7 +35,7 @@ export function ProductCardSkeleton() {
  */
 export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {Array.from({ length: count }).map((_, i) => (
                 <ProductCardSkeleton key={i} />
             ))}
@@ -49,7 +49,7 @@ export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
 export function ProductDetailSkeleton() {
     return (
         <div className="min-h-screen bg-slate-50 pt-6 pb-20">
-            <div className="w-full mx-auto px-6 sm:px-10 lg:px-[8%]">
+            <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="mb-8">
                     <Skeleton className="h-4 w-64 mb-4" />
                     <Skeleton className="h-4 w-32" />
@@ -58,7 +58,7 @@ export function ProductDetailSkeleton() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-20">
                     {/* Image Gallery Skeleton */}
                     <div className="max-w-[500px] mx-auto w-full lg:mx-0">
-                        <Skeleton className="w-full aspect-square rounded-[3rem]" />
+                        <Skeleton className="w-full aspect-square rounded-2xl" />
                     </div>
 
                     {/* Product Info Skeleton */}
@@ -86,7 +86,7 @@ export function ProductDetailSkeleton() {
 export function CartItemSkeleton() {
     return (
         <div className="flex gap-8 pb-10 border-b border-slate-200">
-            <Skeleton className="w-28 h-28 md:w-40 md:h-40 rounded-[2rem] flex-shrink-0" />
+            <Skeleton className="w-28 h-28 md:w-40 md:h-40 rounded-2xl flex-shrink-0" />
             <div className="flex-1 flex flex-col justify-between py-2">
                 <div>
                     <Skeleton className="h-6 w-3/4 mb-2" />
@@ -106,7 +106,7 @@ export function CartItemSkeleton() {
  */
 export function CartPageSkeleton() {
     return (
-        <div className="w-full mx-auto px-6 sm:px-10 lg:px-[8%] py-20 bg-slate-50 min-h-screen">
+        <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6 bg-slate-50 min-h-screen">
             <Skeleton className="h-4 w-48 mb-12" />
             <Skeleton className="h-12 w-64 mb-16" />
 
@@ -120,7 +120,7 @@ export function CartPageSkeleton() {
                 </div>
 
                 <div className="lg:col-span-4 mt-16 lg:mt-0">
-                    <div className="bg-white rounded-[3rem] p-10 border border-slate-100 shadow-xl">
+                    <div className="bg-white rounded-2xl p-10 border border-slate-100 shadow-xl">
                         <Skeleton className="h-8 w-48 mb-8" />
                         <div className="space-y-6 mb-10">
                             <Skeleton className="h-6 w-full" />

@@ -9,6 +9,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 // ── Context ──
 const DialogContext = React.createContext<{
@@ -74,6 +75,7 @@ export function DialogContent({
     onInteractOutside?: () => void;
 }) {
     const { open, onOpenChange } = React.useContext(DialogContext);
+    const { isVietnamese } = useLanguage();
 
     React.useEffect(() => {
         if (open) {
@@ -118,7 +120,7 @@ export function DialogContent({
                     type="button"
                     onClick={() => onOpenChange(false)}
                     className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                    aria-label="Close dialog"
+                    aria-label={isVietnamese ? "Đóng hộp thoại" : "Close dialog"}
                 >
                     <X className="w-4 h-4" />
                 </button>

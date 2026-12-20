@@ -61,3 +61,6 @@ nginx/ssl/
 # .env.production is excluded above in env files section
 scripts/setup-vps-full.sh
 
+# database dumps & runtime logs (never commit)
+/deploy/db/
+/logs/

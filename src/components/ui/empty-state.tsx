@@ -23,15 +23,15 @@ export default function EmptyState({
     className,
 }: EmptyStateProps) {
     return (
-        <div className={cn("flex flex-col items-center justify-center text-center py-16 px-8", className)}>
-            <div className="w-20 h-20 rounded-3xl bg-slate-50 flex items-center justify-center mb-6">
-                <Icon className="w-10 h-10 text-slate-300" />
+        <div className={cn("flex flex-col items-center justify-center text-center py-10 px-6 bg-white border border-slate-100 rounded-2xl shadow-sm", className)}>
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
+                <Icon className="w-6 h-6 text-slate-400" />
             </div>
-            <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-2">
+            <h3 className="text-base font-bold text-slate-900 mb-1">
                 {title}
             </h3>
             {description && (
-                <p className="text-sm text-slate-500 font-medium max-w-sm mb-6">
+                <p className="text-sm text-slate-500 max-w-sm mb-5">
                     {description}
                 </p>
             )}

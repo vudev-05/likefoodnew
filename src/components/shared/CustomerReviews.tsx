@@ -8,6 +8,7 @@
  */
 
 import { motion, AnimatePresence } from "framer-motion";
+import { EASE_OUT } from "@/lib/motion";
 import { ChevronLeft, ChevronRight, Star, Quote } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { logger } from "@/lib/logger";
@@ -204,7 +205,7 @@ export default function CustomerReviews() {
     if (loading) {
         return (
             <section className="bg-gradient-to-b from-white to-slate-50 py-6 md:py-10 flex items-center justify-center min-h-[400px]">
-                <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+                <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-200 border-t-primary"></div>
             </section>
         );
     }
@@ -212,8 +213,8 @@ export default function CustomerReviews() {
     if (reviews.length === 0) {
         return (
             <section className="bg-gradient-to-b from-white to-slate-50 py-6 md:py-10">
-                <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%]">
-                    <h2 className="text-3xl font-bold text-slate-900 mb-4">{isVi ? "Khách hàng" : "What customers"} <span className="text-primary">{isVi ? "nói gì?" : "say?"}</span></h2>
+                <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px]">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-3">{isVi ? "Khách hàng" : "What customers"} <span className="text-primary">{isVi ? "nói gì?" : "say?"}</span></h2>
                     <p className="text-slate-600 italic">{isVi ? "Chưa có đánh giá nào. Hãy là người đầu tiên!" : "No reviews yet. Be the first one!"}</p>
                 </div>
             </section>
@@ -224,10 +225,10 @@ export default function CustomerReviews() {
 
     return (
         <section className="bg-gradient-to-b from-white to-slate-50 py-6 md:py-10">
-            <div className="w-full mx-auto px-4 sm:px-6 lg:px-[6%]">
+            <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1320px]">
                 {/* Section Header */}
                 <div className="text-center mb-6">
-                    <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">
+                    <h2 className="text-lg md:text-xl font-extrabold uppercase tracking-wide text-slate-800 mb-2">
                         {isVi ? "Khách hàng" : "What customers"} <span className="text-primary">{isVi ? "nói gì?" : "say?"}</span>
                     </h2>
                     <p className="text-lg text-slate-600 font-medium">
@@ -241,9 +242,9 @@ export default function CustomerReviews() {
                         {/* Previous Review (Left - Faded with Animation) */}
                         <motion.div
                             key={`prev-${currentIndex}`}
-                            initial={{ opacity: 0, x: -50 }}
+                            initial={{ opacity: 0, x: -12 }}
                             animate={{ opacity: 0.3, x: 0 }}
-                            transition={{ duration: 0.5 }}
+                            transition={{ duration: 0.35, ease: EASE_OUT }}
                             className="hidden lg:block absolute left-0 lg:left-[4%] top-1/2 -translate-y-1/2 w-[300px] scale-[0.8] pointer-events-none group/preview"
                         >
                             <div className="bg-white rounded-2xl p-6 shadow-lg blur-[1px] relative overflow-hidden">
@@ -274,14 +275,14 @@ export default function CustomerReviews() {
                             <AnimatePresence mode="wait">
                                 <motion.div
                                     key={currentIndex}
-                                    initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                                    initial={{ opacity: 0, scale: 0.98, y: 10 }}
                                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                                    exit={{ opacity: 0, scale: 0.9, y: -20 }}
+                                    exit={{ opacity: 0, scale: 0.98, y: -6 }}
                                     transition={{
-                                        duration: 0.6,
-                                        ease: [0.22, 1, 0.36, 1] // Custom easing
+                                        duration: 0.35,
+                                        ease: EASE_OUT // Custom easing
                                     }}
-                                    className="bg-white rounded-2xl p-6 md:p-8 shadow-2xl relative overflow-hidden group"
+                                    className="bg-white rounded-2xl p-6 md:p-8 shadow-md border border-slate-100 relative overflow-hidden group"
                                 >
                                     {/* Animated Gradient Background */}
                                     <div className="absolute inset-0 bg-gradient-to-br from-orange-50 via-white to-pink-50 opacity-60"></div>
@@ -290,9 +291,9 @@ export default function CustomerReviews() {
 
                                     {/* Quote Icon with Animation */}
                                     <motion.div
-                                        initial={{ scale: 0, rotate: -180 }}
-                                        animate={{ scale: 1, rotate: 0 }}
-                                        transition={{ delay: 0.3, duration: 0.5 }}
+                                        initial={{ opacity: 0 }}
+                                        animate={{ opacity: 1 }}
+                                        transition={{ delay: 0.1, duration: 0.25 }}
                                         className="absolute top-6 left-6 opacity-10"
                                     >
                                         <Quote className="w-10 h-10 text-primary" />
@@ -309,9 +310,9 @@ export default function CustomerReviews() {
                                             {[...Array(currentTestimonial.rating)].map((_, i) => (
                                                 <motion.div
                                                     key={i}
-                                                    initial={{ scale: 0, rotate: -180 }}
-                                                    animate={{ scale: 1, rotate: 0 }}
-                                                    transition={{ delay: 0.3 + i * 0.1 }}
+                                                    initial={{ scale: 0.6, opacity: 0 }}
+                                                    animate={{ scale: 1, opacity: 1 }}
+                                                    transition={{ duration: 0.25, delay: Math.min(i * 0.04, 0.2) }}
                                                 >
                                                     <Star className="w-4 h-4 fill-amber-400 text-amber-400 drop-shadow-md" />
                                                 </motion.div>
@@ -322,7 +323,7 @@ export default function CustomerReviews() {
                                         <motion.p
                                             initial={{ opacity: 0 }}
                                             animate={{ opacity: 1 }}
-                                            transition={{ delay: 0.4, duration: 0.6 }}
+                                            transition={{ delay: 0.08, duration: 0.3 }}
                                             className="text-base md:text-lg text-slate-700 text-center mb-5 leading-relaxed font-medium italic"
                                         >
                                             &ldquo;{currentTestimonial.quote}&rdquo;
@@ -330,9 +331,9 @@ export default function CustomerReviews() {
 
                                         {/* Author with Slide Up */}
                                         <motion.div
-                                            initial={{ opacity: 0, y: 20 }}
+                                            initial={{ opacity: 0, y: 8 }}
                                             animate={{ opacity: 1, y: 0 }}
-                                            transition={{ delay: 0.5, duration: 0.5 }}
+                                            transition={{ delay: 0.12, duration: 0.3 }}
                                             className="flex flex-col items-center gap-2"
                                         >
                                             <div className="text-3xl lg:text-4xl">{currentTestimonial.avatar}</div>
@@ -353,9 +354,9 @@ export default function CustomerReviews() {
                         {/* Next Review (Right - Faded with Animation) */}
                         <motion.div
                             key={`next-${currentIndex}`}
-                            initial={{ opacity: 0, x: 50 }}
+                            initial={{ opacity: 0, x: 12 }}
                             animate={{ opacity: 0.3, x: 0 }}
-                            transition={{ duration: 0.5 }}
+                            transition={{ duration: 0.35, ease: EASE_OUT }}
                             className="hidden lg:block absolute right-0 lg:right-[4%] top-1/2 -translate-y-1/2 w-[300px] scale-[0.8] pointer-events-none group/preview"
                         >
                             <div className="bg-white rounded-2xl p-6 shadow-lg blur-[1px] relative overflow-hidden">

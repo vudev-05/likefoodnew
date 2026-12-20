@@ -99,7 +99,7 @@ function QuantitySelectorComponent({
                 onChange={handleInputChange}
                 disabled={disabled}
                 className={cn(
-                    "text-center font-black text-slate-900 border-x border-slate-200 bg-transparent outline-none",
+                    "text-center font-extrabold text-slate-900 border-x border-slate-200 bg-transparent outline-none",
                     s.input
                 )}
                 aria-label={t("shop.quantityValue")}

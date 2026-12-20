@@ -11,7 +11,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { Card, CardFooter } from "@/components/ui/card";
 import { useState, useCallback, memo } from "react";
-import QuickViewModal from "./QuickViewModal";
+import dynamic from "next/dynamic";
+
+// The quick-view dialog is only downloaded and mounted when a shopper opens it.
+const QuickViewModal = dynamic(() => import("./QuickViewModal"), { ssr: false });
 import QuickAddButton from "./QuickAddButton";
 import WishlistButton from "./WishlistButton";
 import { useRouter } from "next/navigation";
@@ -161,7 +164,7 @@ function ProductCardList({ product, meta }: { product: ProductCardProduct; meta:
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(meta.productUrl); } }}
             tabIndex={0}
             role="article"
-            aria-label={product.name}
+            aria-label={(!isVietnamese && product.nameEn ? product.nameEn : product.name)}
             onMouseEnter={() => { router.prefetch(meta.productUrl); setIsHovered(true); }}
             onMouseLeave={() => setIsHovered(false)}
             className={`group flex gap-0 bg-white rounded-2xl overflow-hidden cursor-pointer border border-slate-100 transition-all duration-300 ${isHovered ? "shadow-[0_8px_32px_rgba(0,0,0,0.10)] -translate-y-0.5" : "shadow-[0_2px_8px_rgba(0,0,0,0.04)]"} ${product.inventory <= 0 ? "opacity-80 grayscale-[0.2]" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2`}
@@ -170,7 +173,7 @@ function ProductCardList({ product, meta }: { product: ProductCardProduct; meta:
             <div className="relative shrink-0 w-36 sm:w-44 h-36 sm:h-44 bg-gradient-to-br from-slate-50 via-white to-emerald-50/30 overflow-hidden">
                 {!imageLoaded && !imgError && <div className="absolute inset-0 bg-gradient-to-br from-slate-100 to-slate-200 animate-pulse" />}
                 {product.image && !imgError ? (
-                    <Image src={product.image} alt={product.name} fill
+                    <Image src={product.image} alt={(!isVietnamese && product.nameEn ? product.nameEn : product.name)} fill
                         className={`object-cover transition-all duration-500 ${imageLoaded ? "opacity-100" : "opacity-0"} ${isHovered ? "scale-105" : "scale-100"}`}
                         onLoad={() => setImageLoaded(true)}
                         onError={() => { setImgError(true); setImageLoaded(true); }}
@@ -226,12 +229,13 @@ function ProductCardList({ product, meta }: { product: ProductCardProduct; meta:
                         <button onClick={handleQuickView} aria-label={t('shop.quickView')} className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors">
                             <Eye className="w-4 h-4" />
                         </button>
-                        <WishlistButton productId={product.id} />
+                        <WishlistButton productId={product.id} productName={product.name} category={product.category} />
                         <QuickAddButton
                             product={{
                                 id: product.id,
                                 slug: product.slug || undefined,
                                 name: product.name,
+                                nameEn: product.nameEn || null,
                                 price: meta.currentPrice,
                                 originalPrice: meta.hasDiscount ? meta.basePriceForDiscount : undefined,
                                 salePrice: meta.hasDiscount ? meta.currentPrice : undefined,
@@ -245,7 +249,7 @@ function ProductCardList({ product, meta }: { product: ProductCardProduct; meta:
             </div>
 
             <div onClick={(e) => e.stopPropagation()}>
-                <QuickViewModal product={product} isOpen={isQuickViewOpen} onClose={() => setIsQuickViewOpen(false)} />
+                {isQuickViewOpen && <QuickViewModal product={product} isOpen={isQuickViewOpen} onClose={() => setIsQuickViewOpen(false)} />}
             </div>
         </div>
     );
@@ -282,16 +286,18 @@ function ProductCardGrid({ product, meta }: { product: ProductCardProduct; meta:
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleCardClick(); } }}
             tabIndex={0}
             role="article"
-            aria-label={product.name}
+            aria-label={(!isVietnamese && product.nameEn ? product.nameEn : product.name)}
             onMouseEnter={handleMouseEnter}
-            className="h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded-xl"
+            className="lf-reveal h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded-2xl"
         >
             <Card className="group bg-transparent shadow-none p-0 h-full cursor-pointer">
-                <div className={`relative overflow-hidden rounded-2xl bg-white border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_16px_40px_rgba(0,0,0,0.08)] hover:-translate-y-1 transition-all duration-400 flex flex-col h-full ${product.inventory <= 0 ? "grayscale-[0.3] opacity-90" : ""}`}>
+                <div className={`relative overflow-hidden rounded-2xl bg-white border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_28px_-12px_rgba(15,23,42,0.18)] hover:-translate-y-0.5 hover:border-slate-200 active:scale-[0.995] transition-[transform,box-shadow,border-color] duration-200 ease-out flex flex-col h-full ${product.inventory <= 0 ? "grayscale-[0.3] opacity-90" : ""}`}>
                     {/* Image Section */}
                     <ProductCardImage
                         productId={product.id}
-                        name={product.name}
+                        name={(!isVietnamese && product.nameEn ? product.nameEn : product.name)}
+                        trackName={product.name}
+                        category={product.category}
                         image={product.image}
                         inventory={product.inventory}
                         onQuickView={handleQuickView}
@@ -299,7 +305,7 @@ function ProductCardGrid({ product, meta }: { product: ProductCardProduct; meta:
                         lastAddedId={lastAddedId ? String(lastAddedId) : null}
                         discountPercent={meta.hasDiscount ? meta.discountPercent : undefined}
                         isFlashSale={meta.isCurrentlyFlashSale}
-                        badgeText={product.badgeText}
+                        badgeText={!isVietnamese && product.badgeTextEn ? product.badgeTextEn : product.badgeText}
                     />
 
                     {/* Info + Price Section */}
@@ -329,6 +335,7 @@ function ProductCardGrid({ product, meta }: { product: ProductCardProduct; meta:
                                 id: product.id,
                                 slug: product.slug || undefined,
                                 name: product.name,
+                                nameEn: product.nameEn || null,
                                 price: meta.currentPrice,
                                 originalPrice: meta.hasDiscount ? meta.basePriceForDiscount : undefined,
                                 salePrice: meta.hasDiscount ? meta.currentPrice : undefined,
@@ -342,7 +349,7 @@ function ProductCardGrid({ product, meta }: { product: ProductCardProduct; meta:
             </Card>
 
             <div onClick={(e) => e.stopPropagation()}>
-                <QuickViewModal product={product} isOpen={isQuickViewOpen} onClose={() => setIsQuickViewOpen(false)} />
+                {isQuickViewOpen && <QuickViewModal product={product} isOpen={isQuickViewOpen} onClose={() => setIsQuickViewOpen(false)} />}
             </div>
         </div>
     );

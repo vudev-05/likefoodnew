@@ -6,17 +6,34 @@
  */
 
 import { NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import prisma from "../../../../../lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { Prisma } from "../../../../../generated/client";
 import { logger } from "@/lib/logger";
+import { excludeDemoReviewsWhere } from "@/lib/reviews/demo";
+import { recomputeProductRating } from "@/lib/reviews/stats";
+import { withVerifiedPurchase } from "@/lib/reviews/verified";
+
+/** Product by slug, or by numeric id for legacy links. */
+function productLookupWhere(identifier: string): Prisma.productWhereInput {
+    const numId = Number(identifier);
+    return {
+        OR: [
+            { slug: identifier },
+            ...(identifier.trim() !== "" && Number.isInteger(numId) && numId > 0 ? [{ id: numId }] : []),
+        ],
+        isDeleted: false,
+    };
+}
 
 // GET reviews for a product
 export async function GET(
     req: Request,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     try {
         const { slug } = await params;
         const { searchParams } = new URL(req.url);
@@ -28,16 +45,18 @@ export async function GET(
 
         // Find product
         const product = await prisma.product.findFirst({
-            where: { OR: [...(Number.isFinite(Number()) ? [{ id: Number() }] : []), {  }] },
-            select: { id: true, ratingAvg: true, ratingCount: true },
+            where: productLookupWhere(slug),
+            select: { id: true },
         });
 
         if (!product) {
-            return NextResponse.json({ error: "Sản phẩm không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Sản phẩm không tồn tại", "Product does not exist") }, { status: 404 });
         }
 
         // Build where
-        const where: Prisma.reviewWhereInput = { productId: product.id, status: "APPROVED" };
+        // Demo reviews (seed users @demo.likefood.test) are never shown in production.
+        const baseWhere: Prisma.reviewWhereInput = { productId: product.id, status: "APPROVED", ...excludeDemoReviewsWhere() };
+        const where: Prisma.reviewWhereInput = { ...baseWhere };
         if (rating) where.rating = Number.parseInt(rating, 10);
         if (hasMedia) {
             where.media = { some: {} };
@@ -46,13 +65,17 @@ export async function GET(
         // Get rating distribution
         const ratingDistribution = await prisma.review.groupBy({
             by: ["rating"],
-            where: { productId: product.id, status: "APPROVED" },
+            where: baseWhere,
             _count: { rating: true },
         });
 
         const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+        let ratingSum = 0;
+        let ratingTotal = 0;
         ratingDistribution.forEach((r) => {
             distribution[r.rating] = r._count.rating;
+            ratingSum += r.rating * r._count.rating;
+            ratingTotal += r._count.rating;
         });
 
         const [reviews, total] = await Promise.all([
@@ -75,11 +98,14 @@ export async function GET(
             prisma.review.count({ where }),
         ]);
 
+        const reviewsWithBadge = await withVerifiedPurchase(reviews);
+
         return NextResponse.json({
-            reviews,
+            reviews: reviewsWithBadge,
+            // Summary is computed from the APPROVED reviews actually shown, never from stored counters.
             summary: {
-                average: product.ratingAvg,
-                total: product.ratingCount,
+                average: ratingTotal > 0 ? Math.round((ratingSum / ratingTotal) * 10) / 10 : 0,
+                total: ratingTotal,
                 distribution,
             },
             pagination: {
@@ -91,7 +117,7 @@ export async function GET(
         });
     } catch (error) {
         logger.error("Reviews fetch error", error as Error, { context: 'product-reviews-slug' });
-        return NextResponse.json({ error: "Lỗi khi tải đánh giá" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi tải đánh giá", "Failed to load reviews") }, { status: 500 });
     }
 }
 
@@ -100,9 +126,10 @@ export async function POST(
     req: Request,
     { params }: { params: Promise<{ slug: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui lòng đăng nhập" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     const { slug } = await params;
@@ -112,17 +139,17 @@ export async function POST(
         const { rating, comment, orderItemId, mediaUrls } = body;
 
         if (!rating || rating < 1 || rating > 5) {
-            return NextResponse.json({ error: "Đánh giá phải từ 1-5 sao" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Đánh giá phải từ 1-5 sao", "Rating must be between 1 and 5 stars") }, { status: 400 });
         }
 
         // Find product
         const product = await prisma.product.findFirst({
-            where: { OR: [...(Number.isFinite(Number()) ? [{ id: Number() }] : []), {  }] },
+            where: productLookupWhere(slug),
             select: { id: true },
         });
 
         if (!product) {
-            return NextResponse.json({ error: "Sản phẩm không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Sản phẩm không tồn tại", "Product does not exist") }, { status: 404 });
         }
 
         // Verify purchase - user must have bought this product
@@ -140,7 +167,7 @@ export async function POST(
 
         if (!purchasedItem) {
             return NextResponse.json(
-                { error: "Bạn cần mua sản phẩm này trước khi đánh giá" },
+                { error: tr(lang, "Bạn cần mua sản phẩm này trước khi đánh giá", "You need to purchase this product before reviewing it") },
                 { status: 403 }
             );
         }
@@ -150,7 +177,7 @@ export async function POST(
         const existingReview = purchasedItem.reviews;
         if (existingReview !== null && existingReview.status !== "REJECTED") {
             return NextResponse.json(
-                { error: "Bạn đã đánh giá sản phẩm này cho đơn hàng này rồi" },
+                { error: tr(lang, "Bạn đã đánh giá sản phẩm này cho đơn hàng này rồi", "You have already reviewed this product for this order") },
                 { status: 400 }
             );
         }
@@ -219,20 +246,8 @@ export async function POST(
                 });
             }
 
-            // Update product rating aggregates
-            const agg = await tx.review.aggregate({
-                where: { productId: product.id, status: "APPROVED" },
-                _avg: { rating: true },
-                _count: { rating: true },
-            });
-
-            await tx.product.update({
-                where: { id: product.id },
-                data: {
-                    ratingAvg: Math.round((agg._avg.rating || 0) * 10) / 10,
-                    ratingCount: agg._count.rating,
-                },
-            });
+            // Keep product rating stats honest (APPROVED reviews only)
+            await recomputeProductRating(product.id, tx);
 
             return newReview;
         });
@@ -240,6 +255,6 @@ export async function POST(
         return NextResponse.json(review, { status: 201 });
     } catch (error) {
         logger.error("Review creation error", error as Error, { context: "review-create", slug });
-        return NextResponse.json({ error: "Lỗi khi tạo đánh giá" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi tạo đánh giá", "Failed to submit review") }, { status: 500 });
     }
 }

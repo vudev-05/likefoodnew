@@ -10,15 +10,17 @@ import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 
-import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 // GET order timeline events
 export async function GET(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Vui lòng đăng nhập" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Please sign in") }, { status: 401 });
     }
 
     try {
@@ -36,7 +38,7 @@ export async function GET(
         });
 
         if (!order) {
-            return NextResponse.json({ error: "Đơn hàng không tồn tại" }, { status: 404 });
+            return NextResponse.json({ error: tr(lang, "Đơn hàng không tồn tại", "Order not found") }, { status: 404 });
         }
 
         return NextResponse.json({
@@ -46,6 +48,6 @@ export async function GET(
         });
     } catch (error) {
         logger.error("Order events fetch error", error as Error, { context: "user-orders-id-events-api" });
-        return NextResponse.json({ error: "Lỗi khi tải lịch sử đơn hàng" }, { status: 500 });
+        return NextResponse.json({ error: tr(lang, "Lỗi khi tải lịch sử đơn hàng", "Error loading order history") }, { status: 500 });
     }
 }

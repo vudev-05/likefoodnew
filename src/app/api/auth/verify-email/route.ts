@@ -8,16 +8,18 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { registerRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
-import { logger } from "@/lib/logger";
+import { logger } from "@/lib/logger";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function GET(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const { searchParams } = new URL(req.url);
         const token = searchParams.get("token");
 
         if (!token) {
             return NextResponse.json(
-                { error: "Mã xác thực không hợp lệ.", code: "INVALID_TOKEN" },
+                { error: tr(lang, "Mã xác thực không hợp lệ.", "Invalid verification code."), code: "INVALID_TOKEN" },
                 { status: 400 }
             );
         }
@@ -29,7 +31,7 @@ export async function GET(req: Request) {
 
         if (!verificationToken) {
             return NextResponse.json(
-                { error: "Link xác thực không tồn tại hoặc đã được sử dụng.", code: "TOKEN_NOT_FOUND" },
+                { error: tr(lang, "Link xác thực không tồn tại hoặc đã được sử dụng.", "The verification link does not exist or has already been used."), code: "TOKEN_NOT_FOUND" },
                 { status: 400 }
             );
         }
@@ -42,7 +44,7 @@ export async function GET(req: Request) {
             });
 
             return NextResponse.json(
-                { error: "Link xác thực đã hết hạn.", code: "TOKEN_EXPIRED" },
+                { error: tr(lang, "Link xác thực đã hết hạn.", "The verification link has expired."), code: "TOKEN_EXPIRED" },
                 { status: 400 }
             );
         }
@@ -59,19 +61,20 @@ export async function GET(req: Request) {
         });
 
         return NextResponse.json(
-            { message: "Xác thực thành công!" },
+            { message: tr(lang, "Xác thực thành công!", "Verification successful!") },
             { status: 200 }
         );
     } catch (error) {
         logger.error("Verification error", error as Error, { context: "verify-email" });
         return NextResponse.json(
-            { error: "Đã có lỗi xảy ra trong quá trình xác thực.", code: "SERVER_ERROR" },
+            { error: tr(lang, "Đã có lỗi xảy ra trong quá trình xác thực.", "Something went wrong during verification."), code: "SERVER_ERROR" },
             { status: 500 }
         );
     }
 }
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const identifier = getRateLimitIdentifier(req);
         // Using registerRateLimit (3 attempts / 1 hour) for OTP guess protection
@@ -84,7 +87,7 @@ export async function POST(req: Request) {
 
         if (!email || !otp) {
             return NextResponse.json(
-                { error: "Vui lòng cung cấp đầy đủ email và mã xác thực." },
+                { error: tr(lang, "Vui lòng cung cấp đầy đủ email và mã xác thực.", "Please provide both your email and the verification code.") },
                 { status: 400 }
             );
         }
@@ -99,7 +102,7 @@ export async function POST(req: Request) {
 
         if (!verificationToken) {
             return NextResponse.json(
-                { error: "Mã xác thực không đúng." },
+                { error: tr(lang, "Mã xác thực không đúng.", "Incorrect verification code.") },
                 { status: 400 }
             );
         }
@@ -111,7 +114,7 @@ export async function POST(req: Request) {
             });
 
             return NextResponse.json(
-                { error: "Mã xác thực đã hết hạn." },
+                { error: tr(lang, "Mã xác thực đã hết hạn.", "The verification code has expired.") },
                 { status: 400 }
             );
         }
@@ -128,13 +131,13 @@ export async function POST(req: Request) {
         });
 
         return NextResponse.json(
-            { message: "Xác thực email thành công!" },
+            { message: tr(lang, "Xác thực email thành công!", "Email verified successfully!") },
             { status: 200 }
         );
     } catch (error) {
         logger.error("Verification POST error", error as Error, { context: "verify-email-post" });
         return NextResponse.json(
-            { error: "Đã có lỗi xảy ra." },
+            { error: tr(lang, "Đã có lỗi xảy ra.", "Something went wrong.") },
             { status: 500 }
         );
     }

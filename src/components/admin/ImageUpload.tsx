@@ -293,7 +293,7 @@ export default function ImageUpload({
                                                     e.stopPropagation();
                                                     setPreviewUrl(url);
                                                 }}
-                                                className="w-9 h-9 rounded-lg bg-white/20 backdrop-blur-md text-white hover:bg-white/30 flex items-center justify-center transition-colors"
+                                                className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-md text-white hover:bg-white/30 flex items-center justify-center transition-colors"
                                                 title="Xem ảnh lớn"
                                             >
                                                 <Maximize2 className="w-4 h-4" />
@@ -306,7 +306,7 @@ export default function ImageUpload({
                                                         e.stopPropagation();
                                                         moveToFirst(index);
                                                     }}
-                                                    className="w-9 h-9 rounded-lg bg-teal-500/80 backdrop-blur-md text-white hover:bg-teal-500 flex items-center justify-center transition-colors"
+                                                    className="w-9 h-9 rounded-xl bg-teal-500/80 backdrop-blur-md text-white hover:bg-teal-500 flex items-center justify-center transition-colors"
                                                     title="Đặt làm ảnh đại diện"
                                                 >
                                                     <ArrowUp className="w-4 h-4" />
@@ -319,7 +319,7 @@ export default function ImageUpload({
                                                     e.stopPropagation();
                                                     onRemove(url);
                                                 }}
-                                                className="w-9 h-9 rounded-lg bg-red-500/80 backdrop-blur-md text-white hover:bg-red-500 flex items-center justify-center transition-colors"
+                                                className="w-9 h-9 rounded-xl bg-red-500/80 backdrop-blur-md text-white hover:bg-red-500 flex items-center justify-center transition-colors"
                                                 title="Xóa ảnh"
                                             >
                                                 <X className="w-4 h-4" />

@@ -1,81 +1,54 @@
 /**
- * LIKEFOOD - Vietnamese Specialty Marketplace
- * Copyright (c) 2026 LIKEFOOD Team
- * Licensed under the MIT License
- * https://github.com/tranquocvu-3011/likefood
+ * LIKEFOOD - Product recommendations
+ * GET /api/recommendations/products?type=trending|new_arrivals|similar|frequently_bought_together&productId=&category=&limit=
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
-import { recommendationEngine } from "@/lib/ai/recommendation-engine";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
+import {
+    getTrendingProducts,
+    getNewArrivals,
+    getSimilarProducts,
+    getFrequentlyBoughtTogether,
+    type RecProduct,
+} from "@/lib/ai/recommendation-engine";
 
 export async function GET(req: NextRequest) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const type = searchParams.get("type") || "trending";
-    const productId = searchParams.get("productId");
-    const category = searchParams.get("category");
-    let limit = parseInt(searchParams.get("limit") || "10");
-    if (isNaN(limit) || limit < 1) limit = 10;
-    if (limit > 50) limit = 50;
+    const lang = getRequestLanguage(req);
+    try {
+        const { searchParams } = new URL(req.url);
+        const type = searchParams.get("type") || "trending";
+        const productId = Number(searchParams.get("productId"));
+        const category = searchParams.get("category");
+        const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "10", 10) || 10, 1), 40);
+        const needsProduct = type === "similar" || type === "frequently_bought_together";
 
-    let result;
-
-    switch (type) {
-      case "frequently_bought_together":
-        if (!productId) {
-          return NextResponse.json(
-            { error: "productId is required for frequently_bought_together" },
-            { status: 400 }
-          );
+        if (needsProduct && !(Number.isInteger(productId) && productId > 0)) {
+            return NextResponse.json({ error: tr(lang, "Thiếu productId", "productId is required") }, { status: 400 });
         }
-        result = await recommendationEngine.getFrequentlyBoughtTogether(Number(productId), limit);
-        break;
 
-      case "similar":
-        if (!productId) {
-          return NextResponse.json(
-            { error: "productId is required for similar products" },
-            { status: 400 }
-          );
+        let products: RecProduct[];
+        switch (type) {
+            case "trending":
+                products = await getTrendingProducts(limit, category);
+                break;
+            case "new_arrivals":
+                products = await getNewArrivals(limit, category);
+                break;
+            case "similar":
+                products = await getSimilarProducts(productId, limit);
+                break;
+            case "frequently_bought_together":
+                products = await getFrequentlyBoughtTogether(productId, limit);
+                break;
+            default:
+                return NextResponse.json({ error: tr(lang, "Loại gợi ý không hợp lệ", "Invalid recommendation type") }, { status: 400 });
         }
-        result = await recommendationEngine.getSimilarProducts(Number(productId), limit);
-        break;
 
-      case "trending":
-        result = await recommendationEngine.getTrendingProducts(limit, category || undefined);
-        break;
-
-      case "new_arrivals":
-        result = await recommendationEngine.getNewArrivals(limit, category || undefined);
-        break;
-
-      case "up_sell":
-        if (!productId) {
-          return NextResponse.json(
-            { error: "productId is required for up_sell recommendations" },
-            { status: 400 }
-          );
-        }
-        result = await recommendationEngine.getUpSellRecommendations(Number(productId), limit);
-        break;
-
-      default:
-        return NextResponse.json(
-          { error: `Invalid recommendation type: ${type}` },
-          { status: 400 }
-        );
+        return NextResponse.json({ success: true, type, products });
+    } catch (error) {
+        logger.error("Error getting recommendations", error as Error, { context: "recommendations-products-api" });
+        return NextResponse.json({ error: tr(lang, "Không thể tải gợi ý", "Failed to load recommendations") }, { status: 500 });
     }
-
-    return NextResponse.json({
-      success: true,
-      ...result,
-    });
-  } catch (error) {
-    logger.error("Error getting recommendations", error as Error, { context: "recommendations-products-api" });
-    return NextResponse.json(
-      { error: "Failed to get recommendations" },
-      { status: 500 }
-    );
-  }
 }

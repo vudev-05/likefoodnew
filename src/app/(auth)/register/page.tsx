@@ -13,7 +13,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
     Lock, Mail, User, Phone, ChevronDown,
-    Loader2, ChefHat, ShieldCheck, Zap, AlertCircle,
+    Loader2, ChefHat, AlertCircle,
     Eye, EyeOff, Gift
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -136,90 +136,25 @@ export default function RegisterPage() {
     };
 
     return (
-        <div className="flex min-h-screen bg-white">
-            {/* Left Side: Branding & Marketing */}
-            <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-emerald-50">
-                <div className="absolute inset-0 z-0">
-                    <div className="absolute top-[-10%] right-[-10%] w-[80%] h-[80%] bg-emerald-100 rounded-full blur-[120px]" />
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[60%] h-[60%] bg-blue-50 rounded-full blur-[100px]" />
-                </div>
-
-                <div className="relative z-10 w-full flex flex-col justify-between p-16 xl:p-24">
-                    <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
-                        <Link href="/" className="inline-flex items-center gap-3 group">
-                            <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-200 group-hover:scale-110 transition-transform duration-300">
-                                <ChefHat className="w-7 h-7 text-white" />
-                            </div>
-                            <span className="text-2xl font-black text-emerald-900 tracking-tighter uppercase font-display">LIKE<span className="text-emerald-500 not-italic">FOOD</span></span>
-                        </Link>
-                    </motion.div>
-
-                    <div className="max-w-xl">
-                        <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="space-y-6">
-                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-widest">
-                                <Zap className="w-3 h-3 fill-emerald-500" /> {tr("Đặc sản tinh hoa", "auth.premiumSpecialties")}
-                            </div>
-                            <h2 className="text-5xl xl:text-6xl font-black text-slate-900 leading-[1.1] tracking-tighter uppercase">
-                                {t("auth.startJourney")} <br />
-                                <span className="text-emerald-500">{t("auth.greenLiving")}</span>
-                            </h2>
-                            <p className="text-slate-500 font-medium text-lg leading-relaxed max-w-md">{t("auth.registerDescMarketing")}</p>
-                        </motion.div>
-
-                        <div className="mt-16 grid grid-cols-2 gap-8">
-                            {[
-                                { icon: ShieldCheck, title: t("auth.absoluteSafety"), desc: t("auth.foodSafetyCert") },
-                                { icon: Zap, title: t("auth.greenDelivery"), desc: t("auth.fastAndPreserved") }
-                            ].map((item, index) => (
-                                <motion.div
-                                    key={index}
-                                    initial={{ opacity: 0, y: 20 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.3 + index * 0.1 }}
-                                    className="space-y-3"
-                                >
-                                    <div className="w-10 h-10 rounded-2xl bg-white flex items-center justify-center shadow-sm border border-emerald-100">
-                                        <item.icon className="w-5 h-5 text-emerald-500" />
-                                    </div>
-                                    <h4 className="text-slate-900 font-extrabold text-xs uppercase tracking-widest">{item.title}</h4>
-                                    <p className="text-slate-400 text-[11px] leading-relaxed font-medium">{item.desc}</p>
-                                </motion.div>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                        <div className="flex -space-x-3">
-                            {[1, 2, 3, 4].map(i => (
-                                <div key={i} className="w-8 h-8 rounded-full border-2 border-emerald-50 bg-slate-200 overflow-hidden" />
-                            ))}
-                        </div>
-                        <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">
-                            <span className="text-slate-900">50,000+</span> {t("auth.trustedNationwide")}
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Right Side: Form */}
-            <div className="w-full lg:w-1/2 flex flex-col items-center justify-center bg-white p-8 sm:p-12 lg:p-20 relative shadow-[-20px_0_40px_rgba(0,0,0,0.02)] z-10">
-                <div className="w-full max-w-[440px]">
+        <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:py-14">
+            <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 md:p-6 shadow-sm">
+                <div className="w-full">
                     <AnimatePresence mode="wait">
-                        <motion.div key="form" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                            <div className="text-center lg:text-left mb-10">
-                                <Link href="/" className="lg:hidden inline-flex items-center gap-2 mb-8">
-                                    <div className="w-10 h-10 rounded-2xl bg-emerald-600 flex items-center justify-center text-white">
+                        <motion.div key="form" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
+                            <div className="text-center mb-6">
+                                <Link href="/" className="inline-flex items-center gap-2 mb-6">
+                                    <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white">
                                         <ChefHat className="w-6 h-6" />
                                     </div>
-                                    <span className="text-xl font-bold tracking-tighter">LIKE<span className="text-emerald-500">FOOD</span></span>
+                                    <span className="text-xl font-extrabold tracking-tight text-slate-900">LIKE<span className="text-emerald-600">FOOD</span></span>
                                 </Link>
-                                <h1 className="text-4xl font-black text-slate-900 uppercase tracking-tight mb-3">{t("auth.createAccountTitle")}</h1>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 mb-3">{t("auth.createAccountTitle")}</h1>
                                 <p className="text-slate-400 font-medium text-sm">{t("auth.createAccountDesc")}</p>
                             </div>
 
                             <form onSubmit={handleSubmit} className="space-y-5">
                                 {error && (
-                                    <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-4 bg-red-50 border border-red-100 text-red-600 rounded-2xl text-[11px] font-bold flex items-center gap-3">
+                                    <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-3 bg-red-50 border border-red-100 text-red-600 rounded-xl text-xs font-semibold flex items-center gap-3">
                                         <AlertCircle className="w-4 h-4 shrink-0" /> {error}
                                     </motion.div>
                                 )}
@@ -231,7 +166,7 @@ export default function RegisterPage() {
                                             type="text" required value={formData.name}
                                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                             autoComplete="name"
-                                            className="w-full pl-14 pr-6 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                            className="w-full pl-14 pr-6 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                             placeholder={t("auth.namePlaceholder")}
                                         />
                                     </div>
@@ -242,7 +177,7 @@ export default function RegisterPage() {
                                             type="email" required value={formData.email}
                                             onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                             autoComplete="email"
-                                            className="w-full pl-14 pr-6 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                            className="w-full pl-14 pr-6 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                             placeholder={t("auth.email")}
                                         />
                                     </div>
@@ -252,21 +187,21 @@ export default function RegisterPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => setShowCountrySelector(!showCountrySelector)}
-                                                className="w-full px-4 py-4 bg-slate-50 border-slate-100 border rounded-2xl flex items-center justify-between hover:bg-slate-100 transition-all text-sm font-bold"
+                                                className="w-full px-4 py-4 bg-slate-50 border-slate-100 border rounded-xl flex items-center justify-between hover:bg-slate-100 transition-all text-sm font-bold"
                                             >
                                                 <span className="text-slate-700">{country.flag} {country.code}</span>
                                                 <ChevronDown className={cn("w-3 h-3 transition-transform text-slate-400", showCountrySelector && "rotate-180 text-emerald-500")} />
                                             </button>
                                             <AnimatePresence>
                                                 {showCountrySelector && (
-                                                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute bottom-full mb-2 left-0 w-full bg-white border border-slate-100 rounded-2xl shadow-xl overflow-hidden z-20">
+                                                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute bottom-full mb-2 left-0 w-full bg-white border border-slate-100 rounded-2xl shadow-md overflow-hidden z-20">
                                                         {countries.map((c) => (
                                                             <button
                                                                 key={c.code} type="button"
                                                                 onClick={() => { setCountry(c); setShowCountrySelector(false); }}
                                                                 className="w-full px-4 py-3 text-left hover:bg-emerald-50 text-xs font-bold transition-colors border-b border-slate-50 last:border-0"
                                                             >
-                                                                {c.flag} {c.name} ({c.code})
+                                                                {c.flag} {isVietnamese ? c.nameVi : c.name} ({c.code})
                                                             </button>
                                                         ))}
                                                     </motion.div>
@@ -282,7 +217,7 @@ export default function RegisterPage() {
                                                     setFormData({ ...formData, phone: val });
                                                 }}
                                                 autoComplete="tel"
-                                                className="w-full pl-14 pr-6 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                                className="w-full pl-14 pr-6 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                                 placeholder={isVietnamese ? "987 654 321" : "987 654 321"}
                                             />
                                         </div>
@@ -304,7 +239,7 @@ export default function RegisterPage() {
                                                     setPasswordStrength(score);
                                                 }}
                                                 autoComplete="new-password"
-                                                className="w-full pl-14 pr-12 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                                className="w-full pl-14 pr-12 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                                 placeholder={t("auth.password")}
                                             />
                                             <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-emerald-500 transition-colors p-1">
@@ -317,7 +252,7 @@ export default function RegisterPage() {
                                                 type={showPassword ? "text" : "password"} required value={formData.confirmPassword}
                                                 onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                                                 autoComplete="new-password"
-                                                className="w-full pl-14 pr-12 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm"
+                                                className="w-full pl-14 pr-12 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm"
                                                 placeholder={t("auth.confirmPasswordLabel")}
                                             />
                                         </div>
@@ -330,7 +265,7 @@ export default function RegisterPage() {
                                                     <div key={s} className={cn("flex-1 rounded-full transition-all duration-500", s <= passwordStrength ? (passwordStrength <= 1 ? "bg-red-400" : passwordStrength <= 3 ? "bg-amber-400" : "bg-emerald-500") : "bg-slate-100")} />
                                                 ))}
                                             </div>
-                                            <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-slate-400 px-1">
+                                            <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
                                                 <span>{t("auth.strength")} <span className={cn(passwordStrength <= 1 ? "text-red-500" : passwordStrength <= 3 ? "text-amber-500" : "text-emerald-500")}>{passwordStrength <= 1 ? t("auth.weak") : passwordStrength <= 2 ? t("auth.medium") : passwordStrength <= 3 ? t("auth.fair") : t("auth.veryStrong")}</span></span>
                                                 <span>{t("auth.min8Chars")}</span>
                                             </div>
@@ -345,7 +280,7 @@ export default function RegisterPage() {
                                         type="text" value={formData.referralCode}
                                         onChange={(e) => setFormData({ ...formData, referralCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) })}
                                         autoComplete="off"
-                                        className="w-full pl-14 pr-6 py-4 bg-slate-50 border-slate-100 border rounded-2xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-4 focus:ring-emerald-500/5 transition-all font-medium text-sm uppercase tracking-wider"
+                                        className="w-full pl-14 pr-6 py-3 bg-slate-50 border-slate-100 border rounded-xl outline-none focus:bg-white focus:border-emerald-500/30 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-sm uppercase tracking-wider"
                                         placeholder={tr("Mã giới thiệu (nếu có)", "auth.referralCodePlaceholder")}
                                     />
                                 </div>
@@ -361,7 +296,7 @@ export default function RegisterPage() {
                                     <CaptchaField onToken={setTurnstileToken} onValidChange={setIsCaptchaValid} />
                                 </div>
 
-                                <Button disabled={isLoading || !isCaptchaValid} type="submit" className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-emerald-600 text-white font-bold uppercase tracking-widest transition-all shadow-lg shadow-slate-200 disabled:opacity-50 disabled:cursor-not-allowed">
+                                <Button disabled={isLoading || !isCaptchaValid} type="submit" className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all shadow-sm shadow-slate-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm">
                                     {isLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span className="flex items-center gap-2">{t("auth.registerNow")}</span>}
                                 </Button>
 
@@ -369,7 +304,7 @@ export default function RegisterPage() {
                                     <div className="absolute inset-0 flex items-center">
                                         <span className="w-full border-t border-slate-100" />
                                     </div>
-                                    <div className="relative flex justify-center text-[10px] uppercase tracking-widest font-bold">
+                                    <div className="relative flex justify-center text-[10px] uppercase tracking-wider font-bold">
                                         <span className="px-4 text-slate-400 bg-white">{tr("Hoặc", "auth.or")}</span>
                                     </div>
                                 </div>
@@ -377,7 +312,7 @@ export default function RegisterPage() {
                                 <button
                                     type="button"
                                     onClick={() => signIn("google", { callbackUrl: "/" })}
-                                    className="w-full h-14 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-2xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm"
+                                    className="w-full h-11 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm"
                                 >
                                     <svg className="w-5 h-5" viewBox="0 0 24 24">
                                         <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -391,7 +326,7 @@ export default function RegisterPage() {
                                 <button
                                     type="button"
                                     onClick={() => router.push("/magic-link")}
-                                    className="w-full h-14 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-2xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm mt-3"
+                                    className="w-full h-11 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-xl flex items-center justify-center gap-3 transition-all outline-none focus:ring-4 focus:ring-slate-100 shadow-sm mt-3"
                                 >
                                     <Mail className="w-5 h-5 text-emerald-500" />
                                     {tr("Đăng ký bằng Magic Link", "auth.registerWithMagicLink")}
@@ -404,7 +339,7 @@ export default function RegisterPage() {
                         </motion.div>
                     </AnimatePresence>
 
-                    <div className="mt-16 pt-8 border-t border-slate-50 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                    <div className="mt-6 pt-5 border-t border-slate-50 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wider text-slate-300">
                         <span dangerouslySetInnerHTML={{ __html: t("auth.footerCopyright") }} />
                         <div className="flex gap-4">
                             <Link href="/policies/terms" className="hover:text-emerald-500 transition-colors">{t("auth.footerTerms")}</Link>

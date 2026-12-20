@@ -34,13 +34,13 @@ interface CheckInStatus {
 }
 
 const DAYS = [
-    { label: "T2", points: 10 },
-    { label: "T3", points: 10 },
-    { label: "T4", points: 10 },
-    { label: "T5", points: 10 },
-    { label: "T6", points: 10 },
-    { label: "T7", points: 20, bonus: true },
-    { label: "CN", points: 50, bonus: true },
+    { label: "T2", labelEn: "Mon", points: 10 },
+    { label: "T3", labelEn: "Tue", points: 10 },
+    { label: "T4", labelEn: "Wed", points: 10 },
+    { label: "T5", labelEn: "Thu", points: 10 },
+    { label: "T6", labelEn: "Fri", points: 10 },
+    { label: "T7", labelEn: "Sat", points: 20, bonus: true },
+    { label: "CN", labelEn: "Sun", points: 50, bonus: true },
 ];
 
 function getWeekDates(): Date[] {
@@ -95,7 +95,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
 
             if (res.ok) {
                 setJustCheckedIn(true);
-                toast.success(data.message, {
+                toast.success(isVietnamese ? (data.message || "Điểm danh thành công!") : "Checked in successfully!", {
                     description: isVietnamese
                         ? `Bạn vừa nhận được ${data.earned} LIKEFOOD Xu!`
                         : `You have earned ${data.earned} LIKEFOOD points!`,
@@ -144,7 +144,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                     {
                         description: isVietnamese
                             ? `Mã: ${data.code} — ${data.description}`
-                            : `Code: ${data.code} — ${data.descriptionEn}`,
+                            : `Code: ${data.code} — ${data.descriptionEn || data.description}`,
                         duration: 5000,
                     }
                 );
@@ -160,7 +160,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
     };
 
     if (isLoading) return (
-        <div className="bg-white rounded-[2rem] p-8 shadow-2xl border border-slate-100 w-full">
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 w-full">
             <div className="flex items-center justify-center h-40">
                 <div className="w-8 h-8 border-4 border-slate-200 border-t-primary rounded-full animate-spin" />
             </div>
@@ -168,7 +168,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
     );
 
     return (
-        <div className="bg-white rounded-[2rem] shadow-2xl border border-slate-100 relative overflow-hidden">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 relative overflow-hidden">
             {/* Confetti particles khi vừa check-in */}
             <AnimatePresence>
                 {justCheckedIn && (
@@ -190,7 +190,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                                     rotate: Math.random() * 720,
                                 }}
                                 transition={{
-                                    duration: 1.5 + Math.random(),
+                                    duration: 0.8 + Math.random() * 0.4,
                                     ease: "easeOut",
                                     delay: Math.random() * 0.3,
                                 }}
@@ -213,6 +213,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                 {onClose && (
                     <button
                         onClick={onClose}
+                        aria-label={isVietnamese ? "Đóng" : "Close"}
                         className="absolute top-3 right-3 p-1.5 hover:bg-white/20 rounded-full transition-colors"
                     >
                         <X className="w-4 h-4 text-white/80" />
@@ -221,14 +222,14 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
 
                 <div className="flex items-center gap-3 mb-4">
                     <motion.div
-                        animate={justCheckedIn ? { rotate: [0, -10, 10, -10, 0], scale: [1, 1.2, 1] } : {}}
-                        transition={{ duration: 0.6 }}
+                        animate={justCheckedIn ? { scale: [1, 1.1, 1] } : {}}
+                        transition={{ duration: 0.4 }}
                         className="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center"
                     >
                         <Gift className="w-6 h-6 text-white" />
                     </motion.div>
                     <div>
-                        <h3 className="text-lg font-black text-white leading-tight">
+                        <h3 className="text-lg font-extrabold text-white leading-tight">
                             {isVietnamese ? "Điểm danh nhận quà" : "Daily check-in rewards"}
                         </h3>
                         <p className="text-[11px] text-white/70 font-medium">
@@ -242,7 +243,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                     <div className="flex-1 bg-white/15 backdrop-blur-sm rounded-xl p-3 text-center">
                         <div className="flex items-center justify-center gap-1.5 mb-0.5">
                             <Trophy className="w-3.5 h-3.5 text-amber-300" />
-                            <span className="text-lg font-black text-white">{status?.points ?? 0}</span>
+                            <span className="text-lg font-extrabold text-white">{status?.points ?? 0}</span>
                         </div>
                         <span className="text-[9px] font-bold text-white/60 uppercase tracking-wider">
                             {isVietnamese ? "Xu hiện có" : "Current points"}
@@ -251,7 +252,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                     <div className="flex-1 bg-white/15 backdrop-blur-sm rounded-xl p-3 text-center">
                         <div className="flex items-center justify-center gap-1.5 mb-0.5">
                             <Flame className="w-3.5 h-3.5 text-orange-300" />
-                            <span className="text-lg font-black text-white">
+                            <span className="text-lg font-extrabold text-white">
                                 {streakDays > 0 ? streakDays : 0}
                             </span>
                         </div>
@@ -286,7 +287,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                                     ${isChecked
                                         ? "bg-primary/10 border-primary/30 text-primary shadow-sm"
                                         : isToday && status?.canCheckIn
-                                            ? "bg-gradient-to-br from-primary to-emerald-500 border-primary text-white shadow-lg shadow-primary/30 ring-2 ring-primary/20 animate-pulse"
+                                            ? "bg-gradient-to-br from-primary to-emerald-500 border-primary text-white shadow-lg shadow-primary/30 ring-2 ring-primary/20"
                                             : isToday && !status?.canCheckIn
                                                 ? "bg-primary/10 border-primary/30 text-primary"
                                                 : day.bonus && isFuture
@@ -298,7 +299,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                                 `}>
                                     {/* TODAY badge */}
                                     {isToday && (
-                                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 text-[6px] font-black px-1.5 py-0.5 rounded-full whitespace-nowrap bg-primary text-white shadow-sm">
+                                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 text-[6px] font-extrabold px-1.5 py-0.5 rounded-full whitespace-nowrap bg-primary text-white shadow-sm">
                                             {isVietnamese ? "NAY" : "TODAY"}
                                         </span>
                                     )}
@@ -307,14 +308,14 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                                     ) : isToday && status?.canCheckIn ? (
                                         <Star className="w-4 h-4 text-white" fill="white" />
                                     ) : (
-                                        <span className="text-[9px] font-black leading-none">
+                                        <span className="text-[9px] font-extrabold leading-none">
                                             +{day.points}
                                         </span>
                                     )}
                                 </div>
                                 {/* Day label */}
                                 <span className={`text-[9px] font-bold uppercase ${isToday ? 'text-primary' : 'text-slate-400'}`}>
-                                    {day.label}
+                                    {isVietnamese ? day.label : day.labelEn}
                                 </span>
                                 {/* Date */}
                                 <span className={`text-[8px] font-medium ${isToday ? 'text-primary font-bold' : 'text-slate-300'}`}>
@@ -345,7 +346,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                     return (
                         <div className="mb-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5">
                             <div className="mb-2 flex items-center justify-between">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">
+                                <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
                                     {isVietnamese ? "Mốc thưởng voucher" : "Voucher milestones"}
                                 </p>
                                 <span className="text-[10px] font-bold text-emerald-600">
@@ -359,7 +360,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                                     className="h-full bg-gradient-to-r from-primary to-emerald-400 rounded-full"
                                     initial={{ width: 0 }}
                                     animate={{ width: `${pctDone}%` }}
-                                    transition={{ duration: 1, ease: "easeOut" }}
+                                    transition={{ duration: 0.4, ease: "easeOut" }}
                                 />
                                 {msList.map((m) => (
                                     <div
@@ -390,11 +391,11 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                                                 <Icon className={`w-3.5 h-3.5 ${reached ? "text-primary" : "text-slate-400"}`} />
                                             </div>
                                             <div className="min-w-0">
-                                                <p className={`text-[11px] font-black ${reached ? "text-emerald-700" : "text-slate-500"}`}>
+                                                <p className={`text-[11px] font-extrabold ${reached ? "text-emerald-700" : "text-slate-500"}`}>
                                                     {milestone.points} {isVietnamese ? "Xu" : "Pts"}
                                                 </p>
                                                 <p className={`text-[9px] font-bold leading-snug ${reached ? "text-slate-600" : "text-slate-400"}`}>
-                                                    {isVietnamese ? milestone.description : milestone.descriptionEn}
+                                                    {isVietnamese ? milestone.description : (milestone.descriptionEn || milestone.description)}
                                                 </p>
                                                 <p className={`mt-0.5 text-[8px] font-bold ${reached ? "text-emerald-600" : "text-slate-400"}`}>
                                                     {claimed
@@ -407,7 +408,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                                                     <button
                                                         onClick={() => handleClaimMilestone(milestone.points)}
                                                         disabled={claimingMilestone === milestone.points}
-                                                        className="mt-1 w-full py-1 rounded-lg text-[8px] font-black uppercase bg-gradient-to-r from-primary to-emerald-500 text-white hover:opacity-90 transition-all disabled:opacity-50 flex items-center justify-center gap-1"
+                                                        className="mt-1 w-full py-1 rounded-xl text-[8px] font-extrabold uppercase bg-gradient-to-r from-primary to-emerald-500 text-white hover:opacity-90 transition-all disabled:opacity-50 flex items-center justify-center gap-1"
                                                     >
                                                         {claimingMilestone === milestone.points ? (
                                                             <Loader2 className="w-2.5 h-2.5 animate-spin" />
@@ -437,7 +438,7 @@ export default function DailyCheckIn({ onClose }: { onClose?: () => void }) {
                         onClick={handleCheckIn}
                         disabled={!status?.canCheckIn || isCheckingIn}
                         className={`
-                            w-full h-12 rounded-xl text-sm font-black uppercase tracking-widest shadow-lg transition-all
+                            w-full h-12 rounded-xl text-sm font-extrabold uppercase tracking-wider shadow-lg transition-all
                             ${status?.canCheckIn
                                 ? "bg-gradient-to-r from-primary to-emerald-500 hover:from-primary/90 hover:to-emerald-400 shadow-primary/25 text-white"
                                 : "bg-slate-100 text-slate-400 cursor-not-allowed shadow-none"

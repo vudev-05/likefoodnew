@@ -7,6 +7,7 @@
  */
 
 import React from "react";
+import { cookies } from "next/headers";
 
 type JsonLdProps = {
     data: Record<string, unknown>;
@@ -27,15 +28,19 @@ export function JsonLd({ data }: JsonLdProps) {
 /**
  * Organization structured data for LIKEFOOD
  */
-export function OrganizationJsonLd({ url }: { url: string }) {
+export async function OrganizationJsonLd({ url, locale }: { url: string; locale?: "vi" | "en" }) {
+    const isEn = locale
+        ? locale === "en"
+        : (await cookies()).get("language")?.value === "en";
     const data = {
         "@context": "https://schema.org",
         "@type": "Organization",
         name: "LIKEFOOD",
         url,
         logo: `${url}/icon-512.png`,
-        description:
-            "Nền tảng thương mại điện tử chuyên cung cấp đặc sản Việt Nam chất lượng cao tại Hoa Kỳ.",
+        description: isEn
+            ? "E-commerce platform offering premium Vietnamese specialty foods in the United States."
+            : "Nền tảng thương mại điện tử chuyên cung cấp đặc sản Việt Nam chất lượng cao tại Hoa Kỳ.",
         contactPoint: {
             "@type": "ContactPoint",
             contactType: "customer service",

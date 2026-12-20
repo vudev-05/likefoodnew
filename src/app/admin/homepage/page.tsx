@@ -26,8 +26,11 @@ interface HomepageSection {
   id: number;
   key: string;
   title: string | null;
+  titleEn: string | null;
   subtitle: string | null;
+  subtitleEn: string | null;
   description: string | null;
+  descriptionEn: string | null;
   config: unknown;
   type: string;
   isActive: boolean;
@@ -60,8 +63,11 @@ export default function AdminHomepagePage() {
   const [newSection, setNewSection] = useState({
     key: "",
     title: "",
+    titleEn: "",
     subtitle: "",
+    subtitleEn: "",
     description: "",
+    descriptionEn: "",
     type: "grid",
     isActive: true,
     position: 0,
@@ -131,8 +137,11 @@ export default function AdminHomepagePage() {
         setNewSection({
           key: "",
           title: "",
+          titleEn: "",
           subtitle: "",
+          subtitleEn: "",
           description: "",
+          descriptionEn: "",
           type: "grid",
           isActive: true,
           position: 0,
@@ -166,6 +175,9 @@ export default function AdminHomepagePage() {
             title: editingSection.title,
             subtitle: editingSection.subtitle,
             description: editingSection.description,
+            titleEn: editingSection.titleEn?.trim() || null,
+            subtitleEn: editingSection.subtitleEn?.trim() || null,
+            descriptionEn: editingSection.descriptionEn?.trim() || null,
             isActive: editingSection.isActive,
             limit: editingSection.limit,
           }],
@@ -416,6 +428,16 @@ export default function AdminHomepagePage() {
               />
             </div>
             <div>
+              <Label className="text-slate-500">Tiêu đề (tiếng Anh)</Label>
+              <Input
+                className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
+                maxLength={255}
+                value={newSection.titleEn}
+                onChange={(e) => setNewSection({ ...newSection, titleEn: e.target.value })}
+                placeholder="Recommended products — Để trống = dùng bản tiếng Việt"
+              />
+            </div>
+            <div>
               <Label className="text-slate-500">Phụ đề</Label>
               <Input
                 className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
@@ -425,12 +447,31 @@ export default function AdminHomepagePage() {
               />
             </div>
             <div>
+              <Label className="text-slate-500">Phụ đề (tiếng Anh)</Label>
+              <Input
+                className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
+                maxLength={500}
+                value={newSection.subtitleEn}
+                onChange={(e) => setNewSection({ ...newSection, subtitleEn: e.target.value })}
+                placeholder="Để trống = dùng bản tiếng Việt"
+              />
+            </div>
+            <div>
               <Label className="text-slate-500">Mô tả</Label>
               <Textarea
                 className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
                 value={newSection.description}
                 onChange={(e) => setNewSection({ ...newSection, description: e.target.value })}
                 placeholder="Mô tả ngắn..."
+              />
+            </div>
+            <div>
+              <Label className="text-slate-500">Mô tả (tiếng Anh)</Label>
+              <Textarea
+                className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
+                value={newSection.descriptionEn}
+                onChange={(e) => setNewSection({ ...newSection, descriptionEn: e.target.value })}
+                placeholder="Để trống = dùng bản tiếng Việt"
               />
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -497,6 +538,16 @@ export default function AdminHomepagePage() {
                 />
               </div>
               <div>
+                <Label className="text-slate-500">Tiêu đề (tiếng Anh)</Label>
+                <Input
+                  className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
+                  maxLength={255}
+                  value={editingSection.titleEn || ""}
+                  onChange={(e) => setEditingSection({ ...editingSection, titleEn: e.target.value })}
+                  placeholder="Để trống = dùng bản tiếng Việt"
+                />
+              </div>
+              <div>
                 <Label className="text-slate-500">Phụ đề</Label>
                 <Input
                   className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
@@ -505,11 +556,30 @@ export default function AdminHomepagePage() {
                 />
               </div>
               <div>
+                <Label className="text-slate-500">Phụ đề (tiếng Anh)</Label>
+                <Input
+                  className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
+                  maxLength={500}
+                  value={editingSection.subtitleEn || ""}
+                  onChange={(e) => setEditingSection({ ...editingSection, subtitleEn: e.target.value })}
+                  placeholder="Để trống = dùng bản tiếng Việt"
+                />
+              </div>
+              <div>
                 <Label className="text-slate-500">Mô tả</Label>
                 <Textarea
                   className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
                   value={editingSection.description || ""}
                   onChange={(e) => setEditingSection({ ...editingSection, description: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label className="text-slate-500">Mô tả (tiếng Anh)</Label>
+                <Textarea
+                  className="bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-emerald-500/50"
+                  value={editingSection.descriptionEn || ""}
+                  onChange={(e) => setEditingSection({ ...editingSection, descriptionEn: e.target.value })}
+                  placeholder="Để trống = dùng bản tiếng Việt"
                 />
               </div>
               <div>

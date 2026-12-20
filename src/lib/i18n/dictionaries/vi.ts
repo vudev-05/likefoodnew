@@ -7,6 +7,9 @@
 
 export const vi = {
     common: {
+        prev: "Trước",
+        showMore: "Xem thêm",
+        showLess: "Thu gọn",
         search: "Tìm kiếm",
         searchPlaceholder: "Tìm món ngon...",
         searchProducts: "Tìm cá khô, đặc sản...",
@@ -106,7 +109,7 @@ export const vi = {
         teaSweets: "Trà & Bánh mứt",
         vietnameseSpices: "Gia vị Việt",
         dashboard: "Bảng điều khiển",
-        announcement1: "MIỄN PHÍ VẬN CHUYỂN ĐƠN MỸ TỪ $200",
+        announcement1: "MIỄN PHÍ VẬN CHUYỂN ĐƠN MỸ TỪ $500",
         announcement2: "100% ĐẶC SẢN VIỆT CHÍNH GỐC",
         announcement3: "GIAO HÀNG HỎA TỐC 24H",
     },
@@ -147,6 +150,10 @@ export const vi = {
         "sa-te-chay-da-nang": "Sa Tế Chay Đà Nẵng"
     },
     shop: {
+        available: "sản phẩm có sẵn",
+        originalProduct: "Hàng chính gốc",
+        reviewsDescription: "Đánh giá thật từ khách hàng đã mua",
+        added: "Đã thêm",
         addToCart: "Thêm vào giỏ",
         buyNow: "Mua ngay",
         quantity: "Số lượng",
@@ -274,6 +281,11 @@ export const vi = {
         multiplePayments: "Nhiều phương thức",
     },
     cart: {
+        shippingTitle: "Vận chuyển",
+        couponAppliedSuccess: "Áp dụng mã giảm giá thành công",
+        errorApplyingCoupon: "Không thể áp dụng mã giảm giá",
+        couponRemoved: "Đã gỡ mã giảm giá",
+        remove: "Gỡ",
         yourCart: "Giỏ hàng của bạn",
         emptyCart: "Giỏ hàng trống",
         emptyCartDesc: "Bạn chưa có sản phẩm nào trong giỏ hàng",
@@ -672,6 +684,7 @@ export const vi = {
         community: "Cộng đồng",
     },
     mobileNav: {
+        navigation: "Điều hướng trên di động",
         home: "Trang chủ",
         products: "Sản phẩm",
         cart: "Giỏ hàng",

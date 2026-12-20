@@ -50,20 +50,20 @@ interface Product {
 const PAGE_SIZE = 15;
 
 const SORT_OPTIONS = [
-  { value: 'newest', label: 'Newest' },
-  { value: 'name', label: 'Name A-Z' },
-  { value: 'price-asc', label: 'Price Low-High' },
-  { value: 'price-desc', label: 'Price High-Low' },
-  { value: 'best-selling', label: 'Best Selling' },
-  { value: 'top-rated', label: 'Top Rated' },
+  { value: 'newest', label: 'Mới nhất' },
+  { value: 'name', label: 'Tên A-Z' },
+  { value: 'price-asc', label: 'Giá thấp → cao' },
+  { value: 'price-desc', label: 'Giá cao → thấp' },
+  { value: 'best-selling', label: 'Bán chạy' },
+  { value: 'top-rated', label: 'Đánh giá cao' },
 ];
 
 const STATUS_CONFIG = [
-  { key: 'ALL', label: 'All', color: 'bg-zinc-500/10 text-slate-500' },
-  { key: 'ACTIVE', label: 'Active', color: 'bg-emerald-100 text-emerald-700' },
-  { key: 'DRAFT', label: 'Draft', color: 'bg-zinc-500/10 text-slate-500' },
-  { key: 'LOW_STOCK', label: 'Low Stock', color: 'bg-amber-100 text-amber-700' },
-  { key: 'OUT_OF_STOCK', label: 'Out of Stock', color: 'bg-red-100 text-red-700' },
+  { key: 'ALL', label: 'Tất cả tồn kho', color: 'bg-zinc-500/10 text-slate-500' },
+  { key: 'ACTIVE', label: 'Đang bán', color: 'bg-emerald-100 text-emerald-700' },
+  { key: 'DRAFT', label: 'Nháp', color: 'bg-zinc-500/10 text-slate-500' },
+  { key: 'LOW_STOCK', label: 'Sắp hết hàng', color: 'bg-amber-100 text-amber-700' },
+  { key: 'OUT_OF_STOCK', label: 'Hết hàng', color: 'bg-red-100 text-red-700' },
 ];
 
 export default function AdminProductsPage() {
@@ -94,6 +94,7 @@ export default function AdminProductsPage() {
   const [sort, setSort] = useState("newest");
   const [isLoading, setIsLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [bulkFeaturing, setBulkFeaturing] = useState(false);
   const [adminCategories, setAdminCategories] = useState<AdminCategoryOption[]>([]);
   
   // Selection
@@ -154,7 +155,8 @@ export default function AdminProductsPage() {
   }, [products]);
 
   const handleDelete = async (productId: number) => {
-    if (!confirm("Delete this product?")) return;
+    const target = products.find(p => p.id === productId);
+    if (!confirm(`Xóa sản phẩm "${target?.name ?? `#${productId}`}"? Hành động này không thể hoàn tác.`)) return;
     setDeleteId(productId);
     try {
       const response = await fetch(`/api/products?id=${productId}`, { method: "DELETE" });
@@ -170,7 +172,7 @@ export default function AdminProductsPage() {
   };
 
   const handleBulkDelete = async () => {
-    if (!confirm(`Delete ${selectedProducts.size} selected products?`)) return;
+    if (!confirm(`Xóa ${selectedProducts.size} sản phẩm đã chọn? Hành động này không thể hoàn tác.`)) return;
     const ids = Array.from(selectedProducts);
     let failed = 0;
     await Promise.all(ids.map(async (id) => {
@@ -185,24 +187,50 @@ export default function AdminProductsPage() {
     await fetchProducts();
   };
 
+  const setFeaturedFor = async (productId: number, featured: boolean): Promise<string | null> => {
+    try {
+      // Admin endpoint (by id). PATCH { isFeatured } is the partial-update contract;
+      // fall back to the existing PUT { featured } if PATCH isn't available.
+      let res = await fetch(`/api/admin/products/${productId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isFeatured: featured }),
+      });
+      if (res.status === 405) {
+        res = await fetch(`/api/admin/products/${productId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ featured }),
+        });
+      }
+      if (res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      return data?.error || `HTTP ${res.status}`;
+    } catch {
+      return "Lỗi kết nối";
+    }
+  };
+
   const handleBulkFeature = async () => {
     const ids = Array.from(selectedProducts);
-    const targetProducts = products.filter(p => ids.includes(p.id) && p.slug);
-    let failed = 0;
-    await Promise.all(targetProducts.map(async (p) => {
-      try {
-        const res = await fetch(`/api/products/${p.slug}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ featured: true }),
-        });
-        if (!res.ok) failed++;
-      } catch { failed++; }
-    }));
-    if (failed > 0) toast.error(`${failed} sản phẩm không thể cập nhật`);
-    else toast.success(`Đã đánh dấu ${ids.length} sản phẩm nổi bật`);
-    setSelectedProducts(new Set());
-    await fetchProducts();
+    if (ids.length === 0) return;
+    setBulkFeaturing(true);
+    try {
+      const results = await Promise.all(ids.map((id) => setFeaturedFor(id, true)));
+      const failedIds = ids.filter((_, i) => results[i] !== null);
+      const okCount = ids.length - failedIds.length;
+      if (okCount > 0) toast.success(`Đã đánh dấu ${okCount} sản phẩm nổi bật`);
+      if (failedIds.length > 0) {
+        const firstErr = results.find((r) => r !== null);
+        toast.error(`${failedIds.length} sản phẩm không thể cập nhật${firstErr ? `: ${firstErr}` : ""}`);
+        setSelectedProducts(new Set(failedIds));
+      } else {
+        setSelectedProducts(new Set());
+      }
+      await fetchProducts();
+    } finally {
+      setBulkFeaturing(false);
+    }
   };
 
   const toggleSelectAll = () => {
@@ -221,9 +249,9 @@ export default function AdminProductsPage() {
   };
 
   const getStockStatus = (product: Product) => {
-    if (product.inventory <= 0) return { label: 'Out', color: 'bg-red-100 text-red-700' };
-    if (product.inventory < 10) return { label: 'Low', color: 'bg-amber-100 text-amber-700' };
-    return { label: 'In Stock', color: 'bg-emerald-100 text-emerald-700' };
+    if (product.inventory <= 0) return { label: 'Hết hàng', color: 'bg-red-100 text-red-700' };
+    if (product.inventory < 10) return { label: 'Sắp hết', color: 'bg-amber-100 text-amber-700' };
+    return { label: 'Còn hàng', color: 'bg-emerald-100 text-emerald-700' };
   };
 
   return (
@@ -231,24 +259,24 @@ export default function AdminProductsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-800">Products</h1>
-          <p className="text-sm text-slate-400 mt-0.5">Manage your product catalog</p>
+          <h1 className="text-xl font-semibold text-slate-800">Sản phẩm</h1>
+          <p className="text-sm text-slate-400 mt-0.5">Quản lý danh mục sản phẩm</p>
         </div>
         <div className="flex items-center gap-2">
           <button 
             onClick={() => void fetchProducts()}
             disabled={isLoading}
-            className="px-3.5 py-2 rounded-md border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-white transition-colors flex items-center gap-2"
           >
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
+            Làm mới
           </button>
           <Link 
             href="/admin/products/new"
             className="px-3.5 py-2 rounded-md bg-emerald-600 text-sm font-medium text-white hover:bg-emerald-500 transition-colors flex items-center gap-2"
           >
             <Plus className="h-4 w-4" />
-            Add Product
+            Thêm sản phẩm
           </Link>
         </div>
       </div>
@@ -256,19 +284,19 @@ export default function AdminProductsPage() {
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-lg border border-slate-200/50 bg-white p-4">
-          <p className="text-xs font-medium text-slate-400 uppercase">Total Products</p>
+          <p className="text-xs font-medium text-slate-400 uppercase">Tổng sản phẩm</p>
           <p className="text-2xl font-bold text-slate-800 mt-1">{total}</p>
         </div>
         <div className="rounded-lg border border-slate-200/50 bg-white p-4">
-          <p className="text-xs font-medium text-slate-400 uppercase">Low Stock</p>
+          <p className="text-xs font-medium text-slate-400 uppercase">Sắp hết hàng (trang này)</p>
           <p className="text-2xl font-bold text-amber-600 mt-1">{stats.lowStock}</p>
         </div>
         <div className="rounded-lg border border-slate-200/50 bg-white p-4">
-          <p className="text-xs font-medium text-slate-400 uppercase">Out of Stock</p>
+          <p className="text-xs font-medium text-slate-400 uppercase">Hết hàng (trang này)</p>
           <p className="text-2xl font-bold text-red-600 mt-1">{stats.outOfStock}</p>
         </div>
         <div className="rounded-lg border border-slate-200/50 bg-white p-4">
-          <p className="text-xs font-medium text-slate-400 uppercase">Featured</p>
+          <p className="text-xs font-medium text-slate-400 uppercase">Nổi bật (trang này)</p>
           <p className="text-2xl font-bold text-amber-600 mt-1">{stats.featured}</p>
         </div>
       </div>
@@ -280,7 +308,7 @@ export default function AdminProductsPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search products by name or slug..."
+              placeholder="Tìm sản phẩm theo tên hoặc slug..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-9 w-full rounded-md border border-slate-300 bg-slate-50 pl-9 pr-8 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
@@ -337,16 +365,16 @@ export default function AdminProductsPage() {
       {/* Bulk Actions */}
       {selectedProducts.size > 0 && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 flex items-center justify-between">
-          <span className="text-sm font-medium text-blue-600">{selectedProducts.size} selected</span>
+          <span className="text-sm font-medium text-blue-600">Đã chọn {selectedProducts.size} sản phẩm</span>
           <div className="flex items-center gap-2">
-            <button onClick={() => void handleBulkFeature()} className="h-8 px-3 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white">
-              Set Featured
+            <button onClick={() => void handleBulkFeature()} disabled={bulkFeaturing} className="h-8 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-white disabled:opacity-50">
+              Đánh dấu nổi bật
             </button>
-            <button disabled className="h-8 px-3 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-400 cursor-not-allowed opacity-50" title="Tính năng đang phát triển">
-              Set Category
+            <button disabled className="h-8 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-400 cursor-not-allowed opacity-50" title="Tính năng đang phát triển">
+              Đổi danh mục
             </button>
-            <button onClick={() => void handleBulkDelete()} className="h-8 px-3 rounded-md border border-red-600/30 bg-red-600/10 text-xs text-red-600 hover:bg-red-600/20">
-              Delete
+            <button onClick={() => void handleBulkDelete()} className="h-8 px-3 rounded-xl border border-red-600/30 bg-red-600/10 text-xs text-red-600 hover:bg-red-600/20">
+              Xóa
             </button>
           </div>
         </div>
@@ -366,13 +394,13 @@ export default function AdminProductsPage() {
                     className="rounded border-slate-300 bg-white text-emerald-600"
                   />
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Product</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Category</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Price</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Stock</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Visibility</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Sales</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Rating</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Sản phẩm</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Danh mục</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Giá</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Tồn kho</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Hiển thị</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Đã bán</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">Đánh giá</th>
                 <th className="w-20 px-4 py-3"></th>
               </tr>
             </thead>
@@ -395,8 +423,8 @@ export default function AdminProductsPage() {
                 <tr>
                   <td colSpan={9} className="px-4 py-20 text-center">
                     <Package className="mx-auto h-10 w-10 text-slate-500" />
-                    <h3 className="mt-4 text-sm font-medium text-slate-500">No products found</h3>
-                    <p className="mt-1 text-xs text-slate-400">Try adjusting your filters</p>
+                    <h3 className="mt-4 text-sm font-medium text-slate-500">Không tìm thấy sản phẩm</h3>
+                    <p className="mt-1 text-xs text-slate-400">Thử thay đổi bộ lọc</p>
                   </td>
                 </tr>
               ) : (
@@ -485,7 +513,7 @@ export default function AdminProductsPage() {
                           <button 
                             onClick={() => handleDelete(product.id)}
                             disabled={deleteId === product.id}
-                            className="p-2 rounded-md text-slate-400 hover:text-red-600 hover:bg-white transition-colors"
+                            className="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-white transition-colors"
                           >
                             {deleteId === product.id ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
@@ -519,13 +547,13 @@ export default function AdminProductsPage() {
           return (
             <div className="flex items-center justify-between border-t border-slate-200/50 px-4 py-3">
               <p className="text-xs text-slate-400">
-                Showing {((page - 1) * PAGE_SIZE) + 1} to {Math.min(page * PAGE_SIZE, total)} of {total} products
+                Hiển thị {((page - 1) * PAGE_SIZE) + 1}–{Math.min(page * PAGE_SIZE, total)} trên {total} sản phẩm
               </p>
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => changePage(Math.max(1, page - 1))}
                   disabled={page === 1}
-                  className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
+                  className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
                 >
                   ←
                 </button>
@@ -536,7 +564,7 @@ export default function AdminProductsPage() {
                     <button
                       key={p}
                       onClick={() => changePage(p)}
-                      className={`h-8 w-8 rounded-md text-xs font-medium ${
+                      className={`h-8 w-8 rounded-xl text-xs font-medium ${
                         page === p
                           ? 'bg-emerald-500 text-white'
                           : 'border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-700'
@@ -549,7 +577,7 @@ export default function AdminProductsPage() {
                 <button
                   onClick={() => changePage(Math.min(Math.ceil(total / PAGE_SIZE), page + 1))}
                   disabled={page >= totalPages}
-                  className="h-8 w-8 rounded-md border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
+                  className="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600 disabled:opacity-40"
                 >
                   →
                 </button>

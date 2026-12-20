@@ -10,9 +10,11 @@ import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { sendVerificationEmail } from "@/lib/mail";
 import { isValidEmailFormat } from "@/lib/validation";
-import { loginRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
+import { loginRateLimit, getRateLimitIdentifier, applyRateLimit } from "@/lib/ratelimit";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 
 export async function POST(req: Request) {
+    const lang = getRequestLanguage(req);
     try {
         const identifier = getRateLimitIdentifier(req);
         const rateResult = await applyRateLimit(identifier, loginRateLimit);
@@ -24,14 +26,14 @@ export async function POST(req: Request) {
 
         if (!email) {
             return NextResponse.json(
-                { error: "Vui lòng cung cấp email." },
+                { error: tr(lang, "Vui lòng cung cấp email.", "Please enter your email.") },
                 { status: 400 }
             );
         }
 
         if (!isValidEmailFormat(email)) {
             return NextResponse.json(
-                { error: "Định dạng email không hợp lệ." },
+                { error: tr(lang, "Định dạng email không hợp lệ.", "Invalid email format.") },
                 { status: 400 }
             );
         }
@@ -43,14 +45,14 @@ export async function POST(req: Request) {
         if (!user) {
             // Anti-enumeration: Luôn báo thành công nếu user không tồn tại hoặc đã verify
             return NextResponse.json(
-                { message: "Nếu email tồn tại, một link xác thực mới đã được gửi." },
+                { message: tr(lang, "Nếu email tồn tại, một link xác thực mới đã được gửi.", "If the email exists, a new verification link has been sent.") },
                 { status: 200 }
             );
         }
 
         if (user.emailVerified) {
             return NextResponse.json(
-                { alreadyVerified: true, message: "Tài khoản của bạn đã được xác thực trước đó." },
+                { alreadyVerified: true, message: tr(lang, "Tài khoản của bạn đã được xác thực trước đó.", "Your account has already been verified.") },
                 { status: 200 }
             );
         }
@@ -82,19 +84,19 @@ export async function POST(req: Request) {
         if (!emailResult.success) {
             logger.error("[MAIL] Failed to send verification email", new Error(String(emailResult.error)), { context: "auth-resend-verify" });
             return NextResponse.json(
-                { error: "Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP." },
+                { error: tr(lang, "Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP.", "Could not send the email. Please try again later.") },
                 { status: 500 }
             );
         }
 
         return NextResponse.json(
-            { message: "Mã xác thực mới đã được gửi đến email của bạn." },
+            { message: tr(lang, "Mã xác thực mới đã được gửi đến email của bạn.", "A new verification code has been sent to your email.") },
             { status: 200 }
         );
     } catch (error) {
         logger.error("Resend verification error", error as Error, { context: "auth-resend-verify-api" });
         return NextResponse.json(
-            { error: "Đã có lỗi xảy ra." },
+            { error: tr(lang, "Đã có lỗi xảy ra.", "Something went wrong.") },
             { status: 500 }
         );
     }

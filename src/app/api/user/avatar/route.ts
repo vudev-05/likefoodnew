@@ -13,7 +13,8 @@ import { logger } from "@/lib/logger";
 import { mkdir, writeFile } from "fs/promises";
 import { join } from "path";
 import { randomUUID } from "crypto";
-import { applyRateLimit } from "@/lib/ratelimit";
+import { applyRateLimit } from "@/lib/ratelimit";
+import { getRequestLanguage, getServerLanguage, tr } from "@/lib/i18n/server";
 
 const AVATAR_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp"]);
 
@@ -34,10 +35,11 @@ function isAllowedAvatarBuffer(buffer: Buffer): boolean {
 
 // POST upload avatar
 export async function POST(req: NextRequest) {
+    const lang = getRequestLanguage(req);
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     // Rate limit: per-user, 20 uploads/minute (tránh "Quá nhiều yêu cầu" khi thử nhiều lần)
@@ -50,23 +52,23 @@ export async function POST(req: NextRequest) {
         const file = formData.get("file") as File;
 
         if (!file) {
-            return NextResponse.json({ error: "No file provided" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Chưa chọn tệp", "No file provided") }, { status: 400 });
         }
 
         // Validate file type
         if (!file.type.startsWith("image/")) {
-            return NextResponse.json({ error: "File must be an image" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Tệp phải là hình ảnh", "File must be an image") }, { status: 400 });
         }
 
         // Validate file size (max 5MB)
         if (file.size > 5 * 1024 * 1024) {
-            return NextResponse.json({ error: "File size must be less than 5MB" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Kích thước tệp phải nhỏ hơn 5MB", "File size must be less than 5MB") }, { status: 400 });
         }
 
         // Validate extension whitelist
         const extFromName = file.name.split(".").pop()?.toLowerCase() ?? "";
         if (!AVATAR_EXTENSIONS.has(extFromName)) {
-            return NextResponse.json({ error: "Chỉ chấp nhận: jpg, jpeg, png, gif, webp" }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "Chỉ chấp nhận: jpg, jpeg, png, gif, webp", "Only jpg, jpeg, png, gif and webp are allowed") }, { status: 400 });
         }
 
         // Validate magic bytes (actual file content)
@@ -79,7 +81,7 @@ export async function POST(req: NextRequest) {
                 declaredType: file.type,
                 magicHex: headerBuffer.toString("hex").slice(0, 16),
             });
-            return NextResponse.json({ error: "File không hợp lệ. Nội dung file không khớp định dạng ảnh." }, { status: 400 });
+            return NextResponse.json({ error: tr(lang, "File không hợp lệ. Nội dung file không khớp định dạng ảnh.", "Invalid file. The file content does not match an image format.") }, { status: 400 });
         }
 
         // Store as a file URL (safe for session/JWT; avoids huge base64 in cookies)
@@ -114,7 +116,7 @@ export async function POST(req: NextRequest) {
             userId: String(Number(session?.user?.id))
         });
         return NextResponse.json({
-            error: "Failed to upload avatar",
+            error: tr(lang, "Không thể tải ảnh đại diện lên", "Failed to upload avatar"),
             details: error instanceof Error ? error.message : "Unknown error",
             stack: process.env.NODE_ENV === "development" && error instanceof Error ? error.stack : undefined
         }, { status: 500 });
@@ -123,10 +125,11 @@ export async function POST(req: NextRequest) {
 
 // DELETE avatar
 export async function DELETE() {
+    const lang = await getServerLanguage();
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
     }
 
     try {
@@ -142,7 +145,7 @@ export async function DELETE() {
             userId: String(Number(session?.user?.id))
         });
         return NextResponse.json({
-            error: "Failed to delete avatar",
+            error: tr(lang, "Không thể xóa ảnh đại diện", "Failed to delete avatar"),
             details: error instanceof Error ? error.message : "Unknown error"
         }, { status: 500 });
     }

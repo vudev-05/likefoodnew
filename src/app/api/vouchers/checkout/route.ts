@@ -6,6 +6,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
@@ -16,10 +17,11 @@ const roundUsd = (amount: number) => Math.round(amount * 100) / 100;
 
 // GET /api/vouchers/checkout - Get available vouchers for checkout with validation
 export async function GET(request: NextRequest) {
+    const lang = getRequestLanguage(request);
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ error: tr(lang, "Vui lòng đăng nhập", "Unauthorized") }, { status: 401 });
         }
 
         const searchParams = request.nextUrl.searchParams;
@@ -48,16 +50,16 @@ export async function GET(request: NextRequest) {
                 let reason = "";
 
                 if (!userStatus) {
-                    reason = "Bạn chưa lưu voucher này. Vui lòng lưu trước khi sử dụng.";
+                    reason = tr(lang, "Bạn chưa lưu voucher này. Vui lòng lưu trước khi sử dụng.", "You haven't saved this voucher yet. Please save it before using it.");
                 } else if (userStatus === "USED") {
-                    reason = "Bạn đã sử dụng voucher này rồi.";
+                    reason = tr(lang, "Bạn đã sử dụng voucher này rồi.", "You have already used this voucher.");
                 } else if (now > coupon.endDate) {
-                    reason = "Voucher đã hết hạn.";
+                    reason = tr(lang, "Voucher đã hết hạn.", "This voucher has expired.");
                 } else if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
-                    reason = "Voucher đã hết lượt sử dụng.";
+                    reason = tr(lang, "Voucher đã hết lượt sử dụng.", "This voucher has reached its usage limit.");
                 } else if (coupon.minOrderValue && orderTotal < coupon.minOrderValue) {
                     const remaining = roundUsd(coupon.minOrderValue - orderTotal);
-                    reason = `Đơn hàng tối thiểu ${formatPrice(coupon.minOrderValue)}. Còn thiếu ${formatPrice(remaining)}.`;
+                    reason = tr(lang, `Đơn hàng tối thiểu ${formatPrice(coupon.minOrderValue)}. Còn thiếu ${formatPrice(remaining)}.`, `Minimum order of ${formatPrice(coupon.minOrderValue)}. Add ${formatPrice(remaining)} more.`);
                 } else {
                     canUse = true;
                 }
@@ -99,7 +101,7 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         logger.error("Get checkout vouchers error", error as Error, { context: "vouchers-checkout-api" });
         return NextResponse.json(
-            { error: "Có lỗi xảy ra khi tải voucher" },
+            { error: tr(lang, "Có lỗi xảy ra khi tải voucher", "Something went wrong while loading vouchers") },
             { status: 500 }
         );
     }

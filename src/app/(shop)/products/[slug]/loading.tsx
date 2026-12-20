@@ -5,7 +5,7 @@
 
 export default function ProductDetailLoading() {
  return (
- <div className="w-full px-4 sm:px-6 lg:px-[6%] mx-auto py-8 max-w-7xl animate-pulse">
+ <div className="mx-auto w-full max-w-[1320px] px-4 pt-4 pb-8 sm:px-6 lg:px-8 lg:pt-6 animate-pulse motion-reduce:animate-none" aria-busy="true">
  {/* Breadcrumb skeleton */}
  <div className="flex items-center gap-2 mb-6">
  <div className="h-4 w-16 bg-slate-200 rounded" />
@@ -15,7 +15,7 @@ export default function ProductDetailLoading() {
  <div className="h-4 w-32 bg-slate-200 rounded" />
  </div>
 
- <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
+ <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-12">
  {/* Image Gallery Skeleton */}
  <div className="space-y-4">
  <div className="aspect-square bg-slate-200 rounded-2xl" />
@@ -87,7 +87,7 @@ export default function ProductDetailLoading() {
  {/* Tabs skeleton */}
  <div className="mt-12 space-y-6">
  <div className="flex gap-4 border-b pb-3">
- {["Mô tả", "Đánh giá", "FAQ"].map((_, i) => (
+ {[0, 1].map((_, i) => (
  <div key={i} className="h-8 w-24 bg-slate-200 rounded" />
  ))}
  </div>

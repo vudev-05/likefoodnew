@@ -22,7 +22,7 @@ const BADGES_VI = [
     {
         icon: Truck,
         title: "Miễn Phí Vận Chuyển",
-        desc: "Đơn từ $50 trở lên",
+        desc: "Đơn từ $500 trở lên",
         color: "text-sky-600",
         bg: "bg-sky-50 hover:bg-sky-100",
         border: "border-sky-100",
@@ -57,7 +57,7 @@ const BADGES_EN = [
     {
         icon: Truck,
         title: "Free Shipping",
-        desc: "Orders $50 and above",
+        desc: "Orders $500 and above",
         color: "text-sky-600",
         bg: "bg-sky-50 hover:bg-sky-100",
         border: "border-sky-100",
@@ -91,7 +91,7 @@ export default function TrustBadges() {
                     key={badge.title}
                     className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-all duration-200 cursor-default group ${badge.bg} ${badge.border}`}
                 >
-                    <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center group-hover:scale-110 transition-transform duration-200">
+                    <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center group-hover:scale-[1.03] transition-transform duration-200">
                         <badge.icon className={`w-4 h-4 ${badge.color}`} />
                     </div>
                     <div className="min-w-0">

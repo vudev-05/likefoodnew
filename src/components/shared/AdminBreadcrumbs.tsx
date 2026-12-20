@@ -38,6 +38,8 @@ const PATH_LABELS: Record<string, string> = {
   newsletter: "Email đăng ký",
   feedback: "Phản hồi",
   'contact-messages': "Tin nhắn liên hệ",
+  refunds: "Yêu cầu hoàn tiền",
+  referrals: "Rút tiền giới thiệu",
 };
 
 export default function AdminBreadcrumbs() {
