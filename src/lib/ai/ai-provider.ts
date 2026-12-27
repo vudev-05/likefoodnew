@@ -15,8 +15,7 @@
  */
 
 import OpenAI from "openai";
-import { getSystemSettingTrimmed } from "@/lib/system-settings";
-import { getAIClient, pickModel, samplingParams, type ModelTier } from "./ai-config";
+import { getAIClient, noteProviderFailure, resolveAIProvider, pickModel, samplingParams, type ModelTier } from "./ai-config";
 import { logAIUsage } from "./ai-logger";
 import { logger } from "@/lib/logger";
 import { getCache, setCache } from "@/lib/cache";
@@ -75,11 +74,7 @@ function getCacheKey(prompt: string, task: string, model: string): string {
 // ─── API Key ─────────────────────────────────────────────────
 
 export async function getAPIKey(): Promise<string> {
-  // ★ PRIORITY: .env first (always up-to-date), DB as fallback
-  const fromEnv = (process.env.OPENAI_API_KEY ?? "").trim();
-  if (fromEnv) return fromEnv;
-  const fromDb = await getSystemSettingTrimmed("openai_api_key");
-  return fromDb || "";
+  return (await resolveAIProvider())?.apiKey ?? "";
 }
 
 // ─── Client ──────────────────────────────────────────────────
@@ -197,6 +192,14 @@ export async function callGPT(
       logger.error(
         `[AI_PROVIDER] ❌ ${task || "unknown"} | model=${model} | ${latencyMs}ms | attempt=${attempt}/${maxAttempts} | ${errMsg.slice(0, 150)}`
       );
+
+      // Bad key / no quota / unreachable: go straight to the backup provider when there is one
+      if (noteProviderFailure(config, err) && !opts.failover) {
+        const next = await resolveAIProvider();
+        if (next && (next.apiKey !== config.apiKey || next.baseURL !== config.baseURL)) {
+          return callGPT(prompt, { ...opts, failover: true });
+        }
+      }
 
       // Don't retry on quota errors
       if (isQuota) {
@@ -396,6 +399,7 @@ export async function callGPTStream(
   } catch (err) {
     const error = err instanceof Error ? err : new Error(String(err));
     console.error("[AI_PROVIDER] Stream error:", error);
+    noteProviderFailure(config, err);
     callbacks.onError?.(error);
     return null;
   }

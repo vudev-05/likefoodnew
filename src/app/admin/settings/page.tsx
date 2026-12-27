@@ -852,7 +852,7 @@ export default function AdminSettingsPage() {
                       placeholder={secretPlaceholder("openai_api_key", "sk-proj-...")}
                       autoComplete="off"
                     />
-                    <p className="mt-1 text-[11px] text-slate-400">Lấy tại: https://platform.openai.com/api-keys — Model: gpt-4o-mini (chat, summarize), gpt-4o (admin insights, product analysis, content generation)</p>
+                    <p className="mt-1 text-[11px] text-slate-400">Lấy tại: https://platform.openai.com/api-keys — Model: gpt-4o-mini (chat, summarize), gpt-4o (admin insights, product analysis, content generation). Lưu xong, key có hiệu lực sau khoảng 15 giây và được ưu tiên hơn cấu hình trên máy chủ.</p>
                   </Field>
                 </div>
               </AdminCard>

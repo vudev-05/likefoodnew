@@ -153,7 +153,9 @@ export function checkUserMessage(
   if (isCodingRequest(message) || HARD_OFF_TOPIC.some((re) => re.test(m)) || HARD_OFF_TOPIC_ACCENTED.some((re) => re.test(message.normalize("NFC").toLowerCase()))) {
     return { allowed: false, reason: "off_topic", reply: REFUSAL[language] };
   }
-  if (assessTopic(message, opts) === "off_topic") {
+  // Inside a real conversation the words alone cannot tell ("mùa hè" after "món nào hợp mùa đông" is a
+  // shopping question), so the model decides with the whole conversation; its prompt has the same scope rules.
+  if (!opts.hasHistory && assessTopic(message, opts) === "off_topic") {
     return { allowed: false, reason: "off_topic", reply: REFUSAL[language] };
   }
   return { allowed: true };
@@ -161,6 +163,15 @@ export function checkUserMessage(
 
 export function isLikelyFoodOrShop(message: string): boolean {
   return FOOD_OR_SHOP.test(strip(message)) || assessTopic(message) === "on_topic";
+}
+
+/** Canned replies (refusal / injection / AI unavailable): not real answers, so they are not conversation memory. */
+export function isCannedReply(text: string): boolean {
+  const t = text.trim();
+  return (
+    [...Object.values(REFUSAL), ...Object.values(INJECTION_REPLY)].some((r) => r.trim() === t) ||
+    /^(Xin lỗi, trợ lý AI đang tạm gián đoạn|Sorry, the AI assistant is temporarily unavailable)/.test(t)
+  );
 }
 
 export function refusalText(language: "vi" | "en"): string {

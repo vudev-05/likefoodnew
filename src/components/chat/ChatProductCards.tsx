@@ -23,10 +23,8 @@ interface ChatProduct {
     nameEn?: string | null;
     image?: string | null;
     price: number;
-    salePrice?: number | null;
-    isOnSale?: boolean;
-    saleStartAt?: string | null;
-    saleEndAt?: string | null;
+    /** Price to pay now, computed by the server (flash sale included), so it matches the AI answer. */
+    effectivePrice: number;
 }
 
 const MAX_CARDS = 3;
@@ -45,25 +43,12 @@ function loadProduct(slug: string): Promise<ChatProduct | null> {
                 nameEn: data.nameEn,
                 image: data.image || data.images?.[0]?.imageUrl || data.images?.[0]?.url || null,
                 price: data.price,
-                salePrice: data.salePrice,
-                isOnSale: data.isOnSale,
-                saleStartAt: data.saleStartAt,
-                saleEndAt: data.saleEndAt,
+                effectivePrice: typeof data.effectivePrice === "number" ? data.effectivePrice : data.price,
             } as ChatProduct;
         })
         .catch(() => null);
     cache.set(slug, p);
     return p;
-}
-
-/** Same rule as the catalog: sale price only when on sale, cheaper and inside its window. */
-function effectivePrice(p: ChatProduct): number {
-    const now = Date.now();
-    const inWindow =
-        (!p.saleStartAt || new Date(p.saleStartAt).getTime() <= now) &&
-        (!p.saleEndAt || new Date(p.saleEndAt).getTime() >= now);
-    if (p.isOnSale && p.salePrice != null && p.salePrice > 0 && p.salePrice < p.price && inWindow) return p.salePrice;
-    return p.price;
 }
 
 /** Product slugs linked in a Markdown answer, in order, unique, max 3. */
@@ -107,7 +92,7 @@ function ProductCardRow({ slug, isVietnamese, onNavigate }: { slug: string; isVi
     }
 
     const name = !isVietnamese && product.nameEn ? product.nameEn : product.name;
-    const price = effectivePrice(product);
+    const price = product.effectivePrice;
     const discounted = price < product.price;
 
     return (

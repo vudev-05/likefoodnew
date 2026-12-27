@@ -16,7 +16,7 @@ import { trackChatbotMessage } from "@/lib/analytics/behavior";
 import { applyRateLimit, aiChatRateLimit, AI_RATE_LIMITS, getRateLimitIdentifier } from "@/lib/ratelimit";
 import prisma from "@/lib/prisma";
 import { getRequestLanguage } from "@/lib/i18n/server";
-import { runShopAgent, type AgentHistoryItem } from "@/lib/ai/shop-agent";
+import { MAX_HISTORY, runShopAgent, type AgentHistoryItem } from "@/lib/ai/shop-agent";
 import { detectLanguage } from "@/lib/text-utils";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -137,8 +137,6 @@ export async function POST(req: NextRequest) {
 
     // Very short unaccented messages ("ok", "hi", "thanks") are ambiguous → use the site language
     const isShortAmbiguous = trimmedMessage.split(/\s+/).length <= 2 && !/[^\x00-\x7F]/.test(trimmedMessage);
-    const language = isShortAmbiguous ? getRequestLanguage(req) : detectLanguage(trimmedMessage);
-
     // Conversation history → proper chat turns (frontend uses role "model" for AI)
     const historySource: unknown[] = Array.isArray(history) ? history : Array.isArray(msgArray) ? msgArray.slice(0, -1) : [];
     const conversationHistory: AgentHistoryItem[] = historySource
@@ -147,11 +145,17 @@ export async function POST(req: NextRequest) {
       // Drop UI-only lines: italic status text ("_Đang tìm sản phẩm…_") and the welcome card
       .filter((m) => !/^_[^_]+_$/.test((m.content as string).trim()) && !/^(Xin chào! 👋 Mình là \*\*LIKEFOOD AI|Hello! 👋 I'm \*\*LIKEFOOD AI)/.test((m.content as string).trim()))
       .map((m) => ({ role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant", content: m.content as string }))
-      .slice(-10);
+      .slice(-MAX_HISTORY);
     // Drop the current message if the client already appended it to history
     if (conversationHistory.at(-1)?.role === "user" && conversationHistory.at(-1)?.content.trim() === trimmedMessage) {
       conversationHistory.pop();
     }
+
+    // A short reply such as "mua he" or "cheaper" keeps the language of the conversation
+    const previousQuestion = conversationHistory.filter((h) => h.role === "user" && h.content.trim().split(/\s+/).length > 2).at(-1);
+    const language = !isShortAmbiguous
+      ? detectLanguage(trimmedMessage)
+      : previousQuestion ? detectLanguage(previousQuestion.content) : getRequestLanguage(req);
 
     // Create streaming response
     const encoder = new TextEncoder();

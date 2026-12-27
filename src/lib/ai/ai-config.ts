@@ -5,9 +5,11 @@
  *   - "muse"   → Meta Model API (https://dev.meta.ai) — Muse Spark / Ember / Wonder
  *   - "openai" → OpenAI (gpt-4o-mini / gpt-4o)
  *
- * Selection:
- *   AI_PROVIDER=muse|openai   (explicit)
- *   otherwise: Muse if MODEL_API_KEY is set, else OpenAI.
+ * Selection (first usable one wins, the others are kept as automatic backups):
+ *   1. OpenAI key saved in Admin -> Settings -> Connections (always wins: it is what the admin typed last)
+ *   2. AI_PROVIDER=muse|openai from the environment, otherwise Muse if a Muse key is set, else OpenAI
+ *   3. The remaining configured provider
+ * A provider that refuses the key, has no quota or cannot be reached is skipped for a short while.
  *
  * Muse env vars:
  *   MODEL_API_KEY       API key from dev.meta.ai (required for Muse)
@@ -38,42 +40,74 @@ export interface AIProviderConfig {
 
 const env = (k: string) => (process.env[k] ?? "").trim();
 
-export async function resolveAIProvider(): Promise<AIProviderConfig | null> {
-  const museKey = env("MODEL_API_KEY") || env("MUSE_API_KEY");
-  const explicit = env("AI_PROVIDER").toLowerCase();
-  const useMuse = explicit ? explicit === "muse" : Boolean(museKey);
+/** Rejects empty values and copied placeholders such as "sk-proj-..." so they cannot hide a real key. */
+const isUsableKey = (k: string) => k.length >= 20 && !k.includes("...");
 
-  if (useMuse) {
-    if (!museKey) return null;
-    const def = env("MUSE_MODEL") || "muse-spark-1.3";
-    return {
-      name: "muse",
-      apiKey: museKey,
-      baseURL: env("MUSE_BASE_URL") || "https://api.meta.ai/v1",
-      models: {
-        default: def,
-        premium: env("MUSE_MODEL_PREMIUM") || def,
-        fast: env("MUSE_MODEL_FAST") || "muse-ember-1.1",
-      },
-      reasoning: true,
-      reasoningEffort: env("MUSE_REASONING_EFFORT") || "low",
-      timeoutMs: 60_000,
-      premiumTimeoutMs: 120_000,
-    };
-  }
+function museConfig(): AIProviderConfig | null {
+  const apiKey = env("MODEL_API_KEY") || env("MUSE_API_KEY");
+  if (!apiKey) return null;
+  const def = env("MUSE_MODEL") || "muse-spark-1.3";
+  return {
+    name: "muse",
+    apiKey,
+    baseURL: env("MUSE_BASE_URL") || "https://api.meta.ai/v1",
+    models: {
+      default: def,
+      premium: env("MUSE_MODEL_PREMIUM") || def,
+      fast: env("MUSE_MODEL_FAST") || "muse-ember-1.1",
+    },
+    reasoning: true,
+    reasoningEffort: env("MUSE_REASONING_EFFORT") || "low",
+    timeoutMs: 60_000,
+    premiumTimeoutMs: 120_000,
+  };
+}
 
-  const openaiKey = env("OPENAI_API_KEY") || (await getSystemSettingTrimmed("openai_api_key")) || "";
-  if (!openaiKey || openaiKey.startsWith("sk-proj-...")) return null;
+function openaiConfig(apiKey: string, baseURL?: string): AIProviderConfig | null {
+  if (!isUsableKey(apiKey)) return null;
   return {
     name: "openai",
-    apiKey: openaiKey,
-    baseURL: env("OPENAI_BASE_URL") || undefined,
+    apiKey,
+    baseURL,
     models: { default: "gpt-4o-mini", premium: "gpt-4o", fast: "gpt-4o-mini" },
     reasoning: false,
     reasoningEffort: "",
-    timeoutMs: 15_000,
-    premiumTimeoutMs: 30_000,
+    timeoutMs: 30_000,
+    premiumTimeoutMs: 60_000,
   };
+}
+
+const signature = (c: AIProviderConfig) => `${c.name}|${c.baseURL ?? ""}|${c.apiKey}`;
+
+/** Providers that just failed, by signature -> time until which they are skipped. A new key is a new signature. */
+const skipUntil = new Map<string, number>();
+const SKIP_MS = 2 * 60_000;
+
+/**
+ * Call after a failed request. Returns true when the provider itself is unusable (bad key, no quota,
+ * unreachable), in which case the next getAIClient() picks a backup if there is one.
+ */
+export function noteProviderFailure(config: AIProviderConfig, err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  const code = (err as { code?: string | null } | null)?.code;
+  const unreachable = err instanceof OpenAI.APIConnectionError && !(err instanceof OpenAI.APIConnectionTimeoutError);
+  if (status !== 401 && status !== 403 && code !== "insufficient_quota" && !unreachable) return false;
+  skipUntil.set(signature(config), Date.now() + SKIP_MS);
+  return true;
+}
+
+async function configuredProviders(): Promise<AIProviderConfig[]> {
+  const fromAdmin = openaiConfig(await getSystemSettingTrimmed("openai_api_key"));
+  const fromEnv = openaiConfig(env("OPENAI_API_KEY"), env("OPENAI_BASE_URL") || undefined);
+  const muse = museConfig();
+  const envOrder = env("AI_PROVIDER").toLowerCase() === "openai" ? [fromEnv, muse] : [muse, fromEnv];
+  return [fromAdmin, ...envOrder].filter((c): c is AIProviderConfig => c !== null);
+}
+
+export async function resolveAIProvider(): Promise<AIProviderConfig | null> {
+  const all = await configuredProviders();
+  const now = Date.now();
+  return all.find((c) => (skipUntil.get(signature(c)) ?? 0) <= now) ?? all[0] ?? null;
 }
 
 let _client: OpenAI | null = null;
@@ -82,7 +116,7 @@ let _clientSig = "";
 export async function getAIClient(): Promise<{ client: OpenAI; config: AIProviderConfig } | null> {
   const config = await resolveAIProvider();
   if (!config) return null;
-  const sig = `${config.name}|${config.baseURL ?? ""}|${config.apiKey}`;
+  const sig = signature(config);
   if (!_client || _clientSig !== sig) {
     _client = new OpenAI({
       apiKey: config.apiKey,

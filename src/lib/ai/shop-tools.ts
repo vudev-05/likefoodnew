@@ -25,6 +25,7 @@ import {
   productPath,
   type FlashPrice,
 } from "@/lib/ai/catalog";
+import type { ProductFact } from "@/lib/ai/answer-check";
 import { excludeDemoReviewsWhere } from "@/lib/reviews/demo";
 import { getContactInfo } from "@/lib/contact-info";
 import {
@@ -120,6 +121,26 @@ async function loadCatalog(): Promise<{ rows: ProductRow[]; flash: Map<number, F
   ]);
   catalogCache = { rows, flash, at: Date.now() };
   return catalogCache;
+}
+
+/** Names, page and correct prices of every visible product, to check an answer (see answer-check.ts). */
+export async function getProductFacts(): Promise<ProductFact[]> {
+  const [{ rows, flash }, variants] = await Promise.all([
+    loadCatalog(),
+    prisma.productvariant.findMany({ where: { isActive: true }, select: { productId: true, priceAdjustment: true } }),
+  ]);
+  const adjustments = new Map<number, number[]>();
+  for (const v of variants) adjustments.set(v.productId, [...(adjustments.get(v.productId) ?? []), v.priceAdjustment ?? 0]);
+  return rows.map((p) => {
+    const price = round2(effectivePrice(p, flash.get(p.id)));
+    return {
+      names: [p.name, p.nameEn ?? ""],
+      url: productPath(p),
+      price,
+      regularPrice: price < p.price ? p.price : undefined,
+      variantPrices: (adjustments.get(p.id) ?? []).map((a) => round2(price + a)),
+    };
+  });
 }
 
 function summarizeProduct(p: ProductRow, lang: Lang, flash: Map<number, FlashPrice>, descLen = 160) {
@@ -793,14 +814,28 @@ export async function runShopTool(name: string, rawArgs: string, ctx: ToolContex
 
 /** Compact snapshot put in the system prompt so simple questions need no tool call. */
 export async function buildCatalogSnapshot(lang: Lang = "vi"): Promise<string> {
-  const [cats, best] = await Promise.all([listCategories(lang), getBestSellers({ limit: 10 }, lang)]);
-  const catLine = cats.categories.map((c) => `${c.name}${c.productCount ? ` (${c.productCount})` : ""}`).join(", ");
-  const bestLines = best.products
-    .map((p) => `- [${p.name}](${p.url}) — $${p.price}${p.regularPrice ? ` (${lang === "en" ? "was" : "gốc"} $${p.regularPrice}, -${p.discountPercent}%)` : ""}${p.rating ? ` ⭐${p.rating}` : ""}`)
+  // The whole shelf (~100 short lines), grouped by category: the model never has to guess what the shop
+  // sells, what it costs, or which group a product belongs to.
+  const [{ rows, flash }, cats] = await Promise.all([loadCatalog(), listCategories(lang)]);
+  const label = new Map(cats.categories.map((c) => [c.filterName, c.name]));
+  const groups = new Map<string, ProductRow[]>();
+  for (const p of rows) groups.set(p.category, [...(groups.get(p.category) ?? []), p]);
+  return [...groups]
+    .map(([category, items]) => {
+      const lines = items
+        .sort((a, b) => b.soldCount - a.soldCount)
+        .map((p) => {
+          const f = flash.get(p.id);
+          const price = round2(effectivePrice(p, f));
+          const was = price < p.price ? ` (${lang === "en" ? "was" : "gốc"} $${p.price})` : "";
+          const isFlash = f && price < round2(regularEffectivePrice(p)) ? " [Flash Sale]" : "";
+          const rating = p.ratingCount > 0 ? ` ⭐${p.ratingAvg.toFixed(1)}` : "";
+          const stock = p.inventory <= 0 ? L(lang, " [HẾT HÀNG]", " [OUT OF STOCK]") : p.inventory < 10 ? L(lang, ` [còn ${p.inventory}]`, ` [${p.inventory} left]`) : "";
+          return `- [${productName(p, lang)}](${productPath(p)}) — $${price}${was}${isFlash}${rating}${stock}`;
+        });
+      return `## ${label.get(category) ?? category} (${items.length})\n${lines.join("\n")}`;
+    })
     .join("\n");
-  return lang === "en"
-    ? `Categories: ${catLine}\nBest sellers:\n${bestLines}`
-    : `Danh mục: ${catLine}\nBán chạy nhất:\n${bestLines}`;
 }
 
 /**
@@ -817,11 +852,20 @@ const CATALOG_GENERIC_WORDS = new Set([
 ]);
 
 export async function matchesCatalog(message: string): Promise<boolean> {
-  const words = message.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
-  if (!words.length) return false;
+  return (await catalogMatcher())(message);
+}
+
+/** Synchronous matcher over the current catalog (see matchesCatalog). */
+export async function catalogMatcher(): Promise<(message: string) => boolean> {
   const { rows } = await loadCatalog();
   const namesRaw = rows.map((p) => ` ${`${p.name} ${p.nameEn ?? ""} ${p.category}`.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}\s]/gu, " ")} `);
   const namesFolded = namesRaw.map(stripAccents);
+  return (message) => matchesNames(message, namesRaw, namesFolded);
+}
+
+function matchesNames(message: string, namesRaw: string[], namesFolded: string[]): boolean {
+  const words = message.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
   for (let i = 0; i + 1 < words.length; i++) {
     const a = words[i], b = words[i + 1];
     if (VI_STOPWORDS.has(a) || VI_STOPWORDS.has(b) || a.length < 2 || b.length < 2) continue;

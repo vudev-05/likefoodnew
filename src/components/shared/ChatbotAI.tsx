@@ -981,7 +981,7 @@ export default function ChatbotAI() {
               .filter((m) => m.id !== INITIAL_MESSAGE_VI.id && m.id !== INITIAL_MESSAGE_EN.id)
               .filter((m) => !m.isError)
               .filter((m) => m.content.trim() && !STATUS_LINE.test(m.content.trim()))
-              .slice(-10)
+              .slice(-20)
               .map((m) => ({ role: m.role, content: m.content })),
           }),
         });

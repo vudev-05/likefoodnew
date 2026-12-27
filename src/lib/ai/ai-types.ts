@@ -24,6 +24,8 @@ export interface GPTCallOptions {
   systemMessage?: string;
   /** Skip retry on failure. */
   noRetry?: boolean;
+  /** Internal: this call is already the backup-provider attempt. */
+  failover?: boolean;
   /** User ID for usage logging. */
   userId?: number;
   /** Session ID for usage logging. */

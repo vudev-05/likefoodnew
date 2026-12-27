@@ -10,6 +10,7 @@ import { isAdminRole } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { getRequestLanguage, tr } from "@/lib/i18n/server";
 import prisma from "@/lib/prisma";
+import { effectivePrice, getActiveFlashPrices } from "@/lib/ai/catalog";
 import { logger } from "@/lib/logger";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -89,6 +90,7 @@ export async function GET(
 
 
         const reviews = await withVerifiedPurchase(product.reviews);
+        const flash = (await getActiveFlashPrices([product.id])).get(product.id);
 
         const res = NextResponse.json({
             ...product,
@@ -104,6 +106,8 @@ export async function GET(
             originalPrice: productMetrics.originalPrice || null,
             salePrice: productMetrics.salePrice || null,
             soldCount: productMetrics.soldCount || 0,
+            /** What the customer pays now: flash sale, then sale price, then regular price. */
+            effectivePrice: Math.round(effectivePrice(product, flash) * 100) / 100,
             isFlashSale: legacyFlashSale,
             saleStartAt: product.saleStartAt,
             saleEndAt: product.saleEndAt,

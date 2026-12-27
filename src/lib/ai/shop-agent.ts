@@ -10,14 +10,17 @@
  */
 
 import type OpenAI from "openai";
-import { getAIClient, samplingParams } from "./ai-config";
-import { SHOP_TOOLS, TOOL_STATUS_LABEL, runShopTool, buildCatalogSnapshot, fallbackSearchProducts, matchesCatalog, type ToolContext } from "./shop-tools";
+import { getAIClient, noteProviderFailure, samplingParams } from "./ai-config";
+import { SHOP_TOOLS, TOOL_STATUS_LABEL, runShopTool, buildCatalogSnapshot, fallbackSearchProducts, catalogMatcher, getProductFacts, matchesCatalog, type ToolContext } from "./shop-tools";
 import { logAIUsage } from "./ai-logger";
 import { logger } from "@/lib/logger";
-import { assessTopic, checkUserMessage, refusalText, sanitizeLinks } from "./scope-guard";
+import { assessTopic, checkUserMessage, isCannedReply, sanitizeLinks } from "./scope-guard";
+import { checkAnswer } from "./answer-check";
 import { getSiteKnowledge, SITE_PAGE_URLS } from "./site-knowledge";
 
 const MAX_TOOL_ROUNDS = 5;
+/** Conversation turns the model remembers (10 questions + 10 answers). */
+export const MAX_HISTORY = 20;
 /** Whole answer (all model rounds + tools) must finish within this budget, then we fall back to data. */
 /** Whole-answer deadline. Override with AI_AGENT_DEADLINE_MS (e.g. 85000 when the provider is slow); keep < 100 s behind Cloudflare. */
 const AGENT_DEADLINE_MS = Math.min(95_000, Math.max(15_000, Number(process.env.AI_AGENT_DEADLINE_MS) || 40_000));
@@ -54,7 +57,7 @@ export interface AgentResult {
 const snapshotCache = new Map<"vi" | "en", { text: string; at: number }>();
 async function getSnapshot(lang: "vi" | "en"): Promise<string> {
   const hit = snapshotCache.get(lang);
-  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.text;
+  if (hit && Date.now() - hit.at < 60_000) return hit.text;
   try {
     const text = await buildCatalogSnapshot(lang);
     snapshotCache.set(lang, { text, at: Date.now() });
@@ -91,8 +94,18 @@ Mọi chủ đề khác (lập trình, bài tập, toán, chính trị, tin tứ
 - Kiến thức ẩm thực chung (công thức, cách nấu) được dùng hiểu biết chung, nhưng khi gắn với sản phẩm của shop thì chỉ nhắc sản phẩm có thật trong dữ liệu.
 - Shop không có sản phẩm khách hỏi → nói thật và gợi ý sản phẩm gần nhất có trong dữ liệu.
 
+━━ NHỚ CUỘC TRÒ CHUYỆN ━━
+- Luôn đọc các tin nhắn trước rồi mới hiểu tin mới nhất. Tin ngắn hoặc thiếu ý ("mùa hè", "loại khác", "rẻ hơn", "cái thứ 2", "thế còn làm quà?") là câu hỏi NỐI TIẾP: giữ nguyên chủ đề đang nói và chỉ thay phần khách vừa đổi. Vd: khách vừa hỏi "cá khô nào hợp mùa đông" rồi nhắn "mùa hè" → trả lời cá khô nào hợp mùa hè.
+- Nhớ và tôn trọng điều khách đã nói: loại món, ngân sách, số lượng ("1 loại thôi" → đúng 1 sản phẩm), khẩu vị, dị ứng, người nhận quà. Không hỏi lại điều khách đã trả lời.
+- "Loại khác" / "còn gì nữa" → đưa sản phẩm CHƯA nhắc trong cuộc trò chuyện, vẫn đúng loại khách đang hỏi; cần thêm lựa chọn thì gọi search_products.
+- "Cái đó / món thứ 2 / loại đầu" → chỉ đúng sản phẩm tương ứng trong câu trả lời trước.
+- Chỉ từ chối tin ngắn khi nó rõ ràng ngoài phạm vi cả khi đặt trong cuộc trò chuyện. Tin mơ hồ thật sự → hỏi lại 1 câu ngắn, không từ chối.
+- Khách hỏi một loại món (vd cá khô) → chỉ chọn trong đúng danh mục đó của ẢNH CHỤP CỬA HÀNG, không lẫn loại khác (khô heo, khô bò không phải cá khô).
+- Sản phẩm không có trong ẢNH CHỤP CỬA HÀNG là shop KHÔNG bán: không nêu tên như hàng của shop, không đoán giá. Chép đúng tên và giá trong danh sách. "Rẻ hơn" → chọn món có giá thấp hơn món vừa nhắc.
+
 ━━ CÁCH TRẢ LỜI ━━
 - Hiểu nhu cầu (ăn, làm quà, nấu món gì, ngân sách, số người); thiếu thông tin quan trọng thì hỏi lại 1 câu ngắn nhưng vẫn đưa 2–3 gợi ý.
+- Lý do chọn chỉ dựa trên dữ liệu có thật; chưa đọc mô tả thì gọi get_product_details hoặc nói ngắn gọn, không tự nghĩ ra.
 - Mỗi sản phẩm 1 dòng: **[Tên](url)** — giá (ghi giá gốc nếu giảm) — lý do chọn. Báo nếu sắp hết/hết hàng, flash sale còn ít suất. Gợi ý mua kèm, mã giảm giá phù hợp, mốc freeship khi liên quan.
 
 ━━ CHỌN CÔNG CỤ ━━
@@ -107,7 +120,7 @@ Mọi chủ đề khác (lập trình, bài tập, toán, chính trị, tin tứ
 ━━ THÔNG TIN DỊCH VỤ (đọc từ mã nguồn website) ━━
 ${siteKnowledge}
 
-━━ ẢNH CHỤP CỬA HÀNG (vài phút trước) ━━
+━━ ẢNH CHỤP CỬA HÀNG: TOÀN BỘ sản phẩm đang bán, theo danh mục, giá hiện tại ━━
 ${snapshot || "(chưa tải được — hãy dùng công cụ)"}`;
 }
 
@@ -138,12 +151,32 @@ class DeadlineError extends Error {
   constructor() { super("agent_deadline"); }
 }
 
+/** Compare names and prices with the catalog. Past orders and carts keep their own prices, so they are not checked. */
+async function verifyAnswer(text: string, lang: "vi" | "en", toolsUsed: string[]): Promise<string> {
+  if (toolsUsed.some((t) => t === "get_my_orders" || t === "get_my_account")) return text;
+  try {
+    const [facts, looksLikeProduct] = await Promise.all([getProductFacts(), catalogMatcher()]);
+    const checked = checkAnswer(text, facts, looksLikeProduct, lang);
+    if (checked.pricesFixed || checked.removed.length) {
+      logger.warn(`[SHOP_AGENT] answer corrected: prices=${checked.pricesFixed} removed=${checked.removed.join(" | ").slice(0, 200)}`);
+    }
+return checked.text || (lang === "vi"
+      ? "Mình chưa tìm thấy sản phẩm đúng yêu cầu trong cửa hàng. Bạn cho mình biết thêm loại món hoặc ngân sách nhé!"
+      : "I couldn't find a matching product in the store. Could you tell me the type of food or your budget?");
+  } catch (e) {
+    logger.error("[SHOP_AGENT] answer check failed", e as Error);
+    return text;
+  }
+}
+
 export async function runShopAgent(
   message: string,
-  history: AgentHistoryItem[],
+  fullHistory: AgentHistoryItem[],
   ctx: ToolContext,
   cb: AgentCallbacks
 ): Promise<AgentResult> {
+  // Canned replies would teach the model to refuse again: leave them out of its memory
+  const history = fullHistory.filter((h) => h.role === "user" || !isCannedReply(h.content)).slice(-MAX_HISTORY);
   // Layer 1: block injection / clearly off-topic requests before spending any tokens
   const catalogHit = await matchesCatalog(message).catch(() => false);
   const hasHistory = history.some((h) => h.role === "assistant");
@@ -157,15 +190,15 @@ export async function runShopAgent(
   const ai = await getAIClient();
   if (!ai) return fallbackAnswer(message, ctx, cb, undefined, [], catalogHit);
 
-  const { client, config } = ai;
-  const model = config.models.default;
+  let { client, config } = ai;
+  let model = config.models.default;
   const started = Date.now();
   const deadline = started + AGENT_DEADLINE_MS;
   const [snapshot, siteKnowledge] = await Promise.all([getSnapshot(ctx.language), getSiteKnowledge()]);
 
   const messages: OpenAI.ChatCompletionMessageParam[] = [
     { role: "system", content: systemPrompt(ctx.language, snapshot, Boolean(ctx.userId), siteKnowledge) },
-    ...history.slice(-10).map((h) => ({ role: h.role, content: h.content.slice(0, 1500) }) as OpenAI.ChatCompletionMessageParam),
+    ...history.map((h) => ({ role: h.role, content: h.content.slice(0, 1500) }) as OpenAI.ChatCompletionMessageParam),
     { role: "user", content: message },
   ];
 
@@ -231,11 +264,18 @@ export async function runShopAgent(
         }
       } catch (err) {
         if (abort.signal.aborted) throw new DeadlineError();
+        noteProviderFailure(config, err);
         const nothingYet = !roundText && calls.length === 0;
         if (!retried && nothingYet && remaining() > 15_000) {
           retried = true;
           logger.warn(`[SHOP_AGENT] round ${round} failed, retrying once: ${(err as Error)?.message?.slice(0, 150)}`);
           round--;
+          // Same provider again, or the backup one if this provider was just marked unusable
+          const next = await getAIClient();
+          if (next) {
+            ({ client, config } = next);
+            model = config.models.default;
+          }
           continue;
         }
         if (roundText.trim()) shownText += roundText; // keep what the customer already saw
@@ -285,7 +325,7 @@ export async function runShopAgent(
 
     if (!shownText.trim()) return fallbackAnswer(message, ctx, cb, toolProducts, toolsUsed, catalogHit);
     // Layer 3: drop any link the model invented
-    const safeText = sanitizeLinks(shownText.trim(), validUrls);
+    const safeText = await verifyAnswer(sanitizeLinks(shownText.trim(), validUrls), ctx.language, toolsUsed);
     if (safeText !== shownText) cb.onDelta(safeText);
     return { text: safeText, model, provider: config.name, toolsUsed, usage };
   } catch (err) {
@@ -298,7 +338,7 @@ export async function runShopAgent(
     }).catch(() => {});
     // A complete-looking partial answer is better than a generic fallback
     if (shownText.trim().length > 80) {
-      const text = sanitizeLinks(shownText.trim(), validUrls);
+      const text = await verifyAnswer(sanitizeLinks(shownText.trim(), validUrls), ctx.language, toolsUsed);
       cb.onDelta(text);
       return { text, model, provider: config.name, toolsUsed, usage };
     }
@@ -321,9 +361,12 @@ async function fallbackAnswer(
   catalogHit = false
 ): Promise<AgentResult> {
   const vi = ctx.language === "vi";
-  // Never answer a non-shopping message (e.g. a follow-up like "tao đẹp trai") with a product list.
+  // The AI is unavailable, not the question: greetings and follow-ups passed the scope guard, so do not refuse them.
+  // Never answer them with a product list either.
   if ((!fromTools || fromTools.size === 0) && !catalogHit && assessTopic(message) !== "on_topic") {
-    const text = refusalText(ctx.language);
+    const text = assessTopic(message) === "greeting"
+      ? (vi ? "Chào bạn! 👋 Mình là trợ lý **LIKEFOOD**. Bạn đang tìm món gì, hay cần xem giá, khuyến mãi?" : "Hi! 👋 I'm the **LIKEFOOD** assistant. What are you looking for: a product, a price or a promotion?")
+      : (vi ? "Xin lỗi, trợ lý AI đang tạm gián đoạn nên mình chưa trả lời được câu này. Bạn thử lại sau ít phút hoặc nhắn [nhân viên hỗ trợ](/contact) nhé!" : "Sorry, the AI assistant is temporarily unavailable, so I can't answer that yet. Please try again in a few minutes or [contact us](/contact).");
     cb.onDelta(text);
     return { text, model: "database-fallback", provider: "none", toolsUsed };
   }
